@@ -10,19 +10,31 @@ make                      # rgbasm/rgblink/rgbfix nel PATH
 make RGBDS=/percorso/rgbds/   # oppure indicando la cartella di RGBDS
 ```
 
-Il risultato è `megamaze.gb` (32 KB, senza MBC), da aprire con qualsiasi emulatore (SameBoy, BGB, mGBA…) o su una flash cart.
+Il risultato è `megamaze.gb`: 32 KB di ROM con un header **MBC1+RAM+BATTERY** (8 KB di RAM con batteria per il salvataggio). Si apre con qualsiasi emulatore (SameBoy, BGB, mGBA…), su una flash cart, o si scrive su una cartuccia MBC1 standard con RAM e batteria.
+
+### Compatibilità con l'hardware vero
+
+Il codice segue le regole del DMG originale, non solo quelle degli emulatori:
+- la VRAM si scrive solo a LCD spento o durante il VBlank. Di notte le tile che cambiano passano da una coda svuotata nel VBlank, al massimo 30 per frame;
+- l'LCD si spegne solo durante il VBlank;
+- la RAM della cartuccia si abilita (`$0A` in `$0000`) solo per leggerla o scriverla, e poi si disabilita subito: un reset o lo spegnimento a metà non la corrompono;
+- nella zona ROM `$0000-$7FFF` si scrive solo nei registri dell'MBC.
 
 ## Comandi
 
 | Tasto | Azione |
 |---|---|
 | Croce | muove l'omino (tenere premuto per camminare) |
-| A | fendente di spada: respinge e stordisce i diavoletti |
+| B tenuto | corsa (doppia velocità) |
+| A | fendente di spada: respinge e stordisce i diavoletti. Davanti a un masso, col piccone, lo rompe |
+| SELECT | zaino: strumenti, pozioni, giorno. A beve una pozione (cuori pieni), B torna al gioco |
 | START | mappa della regione → mappa del mondo → di nuovo il gioco |
+
+Il gioco si salva da solo a ogni cambio di schermata e quando si apre un forziere. Se c'è un salvataggio, il titolo propone CONTINUE o NEW GAME.
 
 Si parte in alto a sinistra del mondo. Ogni regione contiene un castello. Il primo è aperto; ognuno custodisce al centro la chiave del successivo, e l'ultimo custodisce la stella finale. I diavoletti tolgono mezzo cuore o più al contatto, secondo il livello della stanza. Persi tutti e 3 i cuori, si ricomincia dall'ingresso della schermata, senza perdere le chiavi.
 
-HUD: `LV` livello della stanza, `K` chiavi raccolte, cuori (anche mezzi). Nella mappa della regione il castello è in bianco, con la scritta OPEN o LOCKED. Nella mappa del mondo la chiave indica la regione del prossimo castello da aprire.
+HUD: `LV` livello della stanza, `K` chiavi raccolte, pozioni (se ce ne sono), cuori (anche mezzi). Nella mappa della regione il castello è in bianco, con la scritta OPEN o LOCKED. Nella mappa del mondo la chiave indica la regione del prossimo castello da aprire.
 
 ## Architettura
 
@@ -121,6 +133,30 @@ L'omino (e la stella del traguardo) usano il bit di priorità OAM: stanno dietro
 
 L'omino ha 6 tile: di fronte, di spalle e di lato, ognuna in posa ferma e in passo. Il verso sinistro e il piede alternato si ottengono specchiando lo sprite. Fuori dalla stanza lo sfondo è nero, e l'HUD usa un font invertito generato a runtime.
 
+### Elementi grandi: laghi, lava, radure, alberi giganti
+
+`src/feature.asm`. Come i biomi, sono macchie in coordinate **globali**, quindi attraversano le stanze. Il mondo è diviso in celle di 2×2 stanze; in circa 4 celle su 10 c'è una macchia, unione di due dischi (raggi 3-6 e 2-5) con il bordo increspato da un rumore di Pearson. Una macchia è una radura (i muri spariscono) o un lago (acqua; lava nel bioma vulcano). Non ci sono macchie nei castelli, nella stanza di partenza, sui lati verso un castello e sui varchi.
+
+Sul bordo di una stanza ciascuna delle due tile vicine (una per stanza) vale il minimo delle due macchie, che entrambe le stanze conoscono, quindi l'esito è identico dai due lati. Sul bordo ci vanno solo i laghi, sempre d'acqua: una radura aprirebbe un varco che dall'interno potrebbe non portare da nessuna parte.
+
+**Connettività.** Un lago può tagliare il labirinto. Dopo i laghi, `RepairBridges` visita la parte principale. Per ogni parte rimasta isolata cerca in ampiezza attraverso l'acqua la terra più vicina e ci costruisce un ponte, ripercorrendo il cammino all'indietro. Se la terra trovata è un'altra isola, le due si uniscono e si riprova. I ponti non vanno mai sul bordo della stanza.
+
+Nelle radure, con poche prove casuali, si piantano alberi giganti 2×2, solo se la stanza resta connessa.
+
+### Giorno e notte
+
+`src/daynight.asm`. L'orologio (salvato) avanza di un passo ogni 2 secondi, 256 passi al giorno: un giorno dura circa 8,5 minuti, di cui circa 2,7 di notte. Alba e tramonto cambiano la palette in due passi. Di notte la stanza è buia, tranne un cerchio attorno all'omino con la penombra sul bordo: raggio ~2 tile, ~4 con la lanterna. Il buio sostituisce le tile in VRAM, mentre il buffer della stanza resta quello vero. A ogni passo si riscrivono solo le tile che cambiano fra il cerchio vecchio e quello nuovo. Di notte i diavoletti sono uno in più, e del loro corpo nero nel buio si vedono solo gli occhi.
+
+### Strumenti, forzieri, pozioni
+
+`src/items.asm`. Le chiavi dei castelli 2, 4 e 7 danno anche uno strumento: **lanterna** (luce più ampia di notte), **piccone** (rompe i massi), **zattera** (si cammina sull'acqua, ma non sulla lava). Nessuno strumento serve per finire il gioco, perché i ponti tengono tutto connesso: aprono solo scorciatoie e tesori.
+
+In circa una stanza su quattro c'è un forziere in un vicolo cieco, a volte chiuso da un masso nel passaggio. Contiene una pozione (massimo 9). Il forziere è solido e sta in fondo a un vicolo cieco, quindi non taglia mai la stanza. Lo stato dei forzieri aperti è un bit per stanza (1.250 byte) nella RAM della cartuccia.
+
+### Salvataggio
+
+`src/save.asm`. Nella RAM della cartuccia ci sono la firma `MZ02`, una tabella di campi (seme del mondo, posizione, chiavi, cuori, strumenti, pozioni, orologio), un checksum e i bit dei forzieri. Tutto il resto si rigenera dal seme.
+
 ### Algoritmo di Eller
 
 `GenEller` costruisce il labirinto una riga alla volta e tiene in memoria solo un identificatore di insieme per colonna (10 byte):
@@ -139,7 +175,12 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 - `src/biome.asm`: campo dei biomi
 - `src/monsters.asm`: diavoletti, spada, cuori
 - `src/gfx.asm`: tile (alberi, cancelli, omino, diavoletti), font e tile delle mappe e font invertito (generati a runtime)
-- `tools/verify.py`: verifica **l'intero mondo** chiamando direttamente le routine di generazione della ROM su tutte le 100 regioni e le 10.000 schermate (circa 10 secondi). Controlla forma e connettività dei castelli, che il mondo esterno sia un'unica componente, che i varchi coincidano fra schermate vicine e che i cancelli siano esattamente sul confine dei castelli. Confronta inoltre livelli e biomi di ogni stanza con un modello di riferimento in Python, e salva le mappe in `build/levels.png` (con il percorso dei castelli) e `build/biomes.png`. Controlla anche che l'ordine dei castelli sia un cammino fra regioni adiacenti che parte da (0,0).
+- `src/feature.asm`: laghi, lava, radure, ponti, alberi giganti
+- `src/daynight.asm`: orologio, palette, buio e luce, coda di scritture in VRAM
+- `src/items.asm`: strumenti, forzieri, massi, pozioni, zaino
+- `src/save.asm`: salvataggio nella RAM della cartuccia
+- `tools/gen_gametiles.py`: genera `src/gametiles.inc` (forzieri, massi, ponti, acqua e lava con le rive, alberi giganti, icone)
+- `tools/verify.py`: verifica **l'intero mondo** chiamando direttamente le routine di generazione della ROM su tutte le 100 regioni e le 10.000 schermate (circa 10 secondi). Controlla forma e connettività dei castelli, che il mondo esterno sia un'unica componente, che i varchi coincidano fra schermate vicine e che i cancelli siano esattamente sul confine dei castelli. Controlla anche che i bordi coincidano fra stanze vicine (acqua compresa) e che ogni stanza sia connessa con laghi, ponti e forzieri. Confronta inoltre livelli e biomi di ogni stanza con un modello di riferimento in Python, e salva le mappe in `build/levels.png` (con il percorso dei castelli) e `build/biomes.png`. Controlla anche che l'ordine dei castelli sia un cammino fra regioni adiacenti che parte da (0,0).
 - `tools/explore.py`: test automatico con [PyBoy](https://github.com/Baekalfen/PyBoy). Gioca da solo attraversando le aperture e controlla che ogni varco corrisponda a un lato aperto del livello superiore, che i varchi combacino fra schermate vicine e che ogni schermata sia connessa.
 
 ```bash

@@ -1,0 +1,496 @@
+; =============================================================================
+; Strumenti, forzieri, massi, pozioni e zaino
+;
+; Strumenti (wTools): li danno le chiavi di alcuni castelli. Nessuno serve
+; per finire il gioco: aprono solo scorciatoie e tesori.
+;   lanterna  di notte la luce arriva piu' lontano
+;   zattera   si cammina sull'acqua (non sulla lava)
+;   piccone   A davanti a un masso lo rompe
+; Forzieri: in circa una stanza su quattro, in un vicolo cieco; a volte un
+; masso chiude il passaggio. Chi e' stato aperto e' nella RAM della
+; cartuccia (un bit per stanza). Dentro c'e' una pozione: con SELECT si apre
+; lo zaino, e li' A ne beve una (cuori pieni).
+; =============================================================================
+
+SECTION "Items", ROM0
+
+DEF TAG_CHEST    EQU $EB
+DEF CHEST_P      EQU 64         ; su 256: stanze con un forziere
+DEF MAX_POTIONS  EQU 9
+DEF TOAST_TIME   EQU 100
+DEF NO_POS       EQU $FF
+
+; Chiave del castello n (in ordine) -> strumento in regalo
+ToolTab:
+    db 1, TOOLB_LANTERN
+    db 3, TOOLB_PICK
+    db 6, TOOLB_RAFT
+    db $FF
+
+; b, c -> hl = &wBGBuf[c * 32 + b]. Usa a.
+BufAddr:
+    ld l, c
+    ld h, 0
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    ld a, l
+    add b
+    ld l, a                     ; (b < 32: niente riporto)
+    push de
+    ld de, wBGBuf
+    add hl, de
+    pop de
+    ret
+
+; b, c -> a = classe della tile
+ClsAt:
+    call BufAddr
+    ld a, [hl]
+    jp TileClass
+
+; b, c -> a = tile calpestabili attorno (0..4); wPassX/Y = l'ultima trovata
+CountWalk:
+    xor a
+    ld [wCnt], a
+    dec b
+    call .try
+    inc b
+    inc b
+    call .try
+    dec b
+    dec c
+    call .try
+    inc c
+    inc c
+    call .try
+    dec c
+    ld a, [wCnt]
+    ret
+.try
+    call ClsAt
+    cp TC_WALL
+    jr c, .walk
+    cp TC_GATE                  ; anche un cancello chiuso e' un passaggio
+    ret nz
+.walk
+    ld a, b
+    ld [wPassX], a
+    ld a, c
+    ld [wPassY], a
+    ld hl, wCnt
+    inc [hl]
+    ret
+
+; -----------------------------------------------------------------------------
+; Generazione (alla fine di RenderScreen)
+; -----------------------------------------------------------------------------
+PlaceChest:
+    ld a, NO_POS
+    ld [wChestX], a
+    ld [wBoulderX], a
+    ld a, [wGX]
+    ld b, a
+    ld a, [wGY]
+    or b
+    ret z                       ; stanza di partenza
+    call CurCellMask
+    and a
+    ret nz                      ; castelli
+    ld a, [wGX]
+    ld c, a
+    ld a, [wGY]
+    ld d, a
+    ld b, TAG_CHEST
+    call SeedRng
+    call Rand
+    cp CHEST_P
+    ret nc
+    ; si prova ogni cella (9x8) a partire da una a caso
+    ld b, L2_W * L2_H
+    call RandMod
+    ld [wRandK], a
+    ld b, L2_W
+    call DivB                   ; a = riga
+    ld [wCellY], a
+    ld e, a
+    add a
+    add a
+    add a
+    add e                       ; riga * 9
+    ld b, a
+    ld a, [wRandK]
+    sub b
+    ld [wCellX], a
+    ld a, L2_W * L2_H
+    ld [wCnt2], a
+.try
+    ld a, [wCellX]
+    add a
+    inc a
+    ld b, a
+    ld a, [wCellY]
+    add a
+    inc a
+    ld c, a
+    call TryChestAt
+    ret c
+    ; cella successiva
+    ld a, [wCellX]
+    inc a
+    cp L2_W
+    jr c, .nx
+    ld a, [wCellY]
+    inc a
+    cp L2_H
+    jr c, .ny
+    xor a
+.ny
+    ld [wCellY], a
+    xor a
+.nx
+    ld [wCellX], a
+    ld hl, wCnt2
+    dec [hl]
+    jr nz, .try
+    ret
+
+; b, c = cella: carry se il forziere e' stato messo
+TryChestAt:
+    call ClsAt
+    and a                       ; TC_FLOOR
+    ret nz
+    ld a, [hl]
+    cp T_BRIDGE_H
+    ret z
+    cp T_BRIDGE_V
+    ret z
+    call CountWalk
+    cp 1
+    ret nz                      ; non e' un vicolo cieco
+    ; il passaggio non deve stare sul bordo (sarebbe l'uscita della stanza)
+    ld a, [wPassX]
+    and a
+    ret z
+    cp MAZE_TW - 1
+    ret z
+    ld a, [wPassY]
+    and a
+    ret z
+    cp MAZE_TH - 1
+    ret z
+    ; forziere
+    ld a, b
+    ld [wChestX], a
+    ld a, c
+    ld [wChestY], a
+    push bc
+    call IsChestOpened
+    pop bc
+    jr z, .closed
+    call BufAddr
+    ld [hl], T_CHEST_OPEN
+    scf
+    ret
+.closed
+    call BufAddr
+    ld [hl], T_CHEST
+    ; a volte un masso nel passaggio (solo se collega due tile)
+    call Rand
+    and 1
+    jr z, .done
+    ld a, [wPassX]
+    ld b, a
+    ld a, [wPassY]
+    ld c, a
+    call CountWalk              ; (il forziere non conta: e' solido)
+    cp 1
+    jr nz, .done
+    ld a, b
+    ld [wBoulderX], a
+    ld a, c
+    ld [wBoulderY], a
+    call BufAddr
+    ld a, [hl]
+    ld [wBoulderT], a
+    ld [hl], T_BOULDER
+.done
+    scf
+    ret
+
+; -----------------------------------------------------------------------------
+; In gioco
+; -----------------------------------------------------------------------------
+; L'omino urta il forziere in (wNTX, wNTY)
+OpenChest:
+    call MarkChestOpened
+    ld a, [wNTX]
+    ld b, a
+    ld a, [wNTY]
+    ld c, a
+    call BufAddr
+    ld [hl], T_CHEST_OPEN
+    ld a, T_CHEST_OPEN
+    call Enqueue
+    ld a, [wPotions]
+    cp MAX_POTIONS
+    jr nc, .full
+    inc a
+    ld [wPotions], a
+.full
+    call SaveGame
+    call DrawHUD
+    ld hl, strGotPotion
+    call ShowToast
+    ld a, T_ICON_POTION
+    ld [de], a
+    ret
+
+; A: davanti a un masso col piccone lo rompe, altrimenti fendente
+PressA:
+    ld a, [wSteps]
+    and a
+    jp nz, StartSword
+    ld a, [wTools]
+    bit TOOLB_PICK, a
+    jp z, StartSword
+    call FacingTile
+    ld a, b
+    cp MAZE_TW
+    jp nc, StartSword
+    ld a, c
+    cp MAZE_TH
+    jp nc, StartSword
+    call BufAddr
+    ld a, [hl]
+    cp T_BOULDER
+    jp nz, StartSword
+    ld a, [wBoulderT]
+    ld [hl], a
+    call Enqueue
+    ld a, NO_POS
+    ld [wBoulderX], a
+    ret
+
+; -> b, c = tile davanti all'omino
+FacingTile:
+    call PlayerTile
+    ld a, [wFacing]
+    and a
+    jr nz, .up
+    inc c
+    ret
+.up
+    dec a
+    jr nz, .right
+    dec c
+    ret
+.right
+    dec a
+    jr nz, .left
+    inc b
+    ret
+.left
+    dec b
+    ret
+
+; Chiave del castello a (indice in ordine) presa: forse uno strumento
+GiveTool:
+    ld hl, ToolTab
+    ld b, a
+.l
+    ld a, [hl+]
+    cp $FF
+    ret z
+    cp b
+    ld a, [hl+]
+    jr nz, .l
+    ld c, a                     ; bit
+    ld a, 1
+    inc c
+.sh
+    dec c
+    jr z, .got
+    add a
+    jr .sh
+.got
+    ld b, a
+    ld a, [wTools]
+    or b
+    ld [wTools], a
+    call SetLightRadius
+    ; messaggio
+    ld a, b
+    ld hl, strGotLantern
+    cp 1 << TOOLB_LANTERN
+    jr z, ShowToast
+    ld hl, strGotRaft
+    cp 1 << TOOLB_RAFT
+    jr z, ShowToast
+    ld hl, strGotPick
+    ; fall-through
+
+; hl = messaggio nella riga dell'HUD per un po'. -> de = dopo il testo
+ShowToast:
+    push hl
+    ld hl, wBGBuf + HUD_ROW * BUF_W
+    ld bc, 20
+    ld a, T_BLACK
+    call Memset
+    pop hl
+    ld a, FONT_INV
+    ld [wFontOfs], a
+    ld de, wBGBuf + HUD_ROW * BUF_W + 1
+    call PrintStr
+    xor a
+    ld [wFontOfs], a
+    ld a, TOAST_TIME
+    ld [wToast], a
+    ld a, 1
+    ld [wHudDirty], a
+    ret
+
+; Ogni frame: a tempo scaduto torna l'HUD normale
+TickToast:
+    ld a, [wToast]
+    and a
+    ret z
+    dec a
+    ld [wToast], a
+    ret nz
+    jp DrawHUD
+
+; Pozioni nell'HUD (colonne 12-13)
+DrawPotionsHUD:
+    ld a, [wPotions]
+    and a
+    ret z
+    ld de, wBGBuf + HUD_ROW * BUF_W + 12
+    ld a, T_ICON_POTION
+    ld [de], a
+    inc de
+    ld a, FONT_INV
+    ld [wFontOfs], a
+    ld a, [wPotions]
+    call PutDigit
+    xor a
+    ld [wFontOfs], a
+    ret
+
+; -----------------------------------------------------------------------------
+; Zaino (SELECT)
+; -----------------------------------------------------------------------------
+ShowBackpack:
+    call LCDOff
+    call SetDayPalette
+    call LoadTextTiles
+    call ClearBGMap
+    call HideSprites
+    xor a
+    ldh [rSCX], a
+    ldh [rSCY], a
+    ld hl, strBackpack
+    ld de, _SCRN0 + 1 * 32 + 6
+    call PrintStr
+    ld de, _SCRN0 + 4 * 32 + 4
+    ld hl, strLantern
+    ld b, TOOLB_LANTERN
+    call .tool
+    ld de, _SCRN0 + 6 * 32 + 4
+    ld hl, strRaft
+    ld b, TOOLB_RAFT
+    call .tool
+    ld de, _SCRN0 + 8 * 32 + 4
+    ld hl, strPick
+    ld b, TOOLB_PICK
+    call .tool
+    ld hl, strPotions
+    ld de, _SCRN0 + 10 * 32 + 4
+    call PrintStr
+    call .potions
+    ld hl, strDay
+    ld de, _SCRN0 + 12 * 32 + 4
+    call PrintStr
+    ld a, [wClock+1]
+    inc a
+    call PutNum3
+    ld hl, strBpHint1
+    ld de, _SCRN0 + 14 * 32 + 2
+    call PrintStr
+    ld hl, strBpHint2
+    ld de, _SCRN0 + 16 * 32 + 2
+    call PrintStr
+    call LCDOn
+.loop
+    call WaitVBlank
+    call ReadJoypad
+    ldh a, [hJoyPressed]
+    bit PADB_A, a
+    jr nz, .drink
+    and PADF_B | PADF_SELECT | PADF_START
+    jr z, .loop
+    call DrawHUD
+    call ShowGameScreen
+    jp GameLoop
+.drink
+    ld a, [wPotions]
+    and a
+    jr z, .loop
+    ld a, [wHearts]
+    cp MAX_HP
+    jr nc, .loop
+    ld a, MAX_HP
+    ld [wHearts], a
+    ld hl, wPotions
+    dec [hl]
+    call .potions               ; siamo ancora nel VBlank: 2 tile
+    jr .loop
+.potions
+    ld de, _SCRN0 + 10 * 32 + 14
+    ld a, [wPotions]
+    jp PutDigit
+; b = bit, hl = nome, de = dove
+.tool
+    ld a, [wTools]
+    inc b
+.sh
+    dec b
+    jr z, .bit
+    rrca
+    jr .sh
+.bit
+    bit 0, a
+    jp nz, PrintStr
+    ld hl, strNone
+    jp PrintStr
+
+strGotLantern: db "GOT LANTERN", 0
+strGotRaft:    db "GOT RAFT", 0
+strGotPick:    db "GOT PICK", 0
+strGotPotion:  db "+1 ", 0
+strBackpack:   db "BACKPACK", 0
+strLantern:    db "LANTERN", 0
+strRaft:       db "RAFT", 0
+strPick:       db "PICK", 0
+strNone:       db "-------", 0
+strPotions:    db "POTIONS", 0
+strDay:        db "DAY     ", 0
+strBpHint1:    db "A DRINK A POTION", 0
+strBpHint2:    db "B BACK", 0
+
+SECTION "Item vars", WRAM0
+wChestX:   ds 1
+wChestY:   ds 1
+wBoulderX: ds 1
+wBoulderY: ds 1
+wBoulderT: ds 1
+wPassX:    ds 1
+wPassY:    ds 1
+wCnt:      ds 1
+wCnt2:     ds 1
+wCellX:    ds 1
+wCellY:    ds 1
+wRandK:    ds 1
+wToast:    ds 1

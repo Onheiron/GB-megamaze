@@ -44,6 +44,7 @@ INCLUDE "monsters.asm"
 INCLUDE "save.asm"
 INCLUDE "feature.asm"
 INCLUDE "daynight.asm"
+INCLUDE "items.asm"
 
 SECTION "Shadow OAM", WRAM0, ALIGN[8]
 wShadowOAM: ds 160
@@ -410,6 +411,7 @@ EnterGame:
     ld [wInvuln], a
     ld [wDead], a
     ld [wSword], a
+    ld [wToast], a
     ld a, $FF
     ld [wLoadedRegX], a
     ld [wLoadedRegY], a
@@ -452,8 +454,11 @@ GameLoop:
     ldh a, [hJoyPressed]
     bit PADB_START, a
     jp nz, ShowRegionMap
+    bit PADB_SELECT, a
+    jp nz, ShowBackpack
     bit PADB_A, a
-    call nz, StartSword
+    call nz, PressA
+    call TickToast
 
     ; durante il fendente l'omino non inizia nuovi passi
     ld a, [wSword]
@@ -594,7 +599,18 @@ TryMove:
     call TileAtNT
     call TileClass
     cp TC_WALL              ; muri, cancelli chiusi e il resto sono solidi
-    ret nc
+    jr c, .free
+    cp TC_WATER             ; acqua: con la zattera ci si cammina
+    jr nz, .solid
+    ld a, [wTools]
+    bit TOOLB_RAFT, a
+    jr nz, .free
+.solid
+    call TileAtNT
+    cp T_CHEST
+    jp z, OpenChest
+    ret
+.free
     ld a, [wWalkPhase]
     xor 1
     ld [wWalkPhase], a
@@ -653,12 +669,15 @@ CheckItem:
     jp z, Win
     ; chiave: apre il castello successivo
     call CastleIndex
+    push af
     inc a
     ld [wKeys], a
     xor a
     ld [wItem], a
     ld [wShadowOAM + 8], a
-    jp DrawHUD
+    call DrawHUD
+    pop af
+    jp GiveTool             ; alcuni castelli danno anche uno strumento
 
 ; --- Uscite: aggiorna coordinate (con passaggio di regione) e ricarica -----
 ExitEast:
@@ -1048,6 +1067,7 @@ RenderScreen:
     call RepairBridges
     call PlaceGiantTrees
     call PlaceGates
+    call PlaceChest
     ; fall-through
 
 ; Riga di stato: "LV nn  Knn" e cuori
@@ -1092,6 +1112,7 @@ DrawHUD:
     inc de
     dec c
     jr nz, .heart
+    call DrawPotionsHUD
     ld a, 1
     ld [wHudDirty], a
     ret
