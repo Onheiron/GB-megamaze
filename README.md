@@ -10,7 +10,7 @@ make                      # rgbasm/rgblink/rgbfix nel PATH
 make RGBDS=/percorso/rgbds/   # oppure indicando la cartella di RGBDS
 ```
 
-Il risultato è `megamaze.gb`: 64 KB di ROM con un header **MBC1+RAM+BATTERY** (8 KB di RAM con batteria per il salvataggio). Il gioco usa il banco fisso e il banco 1, che l'MBC1 mappa a `$4000` all'accensione; la musica sta nel banco 2, che si mappa solo dentro l'interruzione audio. Si apre con qualsiasi emulatore (SameBoy, BGB, mGBA…), su una flash cart, o si scrive su una cartuccia MBC1 standard con RAM e batteria.
+Il risultato è `megamaze.gb`: 32 KB di ROM (banco fisso più il banco 1, che l'MBC1 mappa a `$4000` all'accensione: non serve mai cambiare banco) con un header **MBC1+RAM+BATTERY** (8 KB di RAM con batteria per il salvataggio). La musica sta nel banco 1 insieme al resto. Si apre con qualsiasi emulatore (SameBoy, BGB, mGBA…), su una flash cart, o si scrive su una cartuccia MBC1 standard con RAM e batteria.
 
 ### Compatibilità con l'hardware vero
 

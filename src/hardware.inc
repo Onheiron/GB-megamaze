@@ -48,7 +48,6 @@ DEF _SRAM    EQU $A000
 DEF rRAMG    EQU $0000      ; MBC1: $0A abilita la RAM della cartuccia
 DEF CART_RAM_ON  EQU $0A
 DEF CART_RAM_OFF EQU $00
-DEF rROMB0   EQU $2000      ; MBC1: banco ROM mappato a $4000
 
 ; Bit del joypad (dopo ReadJoypad)
 DEF PADB_A      EQU 0

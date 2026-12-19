@@ -351,7 +351,7 @@ def main():
     consts.append('DEF SONG_BIOME0 EQU SONG_FOREST')
     lines += consts
     lines += SFX_CONSTS
-    lines += ['', 'SECTION "Music data", ROMX, BANK[SND_BANK]', '']
+    lines += ['', 'SECTION "Music data", ROMX', '']
     # tabelle
     lines.append('NoteTab:                       ; C2..B7')
     for i in range(1, 73):

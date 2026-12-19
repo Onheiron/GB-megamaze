@@ -40,7 +40,7 @@ DEF SFX_BLIP EQU 19
 DEF SFX_SELECT EQU 20
 DEF SFX_STONE EQU 21
 
-SECTION "Music data", ROMX, BANK[SND_BANK]
+SECTION "Music data", ROMX
 
 NoteTab:                       ; C2..B7
     dw 44
