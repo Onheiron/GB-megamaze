@@ -5,6 +5,7 @@
 DEF T_FLOOR     EQU 0   ; vuoto (sfondo delle schermate di testo, pavimento grezzo)
 DEF RAW_WALL    EQU 1   ; muro "grezzo" durante il disegno della stanza
 DEF T_GATE_OPEN EQU 2   ; cancello aperto (calpestabile)
+DEF RAW_WATER   EQU 3   ; acqua "grezza" durante il disegno della stanza
 DEF T_GATE      EQU 5   ; cancello chiuso
 DEF T_BLACK     EQU 6   ; sfondo fuori dalla stanza
 DEF T_HEART     EQU 7   ; cuore pieno (HUD)
@@ -35,6 +36,8 @@ DEF TC_GATE_OPEN EQU 1
 DEF TC_WALL      EQU 2
 DEF TC_GATE      EQU 3
 DEF TC_SOLID     EQU 4
+DEF TC_WATER     EQU 5   ; acqua: solo con la zattera
+DEF TC_LAVA      EQU 6
 
 ; I muri dei biomi sono pensati alti 10 px: la cima sfora di 2 px nella tile
 ; sopra. Le varianti _OV sono composte cosi': il muro piu' in basso sta davanti.
@@ -438,10 +441,7 @@ Copy1bppInv:                ; come Copy1bpp ma con i colori invertiti
 
 INCLUDE "biomes.inc"
 
-SECTION "Game tiles", ROM0
-GameTilesGfx:
-    ds 16, 0                ; (segnaposto)
-.end
+INCLUDE "gametiles.inc"
     ASSERT GameTilesGfx.end > GameTilesGfx   ; Memcpy con bc = 0 copierebbe 64 KB
 
 ; Classe di ogni tile (indice = tile)
@@ -452,10 +452,14 @@ FOR I, 256
         db TC_GATE_OPEN
     ELIF I == T_GATE
         db TC_GATE
-    ELIF I == T_FLOOR || (I >= T_BFLOOR && I < T_BWALL)
+    ELIF I == T_FLOOR || I == T_BRIDGE_H || I == T_BRIDGE_V || (I >= T_BFLOOR && I < T_BWALL)
         db TC_FLOOR
-    ELIF I >= T_BWALL
+    ELIF I >= T_BWALL || I == T_BOULDER || I == T_CHEST || I == T_CHEST_OPEN || (I >= T_BIGTREE && I < T_BIGSHROOM + 4)
         db TC_WALL
+    ELIF I == RAW_WATER || (I >= T_WATER && I < T_WATER + 16)
+        db TC_WATER
+    ELIF I >= T_LAVA && I < T_LAVA + 16
+        db TC_LAVA
     ELSE
         db TC_SOLID
     ENDC

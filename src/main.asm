@@ -42,6 +42,7 @@ INCLUDE "level.asm"
 INCLUDE "biome.asm"
 INCLUDE "monsters.asm"
 INCLUDE "save.asm"
+INCLUDE "feature.asm"
 
 SECTION "Shadow OAM", WRAM0, ALIGN[8]
 wShadowOAM: ds 160
@@ -953,6 +954,8 @@ RenderScreen:
     dec b
     jr nz, .cellRow
 
+    call FindFeatures
+    call ApplyFeatures
     call ComputeBiomes
 
     ; Tile finali: muro/pavimento del bioma di ogni tile. Se sotto c'e' un
@@ -985,6 +988,8 @@ RenderScreen:
     ld a, [de]
     ld [wCvB], a
     ld a, [hl]
+    cp RAW_WATER
+    jr z, .cvKeep           ; acqua: la sistema AutotileWater
     cp RAW_WALL
     jr z, .cvWall
     ld a, [wCvBelow]
@@ -1011,6 +1016,9 @@ RenderScreen:
 .cvPlainWall
     ld a, [wCvB]
     add T_BWALL
+    jr .cvPut
+.cvKeep
+    ld a, RAW_WATER
 .cvPut
     ld [hl+], a
     inc de
@@ -1031,6 +1039,9 @@ RenderScreen:
     dec b
     jr nz, .cvRow
 
+    call AutotileWater
+    call RepairBridges
+    call PlaceGiantTrees
     call PlaceGates
     ; fall-through
 

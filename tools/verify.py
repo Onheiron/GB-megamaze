@@ -47,7 +47,7 @@ def call(name):
     M[SCRATCH_SP + 1] = TRAP >> 8
     R.SP = SCRATCH_SP
     R.PC = sym[name]
-    for _ in range(100):
+    for _ in range(400):
         pb.tick(1, False)
         if TRAP <= R.PC <= TRAP + 1:
             return
@@ -122,6 +122,10 @@ def castle_idx(rx, ry):
 G = {}          # (gx, gy) -> bit della cella di livello 1
 castle = {}     # (gx, gy) -> indice regione se stanza di castello
 edges = {}
+border = {}     # (gx, gy, lato) -> classi delle tile del bordo (senza angoli)
+feat_abs = {}   # tile globale -> macchia
+from collections import Counter
+feat_count = Counter()
 
 M[sym['wKeys']] = 0
 ORDER = [M[sym['wCastleOrd'] + i] for i in range(100)]
@@ -177,26 +181,46 @@ for ry in range(10):
                 call('RenderScreen')
                 gx, gy = rx * 10 + sx, ry * 10 + sy
                 buf = lambda x, y: M[sym['wBGBuf'] + y * 32 + x]
+                ox0, oy0 = gx * 19, gy * 17
                 bits = l1[sy * 10 + sx]
                 lines = {'N': [(x, 0) for x in range(19)], 'S': [(x, 16) for x in range(19)],
                          'W': [(0, y) for y in range(17)], 'E': [(18, y) for y in range(17)]}
                 nb = {'N': (sx, sy - 1), 'S': (sx, sy + 1), 'W': (sx - 1, sy), 'E': (sx + 1, sy)}
+                cls = lambda x, y: CLASS[buf(x, y)]
+                walk = lambda c: c in (0, 1, 3)
                 for d, b in zip('NESW', (N, E, S, W)):
-                    gaps = [p for p in lines[d] if buf(*p) not in TREE]
-                    if len(gaps) != (1 if bits & b else 0):
-                        errors.append(('varchi', gx, gy, d, gaps, bits))
-                        continue
-                    if not gaps:
-                        continue
+                    line = lines[d][1:-1]           # gli angoli sono sempre muro
+                    if any(walk(cls(*p)) for p in (lines[d][0], lines[d][-1])):
+                        errors.append(('angolo', gx, gy, d))
+                    border[(gx, gy, d)] = tuple('w' if walk(cls(*p)) else 'a' if cls(*p) == 5 else
+                                                'l' if cls(*p) == 6 else 'x' for p in line)
+                    gaps = [p for p in line if walk(cls(*p))]
                     nx, ny = nb[d]
                     inside = 0 <= nx < 10 and 0 <= ny < 10
-                    want_gate = inside and mask[ny * 10 + nx] != mask[sy * 10 + sx]
-                    if (buf(*gaps[0]) in GATES) != want_gate:
+                    castle_side = inside and mask[ny * 10 + nx] != mask[sy * 10 + sx]
+                    if bits & b and not gaps:
+                        errors.append(('varco mancante', gx, gy, d))
+                    if castle_side or mask[sy * 10 + sx]:
+                        # verso o dentro un castello: esattamente i varchi di Eller
+                        if len(gaps) != (1 if bits & b else 0):
+                            errors.append(('varchi castello', gx, gy, d, gaps))
+                        if any(cls(*p) >= 5 for p in line):
+                            errors.append(('acqua sul bordo del castello', gx, gy, d))
+                    if gaps and (any(buf(*p) in GATES for p in gaps)) != castle_side:
                         errors.append(('cancello', gx, gy, d))
-                    pos = gaps[0][0] if d in 'NS' else gaps[0][1]
-                    key = {'E': ('E', gx, gy), 'W': ('E', gx - 1, gy),
-                           'S': ('S', gx, gy), 'N': ('S', gx, gy - 1)}[d]
-                    edges.setdefault(key, set()).add(pos)
+                # elementi: le macchie (wFeat, con il bordo) coincidono fra stanze
+                for fy in range(19):
+                    for fx in range(21):
+                        v = M[sym['wFeat'] + fy * 32 + fx]
+                        if mask[sy * 10 + sx] or (gx, gy) == (0, 0):
+                            continue
+                        key = (ox0 + fx - 1, oy0 + fy - 1)
+                        if feat_abs.setdefault(key, v) != v:
+                            errors.append(('macchia diversa', gx, gy, fx, fy))
+                for t in (buf(x, y) for y in range(17) for x in range(19)):
+                    if 16 <= t < 48: feat_count['acqua'] += 1
+                    elif t in (14, 15): feat_count['ponti'] += 1
+                    elif 48 <= t < 56: feat_count['alberi giganti'] += 1
                 # livello
                 lv = M[sym['wLevel']]
                 levels[(gx, gy)] = lv
@@ -220,11 +244,11 @@ for ry in range(10):
                             errors.append(('bioma', gx, gy, tx, ty)); break
                         biome_img[(ox + tx, oy + ty)] = b
                         t = buf(tx, ty)
-                        if t in TREE and not (T_BWALL + b == t or T_BWALL_OV + b == t):
+                        if t >= T_BWALL and not (T_BWALL + b == t or T_BWALL_OV + b == t):
                             errors.append(('tile muro', gx, gy, tx, ty, t, b))
-                        if CLASS[t] == 0 and not (T_BFLOOR + b == t or T_BFLOOR_OV <= t < T_BWALL):
+                        if CLASS[t] == 0 and t not in (14, 15) and not (T_BFLOOR + b == t or T_BFLOOR_OV <= t < T_BWALL):
                             errors.append(('tile pavimento', gx, gy, tx, ty, t, b))
-                fl = {(x, y) for x in range(19) for y in range(17) if buf(x, y) not in TREE}
+                fl = {(x, y) for x in range(19) for y in range(17) if walk(cls(x, y))}
                 st = next(iter(fl)); seen = {st}; q = [st]
                 while q:
                     x, y = q.pop()
@@ -292,8 +316,15 @@ while q:
 if seen != outside:
     errors.append(('mondo esterno non connesso', len(outside) - len(seen), 'stanze isolate'))
 
-bad = [k for k, v in edges.items() if len(v) > 1]
-print('regioni 100, schermate', 10000, 'lati', len(edges), 'varchi non coincidenti', len(bad))
+# i bordi delle stanze vicine coincidono tile per tile (pavimento/acqua/lava/muro)
+bad = []
+for (x, y, d), v in border.items():
+    if d == 'E' and (x + 1, y, 'W') in border and border[(x + 1, y, 'W')] != v:
+        bad.append((x, y, d))
+    if d == 'S' and (x, y + 1, 'N') in border and border[(x, y + 1, 'N')] != v:
+        bad.append((x, y, d))
+print('bordi confrontati', sum(1 for k in border if k[2] in 'ES'), 'non coincidenti', len(bad), bad[:5])
+print('elementi (tile):', dict(feat_count))
 print('stanze di castello', len(castle), 'stanze esterne connesse', len(seen), '/', len(outside))
 print('errori', len(errors), errors[:10])
 sys.exit(1 if errors or bad else 0)

@@ -23,7 +23,7 @@ def rd(n,k=0): return M[sym[n]+k]
 N,E,S,W=1,2,4,8
 def tc(t): return M[sym['TileClassTable']+t]  # 0 pavimento, 1 cancello aperto, 2 muro, 3 cancello, 4 pieno
 def buf(x,y): return M[sym['wBGBuf']+y*32+x]
-def wall(x,y): return tc(buf(x,y)) in (2,4)
+def wall(x,y): return tc(buf(x,y)) not in (0,1,3)   # acqua e lava contano come muro
 def walk(x,y): return tc(buf(x,y))<2
 errors=[]
 edges={}
@@ -37,7 +37,7 @@ def check_screen():
           'W':[y for y in range(17) if not wall(0,y)],'E':[y for y in range(17) if not wall(18,y)]}
     for d,b in zip('NESW',(N,E,S,W)):
         exp=1 if l1&b else 0
-        if len(gaps[d])!=exp: errors.append(('gapcount',gx,gy,d,gaps[d],l1))
+        if (len(gaps[d])>0)!=bool(exp): errors.append(('gapcount',gx,gy,d,gaps[d],l1))
     # record edge opening positions keyed by west/north cell
     if gaps['E']: edges.setdefault(('E',gx,gy),set()).add(gaps['E'][0])
     if gaps['W']: edges.setdefault(('E',gx-1,gy),set()).add(gaps['W'][0])
