@@ -172,6 +172,9 @@ add('TTHORN', ['30030030', '03303303', '00300300', '33033033',
                '03003000', '30330330', '00300003', '03033030'])
 add('TSWAMP', ['22222222', '22122222', '21312222', '22122212',
                '22222131', '22222212', '22122222', '22222222'])
+# secondo fotogramma della tempesta (si copia sopra il primo: la sabbia vola)
+haze = tiles[[n for n, _ in tiles].index('THAZE')][1]
+add('THAZEB', [haze[(y + 1) % 8][-3:] + haze[(y + 1) % 8][:-3] for y in range(8)])
 
 print('; Generato da tools/gen_gametiles.py: non modificare a mano')
 for i, (name, _) in enumerate(tiles):

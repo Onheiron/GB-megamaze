@@ -26,6 +26,7 @@ DEF T_TBOLT        EQU 71
 DEF T_TSHADOW      EQU 72
 DEF T_TTHORN       EQU 73
 DEF T_TSWAMP       EQU 74
+DEF T_THAZEB       EQU 75
 
 SECTION "Game tiles", ROM0
 GameTilesGfx:
@@ -614,4 +615,13 @@ GameTilesGfx:
     dw `22222212
     dw `22122222
     dw `22222222
+    ; THAZEB
+    dw `12121012
+    dw `21012121
+    dw `12101212
+    dw `21212101
+    dw `10121212
+    dw `21210121
+    dw `12121210
+    dw `01212121
 .end

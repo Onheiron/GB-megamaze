@@ -1,7 +1,7 @@
 # MEGAMAZE
 
 Gioco per Game Boy (DMG, il primo modello) scritto in assembly SM83 con [RGBDS](https://rgbds.gbdev.io).
-Muovi un omino con la croce direzionale dentro un labirinto di 100×100 schermate generato con l'algoritmo di Eller, fra diavoletti e 10 castelli chiusi da cancelli.
+Muovi un omino con la croce direzionale dentro un labirinto di 100×100 schermate generato con l'algoritmo di Eller, fra diavoletti e 10 castelli protetti da nove terreni ostili, ognuno con il suo boss.
 
 ## Compilare
 
@@ -10,7 +10,7 @@ make                      # rgbasm/rgblink/rgbfix nel PATH
 make RGBDS=/percorso/rgbds/   # oppure indicando la cartella di RGBDS
 ```
 
-Il risultato è `megamaze.gb`: 32 KB di ROM (banco fisso più il banco 1, che l'MBC1 mappa a `$4000` all'accensione: non serve mai cambiare banco) con un header **MBC1+RAM+BATTERY** (8 KB di RAM con batteria per il salvataggio). La musica sta nel banco 1 insieme al resto. Si apre con qualsiasi emulatore (SameBoy, BGB, mGBA…), su una flash cart, o si scrive su una cartuccia MBC1 standard con RAM e batteria.
+Il risultato è `megamaze.gb`: 64 KB di ROM (4 banchi da 16 KB) con un header **MBC1+RAM+BATTERY** (8 KB di RAM con batteria per il salvataggio). Il codice sta nel banco fisso e nel banco 1, che resta sempre mappato a `$4000`; la musica sta nel banco 2, e solo l'interruzione del timer lo mappa per leggerla, poi rimette il banco 1. Il banco 3 è vuoto. Si apre con qualsiasi emulatore (SameBoy, BGB, mGBA…), su una flash cart, o si scrive su una cartuccia MBC1 standard con RAM e batteria.
 
 ### Compatibilità con l'hardware vero
 
@@ -18,7 +18,7 @@ Il codice segue le regole del DMG originale, non solo quelle degli emulatori:
 - la VRAM si scrive solo a LCD spento o durante il VBlank. Di notte le tile che cambiano passano da una coda svuotata nel VBlank, al massimo 30 per frame;
 - l'LCD si spegne solo durante il VBlank;
 - la RAM della cartuccia si abilita (`$0A` in `$0000`) solo per leggerla o scriverla, e poi si disabilita subito: un reset o lo spegnimento a metà non la corrompono;
-- nella zona ROM `$0000-$7FFF` si scrive solo nei registri dell'MBC;
+- nella zona ROM `$0000-$7FFF` si scrive solo nei registri dell'MBC (`$0000` per la RAM, `$2000` per il banco ROM);
 - la RAM dell'onda (canale 3) si scrive solo a canale spento, e prima di ogni nota il canale si spegne e si riaccende (sul DMG riavviarlo mentre suona può rovinarne la RAM);
 - durante la DMA degli sprite le interruzioni sono spente, perché la CPU vede solo la HRAM.
 
@@ -30,15 +30,41 @@ Il codice segue le regole del DMG originale, non solo quelle degli emulatori:
 | B tenuto | corsa (doppia velocità) |
 | A | fendente di spada: respinge e stordisce i diavoletti. Davanti a un masso, col piccone, lo rompe |
 | (urtando) | un forziere lo apre; una pietra sacra fa pregare: A un mezzo cuore in più, B mezzo cuore di danno in più; una pietra del teletrasporto apre la lista delle pietre attive (A ci va, B torna) |
-| START | zaino: strumenti, pozioni, giorno. A beve una pozione (cuori pieni), B torna al gioco |
+| START | zaino: oggetti dei terreni (con l'icona), strumenti, pozioni, giorno. A beve una pozione (cuori pieni), B torna al gioco |
 | SELECT | mappa dei dintorni: le frecce la scorrono, SELECT passa alla mappa del mondo, B torna al gioco |
 | (mappa del mondo) | le frecce muovono un cursore, A apre la mappa dei dintorni attorno al cursore, SELECT quella attorno al giocatore, B torna al gioco |
 
 Il gioco si salva da solo a ogni cambio di schermata e quando si apre un forziere. Se c'è un salvataggio, il titolo propone CONTINUE o NEW GAME.
 
-Si parte in alto a sinistra del mondo. Ci sono 10 castelli sparsi nel labirinto, sempre più lontani dalla partenza. Il primo è aperto; ognuno custodisce al centro la chiave del successivo, e l'ultimo custodisce la stella finale. I diavoletti tolgono mezzo cuore o più al contatto, secondo il livello della stanza. Persi tutti e 3 i cuori, si ricomincia dall'ingresso della schermata, senza perdere le chiavi.
+Si parte nel centro del primo castello, che è aperto. Ci sono 10 castelli sparsi nel labirinto. Il centro di ogni castello custodisce l'oggetto che serve per attraversare il terreno che protegge il castello successivo (dal secondo in poi, prima bisogna battere il boss); l'ultimo custodisce la stella finale. I diavoletti tolgono mezzo cuore o più al contatto, secondo il livello della stanza. Persi tutti i cuori, si ricomincia dall'ingresso della schermata, senza perdere gli oggetti.
 
-HUD: `LV` livello della stanza, `K` chiavi raccolte, pozioni (se ce ne sono), cuori (anche mezzi, fino a 7 contenitori). La mappa dei dintorni mostra 18×11 stanze; quelle mai visitate sono nella nebbia, quelle di castello sono in bianco (dentro un castello, la scritta OPEN o LOCKED). Le stanze visitate sono un bit per stanza nella RAM della cartuccia (`$B600`). Scorrendo, la finestra si ricalcola in un buffer in RAM a LCD acceso e si copia in VRAM in tre VBlank, quattro righe alla volta. La mappa del mondo mostra tutti i castelli: pieni quelli conquistati, la chiave sul prossimo da aprire, la stella sull'ultimo.
+HUD: `LV` livello della stanza, `K` castelli conquistati, pozioni (se ce ne sono), cuori (anche mezzi, fino a 7 contenitori). La mappa dei dintorni mostra 18×11 stanze; quelle mai visitate sono nella nebbia, quelle di castello sono in bianco (dentro un castello, la scritta OPEN o LOCKED). Le stanze visitate sono un bit per stanza nella RAM della cartuccia (`$B600`). Scorrendo, la finestra si ricalcola in un buffer in RAM a LCD acceso e si copia in VRAM in tre VBlank, quattro righe alla volta. La mappa del mondo mostra tutti i castelli: pieni quelli conquistati, la chiave sul prossimo da aprire, la stella sull'ultimo.
+
+### I nove terreni
+
+`src/terrain.asm`. Ogni castello dal secondo al decimo è protetto da un terreno; l'ordine dei nove terreni è una permutazione che dipende dal seme, e il centro del castello k−1 dà l'oggetto per il terreno del castello k.
+
+| Terreno | Senza l'oggetto | Oggetto |
+|---|---|---|
+| ghiaccio | si scivola fino a un muro o a una tile che non è ghiaccio | ramponi da neve |
+| voragine | non si passa | palloncino |
+| lava | non si passa, e scotta (mezzo cuore) | trampoli di ghisa |
+| acqua | non si passa (anche i laghi) | pinne |
+| tempesta di sabbia | la sabbia copre anche i muri attorno (non si vede il percorso) e il vento respinge | occhiali protettivi |
+| fulmini | non si passa, e fulmina | stivali di gomma |
+| ombra | ci si entra, ma gli artigli trascinano all'ingresso della stanza (e feriscono) | effige sacra |
+| rovi | non si passa, e pungono | machete |
+| palude velenosa | non si passa, e avvelena | maschera anti-gas |
+
+Urtando un terreno senza l'oggetto l'HUD dice quale serve (`NEED GAS MASK`). Con l'oggetto il terreno è pavimento. La tile di classe `TC_WATER + terreno` si riconosce dalla tabella delle classi, quindi lo stesso controllo vale per i laghi e la lava dei biomi.
+
+**Dove sta.** Sul varco fra il castello e la stanza esterna, che è sempre terreno: questo da solo sbarra l'ingresso. Poi continua:
+- **dentro**, con una fila di celle dritta dal varco verso l'interno, che va oltre le celle di bordo e finisce nella prima cella interna. Quella cella diventa un vicolo cieco (si chiudono le sue altre uscite) e il resto della stanza si ricollega solo attraverso le uscite laterali della fila: con una visita in ampiezza si cerca una cella staccata accanto a una raggiunta (mai il fondo della fila) e si apre il muro fra le due, finché la stanza è tutta connessa;
+- **fuori**, risalendo il corridoio che porta al varco finché non c'è un bivio (al massimo 4 celle): lungo un corridoio senza bivi il terreno non chiude nessun'altra strada.
+
+La fila interna è fatta per il ghiaccio: chi scivola entrando non si ferma mai sulle celle con le uscite laterali, arriva in fondo al vicolo cieco e può solo tornare indietro, scivolando di nuovo fuori. Le altre stanze del castello k hanno una o due chiazze dei terreni dei castelli 1..k, di cui a quel punto si ha già l'oggetto. I due varchi di un castello non stanno mai negli angoli, quindi stanno sempre in due stanze diverse.
+
+Le tile sono nel set di gioco (`tools/gen_gametiles.py`); acqua e lava usano quelle dei laghi, con le rive calcolate dai vicini. La tempesta ha due fotogrammi che si alternano in VRAM ogni 8 frame, nel VBlank. Le icone degli oggetti sono sprite (`tools/gen_enemies.py`).
 
 ## Architettura
 
@@ -80,27 +106,27 @@ Poiché ogni labirinto di Eller è *perfetto* (un albero di copertura), da ogni 
 
 ### Castelli
 
-`src/castle.asm`. Sono 10, ognuno un quadrato di 5×5 stanze (250 stanze in tutto). Le posizioni dipendono solo dal seme, e si scelgono a caso con tre regole:
-- il castello k sta a una distanza dalla partenza (gx + gy) fra 12 + 16k e 36 + 16k: si va via via più lontano;
-- non più di 50 passi dal castello precedente, così il prossimo obiettivo non è dall'altra parte del mondo;
-- almeno 16 passi da tutti gli altri.
+`src/castle.asm`. Sono 10, ognuno un quadrato di 5×5 stanze (250 stanze in tutto). Le posizioni dipendono solo dal seme, e si scelgono a caso:
+- il primo (la partenza) dovunque;
+- ogni altro fra 28 e 60 passi dal precedente (per i primi 256 tentativi), così il prossimo obiettivo non è né dietro l'angolo né dall'altra parte del mondo;
+- almeno 26 passi da tutti gli altri (per i primi 1024 tentativi; poi basta 16, che è sempre possibile).
 
-Dopo 256 tentativi senza successo cade la seconda regola, dopo 512 anche la prima. Il centro sta fra 3 e 96, quindi attorno a ogni castello c'è sempre almeno un giro di stanze esterne. Così i castelli si allontanano dall'angolo di partenza, ognuno in una direzione diversa, senza un percorso fisso: per arrivare al prossimo bisogna esplorare il labirinto.
+Il centro sta fra 3 e 96, quindi attorno a ogni castello c'è sempre almeno un giro di stanze esterne. Non c'è un percorso fisso: per arrivare al prossimo bisogna esplorare il labirinto.
 
 **Connettività.** Un labirinto perfetto ha un solo percorso fra due stanze: chiudere un castello taglierebbe fuori tutto ciò che si raggiunge solo attraversandolo. Per questo in `GenWorld` le stanze dei castelli sono **buchi**: non si uniscono a nessuno e nessuno scende in loro, e l'albero copre solo le 9.750 stanze esterne, connesse anche con tutti i castelli chiusi. L'unico caso delicato è una cella sopra un castello che è l'ultima del suo insieme: non può scendere, quindi si unisce per forza alla cella a destra. La catena finisce sempre alla colonna dopo il castello, che può scendere, perché i castelli sono lontani fra loro.
 
-Poi `CarveCastles` dà a ogni castello un suo labirinto 5×5 (Eller) e due **cancelli** su due lati diversi, in posizioni casuali. Nelle schermate, il varco fra una stanza di castello e una esterna diventa un cancello, chiuso finché il giocatore non ha la chiave di quel castello. Lo stato è solo un contatore (`wKeys`): il castello *k* è aperto se `k ≤ wKeys`. `CastleAt` dice in quale castello sta una stanza confrontandola con i 10 centri (20 byte).
+Poi `CarveCastles` dà a ogni castello un suo labirinto 5×5 (Eller) e due **ingressi** su due lati diversi, in posizioni casuali ma non negli angoli. Lo stato è solo un contatore (`wKeys`, castelli conquistati): si ha l'oggetto del terreno del castello *k* se `k ≤ wKeys`. `CastleAt` dice in quale castello sta una stanza confrontandola con i 10 centri (20 byte).
 
 ### Livelli
 
-Ogni stanza ha un livello da 1 a 100 (`src/level.asm`). Le stanze del castello k hanno livello 10·(k+1). Fuori dai castelli il livello è una media pesata con l'inverso della distanza (interpolazione di Shepard) di 11 ancore: la stanza di partenza, con livello 1, e i 10 castelli:
+Ogni stanza ha un livello da 1 a 100 (`src/level.asm`). Le stanze del castello k (0..9) hanno livello 1 + 11·k. Fuori dai castelli il livello è una media pesata con l'inverso della distanza (interpolazione di Shepard) di 10 ancore, i castelli:
 
-- d_j: passi dalla stanza all'ancora (al bordo del castello), almeno 1;
+- d_j: passi dalla stanza al castello (al suo bordo), almeno 1;
 - e_j = d_j·k_j, con k_j = 128 + 12·j: le ancore basse hanno più forza espansiva;
 - w_j = (4·e1 − e_j) / e_j per le ancore con e_j < 4·e1, dove e1 è il minimo;
 - L = Σw_j·L_j / Σw_j.
 
-Fra due ancore il peso è proporzionale a 1/e_j, quindi le stanze che le separano formano una progressione lineare fra i due livelli. Il taglio a 4·e1 tiene la media locale e fa entrare ogni ancora con peso zero, quindi non ci sono salti dove si incontrano più aree. Fra stanze vicine il livello cambia in media di 0,6, al massimo di 5. Il livello di una stanza si calcola quando la si carica.
+Fra due ancore il peso è proporzionale a 1/e_j, quindi le stanze che le separano formano una progressione lineare fra i due livelli. Il taglio a 4·e1 tiene la media locale e fa entrare ogni ancora con peso zero, quindi non ci sono salti dove si incontrano più aree. Fra stanze vicine il livello cambia in media di circa 1. Il livello di una stanza si calcola quando la si carica.
 
 ### Biomi
 
@@ -110,7 +136,7 @@ Il bioma è un campo continuo sulle coordinate **globali delle tile**, non delle
 
 Per ogni stanza bastano i 9 semi delle celle attorno, scartando quelli che non possono vincere in nessuna tile. Le coordinate sono relative alla stanza, quindi stanno in un byte.
 
-Grafica: i biomi occupano 40 tile (216..255): pavimento, pavimento con la chioma che sfora dal bioma sotto, muro, e muro sopra un muro dello stesso bioma. La tabella `TileClassTable` dice per ogni tile se è pavimento, muro o cancello. L'omino sta dietro ai colori 1-3 dello sfondo, quindi i pavimenti sono quasi tutti colore 0, con pochi dettagli piccoli, e l'omino resta visibile. Le tile sono generate da `tools/gen_biomes.py` in `src/biomes.inc`.
+Grafica: i biomi occupano 40 tile (216..255): pavimento, pavimento con la chioma che sfora dal bioma sotto, muro, e muro sopra un muro dello stesso bioma. La tabella `TileClassTable` dice per ogni tile se è pavimento, muro o uno dei terreni. L'omino sta dietro ai colori 1-3 dello sfondo, quindi i pavimenti sono quasi tutti colore 0, con pochi dettagli piccoli, e l'omino resta visibile. Le tile sono generate da `tools/gen_biomes.py` in `src/biomes.inc`.
 
 ### Nemici
 
@@ -150,15 +176,25 @@ Salute 4 volte quella dei nemici della stanza (massimo 60 mezzi cuori), forza +1
 
 ### Boss
 
-`src/boss.asm`. Stanno nella stanza centrale di tre castelli, al posto della chiave (o della stella), che compare quando il boss è sconfitto. Queste stanze sono sempre un'arena senza muri interni. Un boss è 16×16 (quattro sprite) e durante il combattimento l'HUD mostra una barra di 10 cuori al posto di livello e chiavi.
+`src/boss.asm`. Stanno nella stanza centrale dei castelli dal secondo al decimo, al posto dell'oggetto (o della stella), che compare quando il boss è sconfitto. Queste stanze sono sempre un'arena senza muri interni. Un boss è 16×16 (quattro sprite) e durante il combattimento l'HUD mostra una barra di 10 cuori al posto di livello e castelli.
 
-| Boss | Castello | Salute | Danno | Come si combatte |
-|---|---|---|---|---|
-| **Re diavolo** | 3 | 20 | 2 | insegue; ogni ~3 secondi evoca un diavoletto |
-| **Cavaliere scheletro** | 6 | 40 | 3 | ha uno scudo davanti: se lo colpisci di fronte para. Si gira verso di te ogni ~¾ di secondo, quindi bisogna colpirlo di lato o alle spalle |
-| **Ombra** | 10 (con la stella) | 50 | 4 | la stanza è sempre buia, anche di giorno; si vede e si ferisce solo dove c'è luce (due fuochi, due lampioni, il cerchio dell'omino). Ogni ~3 secondi sparisce e ricompare lontano |
+Il boss ha il tema del terreno del suo castello, quindi l'ordine dei boss cambia con il seme; la difficoltà invece segue il castello k: salute 14 + 6k mezzi cuori (20..68), forza 1 + k/3. Ognuno è una riga di tabella (`BossThTab`): ogni quanti frame si muove, e due abilità con il loro periodo, scelte fra evocare un diavoletto o una melma, sparare verso il giocatore, scattare, sparire e ricomparire lontano o vicino.
 
-Morendo nella stanza il boss ricomincia con la salute piena. I boss sconfitti sono bit salvati nella RAM della cartuccia.
+| Terreno | Boss | Come si combatte |
+|---|---|---|
+| acqua | **kraken** | si immerge e riemerge accanto a te; spara bolle |
+| lava | **demone** | evoca diavoletti; palle di fuoco |
+| ghiaccio | **golem** | lento, ma ogni tanto scatta come su una lastra |
+| voragine | **arpia** | vola veloce, picchiate e piume |
+| sabbia | **verme** | si insabbia e sbuca vicino a te |
+| fulmini | **cavaliere** | ha uno scudo davanti: se lo colpisci di fronte para; si gira verso di te ogni ~¾ di secondo. Lancia scintille |
+| ombra | **ombra** | la stanza è sempre buia; si vede e si ferisce solo dove c'è luce. Sparisce e ricompare lontano |
+| rovi | **albero** | lentissimo, ma spara semi di continuo |
+| palude | **rospo** | salta; evoca melme; sconfitto si divide in due |
+
+Nove boss da 8 tile (due fotogrammi) più il proiettile non stanno tutti nella VRAM degli sprite: c'è un solo posto da 9 tile, e la grafica del boss si copia lì entrando nell'arena, a LCD spento. I brani di combattimento sono tre, assegnati ai temi.
+
+Morendo nella stanza il boss ricomincia con la salute piena. I boss sconfitti sono bit salvati nella RAM della cartuccia (due byte).
 
 ### Grafica: alberi che si sovrappongono
 
@@ -186,7 +222,7 @@ Le stagioni durano 3 giorni ciascuna (primavera, estate, autunno, inverno) e cam
 
 ### Strumenti, forzieri, pozioni
 
-`src/items.asm`. Le chiavi dei castelli 1, 3 e 5 danno anche uno strumento: **lanterna** (luce più ampia di notte), **piccone** (rompe i massi), **zattera** (si cammina sull'acqua, ma non sulla lava). Nessuno strumento serve per finire il gioco, perché i ponti tengono tutto connesso: aprono solo scorciatoie e tesori.
+`src/items.asm`. Il primo e il terzo castello danno anche uno strumento: **lanterna** (luce più ampia di notte) e **piccone** (rompe i massi). La zattera non c'è più: sull'acqua si cammina con le pinne, sulla lava con i trampoli. Nessuno strumento serve per finire il gioco, perché i ponti tengono tutto connesso: aprono solo scorciatoie e tesori.
 
 In circa una stanza su quattro c'è un forziere in un vicolo cieco, a volte chiuso da un masso nel passaggio. Contiene una pozione (massimo 9). Il forziere è solido e sta in fondo a un vicolo cieco, quindi non taglia mai la stanza. Lo stato dei forzieri aperti è un bit per stanza (1.250 byte) nella RAM della cartuccia.
 
@@ -204,7 +240,7 @@ Il bit di priorità OAM (sprite dietro ai colori 1-3 dello sfondo) è acceso sol
 
 Canali: 1 accompagnamento ed effetti, 2 melodia, 3 basso (onda triangolare), 4 percussioni ed effetti. Un effetto sul canale 1 o 4 zittisce la musica di quel canale finché dura; ogni effetto ha una priorità (i versi dei mostri sono i meno importanti).
 
-Ci sono 16 brani: titolo, uno per bioma, castello, i tre boss e i guardiani. Ognuno è composto da `gen_music.py` con poche regole: un modo e un giro di accordi per sezione, motivi ritmici e melodici ripetuti e trasportati sugli accordi (A A' B cadenza…), un basso, un accompagnamento (arpeggio, accordi tenuti, controtempo o eco della melodia) e un ritmo.
+Ci sono 16 brani: titolo, uno per bioma, castello, tre per i boss e i guardiani. Ognuno è composto da `gen_music.py` con poche regole: un modo e un giro di accordi per sezione, motivi ritmici e melodici ripetuti e trasportati sugli accordi (A A' B cadenza…), un basso, un accompagnamento (arpeggio, accordi tenuti, controtempo o eco della melodia) e un ritmo.
 
 | Brano | Modo | Carattere |
 |---|---|---|
@@ -252,7 +288,7 @@ Alla fine di `RenderScreen` si dipinge una mappa della luce fissa per la stanza,
 
 ### Salvataggio
 
-`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori e cuori massimi, danno, strumenti, pozioni, orologio, boss sconfitti), un checksum, i bit di forzieri e pietre (`$A100`), la lista delle pietre del teletrasporto attive (`$A600`) e i bit dei guardiani sconfitti (`$A700`), i bit delle stanze visitate (`$B600`). La firma è `MZ06`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme, compreso il labirinto del mondo (`$AC00`-`$B5E1`), che sta nella stessa RAM ma non fa parte del salvataggio.
+`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori e cuori massimi, danno, strumenti, pozioni, orologio, boss sconfitti), un checksum, i bit di forzieri e pietre (`$A100`), la lista delle pietre del teletrasporto attive (`$A600`) e i bit dei guardiani sconfitti (`$A700`), i bit delle stanze visitate (`$B600`). La firma è `MZ07`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme, compreso il labirinto del mondo (`$AC00`-`$B5E1`), che sta nella stessa RAM ma non fa parte del salvataggio.
 
 ### Algoritmo di Eller (schermate e interni dei castelli)
 
@@ -267,23 +303,24 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 
 - `src/main.asm`: avvio, loop di gioco, movimento, transizioni, mappe, schermate titolo e vittoria
 - `src/maze.asm`: PRNG, hash dei semi, Eller, aperture, labirinto del mondo nella RAM della cartuccia, schermate
-- `src/castle.asm`: posizioni dei castelli, interni, cancelli, chiavi
+- `src/castle.asm`: posizioni dei castelli, interni, ingressi
+- `src/terrain.asm`: i nove terreni (ordine, barriere, chiazze, disegno, movimento), nomi degli oggetti
 - `src/level.asm`: livello di ogni stanza
 - `src/biome.asm`: campo dei biomi
 - `src/monsters.asm`: nemici (movimento, spada, comparsa), cuori
-- `src/gfx.asm`: tile (alberi, cancelli, omino, diavoletti), font e tile delle mappe e font invertito (generati a runtime)
+- `src/gfx.asm`: tile (alberi, omino, diavoletti), classi delle tile, font e tile delle mappe e font invertito (generati a runtime)
 - `src/feature.asm`: laghi, lava, radure, ponti, alberi giganti
 - `src/daynight.asm`: orologio, palette, buio e luce, coda di scritture in VRAM
 - `src/items.asm`: strumenti, forzieri, massi, pozioni, pietre sacre, zaino
 - `src/lights.asm`: lampioni, fuochi, luce fissa di notte
-- `src/enemies.asm`: pipistrello, melma, scheletro, ossi; `tools/gen_enemies.py` genera `src/enemies.inc` (sprite di nemici e boss)
-- `src/boss.asm`: arena, Re diavolo, Cavaliere scheletro, Ombra, guardiani delle radure
+- `src/enemies.asm`: pipistrello, melma, scheletro, ossi; `tools/gen_enemies.py` genera `src/enemies.inc` (sprite di nemici, icone degli oggetti, i nove boss)
+- `src/boss.asm`: arena, i nove boss a tema, guardiani delle radure
 - `src/tele.asm`: pietre del teletrasporto e il loro menu
 - `src/sound.asm`: motore audio (interruzione del timer); `tools/gen_music.py` genera `src/music.inc` (brani, effetti, tabelle)
 - `src/save.asm`: salvataggio nella RAM della cartuccia
 - `tools/gen_gametiles.py`: genera `src/gametiles.inc` (forzieri, massi, ponti, acqua e lava con le rive, alberi giganti, icone)
-- `tools/verify.py`: verifica **l'intero mondo**. Legge il labirinto 100×100 dalla RAM della cartuccia e controlla che fuori dai castelli sia un albero di tutte le 9.750 stanze esterne, che ogni castello sia un quadrato 5×5 connesso con due cancelli su lati diversi, che i castelli siano lontani fra loro e che il bordo del mondo sia chiuso. Poi chiama le routine di generazione della ROM su tutte le 10.000 schermate (circa 50 secondi) e controlla che i varchi coincidano fra schermate vicine e che i cancelli siano esattamente sul confine dei castelli. Controlla anche che i bordi coincidano fra stanze vicine (acqua compresa) e che ogni stanza sia connessa con laghi, ponti e forzieri. Confronta inoltre livelli e biomi di ogni stanza con un modello di riferimento in Python, e salva le mappe in `build/levels.png` (con i castelli numerati) e `build/biomes.png`.
-- `tools/explore.py`: test automatico con [PyBoy](https://github.com/Baekalfen/PyBoy). Gioca da solo attraversando le aperture e controlla che ogni varco corrisponda a un lato aperto della stanza nel labirinto del mondo, che i varchi combacino fra schermate vicine e che ogni schermata sia connessa.
+- `tools/verify.py`: verifica **l'intero mondo**. Legge il labirinto 100×100 dalla RAM della cartuccia e controlla che fuori dai castelli sia un albero di tutte le 9.750 stanze esterne, che ogni castello sia un quadrato 5×5 connesso con due ingressi su lati diversi, che i castelli siano lontani fra loro e che il bordo del mondo sia chiuso. Poi chiama le routine di generazione della ROM su tutte le 10.000 schermate (circa 50 secondi) e controlla che i varchi coincidano fra schermate vicine e che sul confine di ogni castello il varco sia il terreno giusto (pavimento per il primo). Fuori dai castelli il pavimento deve restare tutto connesso anche senza oggetti (il terreno non chiude strade); nei castelli simula la scivolata sul ghiaccio entrando da ogni varco, come se la fila fosse di ghiaccio qualunque sia il terreno, e controlla che ci si fermi solo sul ghiaccio. Controlla anche che l'ordine dei terreni sia una permutazione. Controlla anche che i bordi coincidano fra stanze vicine (acqua compresa) e che ogni stanza sia connessa con laghi, ponti e forzieri. Confronta inoltre livelli e biomi di ogni stanza con un modello di riferimento in Python, e salva le mappe in `build/levels.png` (con i castelli numerati) e `build/biomes.png`.
+- `tools/explore.py`: test automatico con [PyBoy](https://github.com/Baekalfen/PyBoy). Gioca da solo attraversando le aperture e controlla che ogni varco corrisponda a un lato aperto della stanza nel labirinto del mondo, che i varchi combacino fra schermate vicine e che ogni schermata sia connessa. Il giocatore ha tutti gli oggetti dei terreni.
 
 ```bash
 pip install pyboy

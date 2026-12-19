@@ -1,5 +1,5 @@
 ; =============================================================================
-; castle.asm - i 10 castelli: quadrati di 5x5 stanze chiusi da cancelli
+; castle.asm - i 10 castelli: quadrati di 5x5 stanze
 ; =============================================================================
 ;
 ; Le posizioni dipendono solo dal seme. Si parte nel centro del primo
@@ -10,8 +10,10 @@
 ;
 ; Nel labirinto del mondo (GenWorld) le stanze dei castelli sono buchi: il
 ; mondo esterno e' un albero connesso anche con tutti i castelli chiusi.
-; Ogni castello ha poi un suo labirinto 5x5 e due cancelli su due lati
-; diversi. Il castello k si apre con k chiavi; l'ultimo custodisce la stella.
+; Ogni castello ha poi un suo labirinto 5x5 e due ingressi su due lati
+; diversi, protetti dal suo terreno (terrain.asm). Si entra nel castello k
+; con l'oggetto dato dal centro del castello k-1; l'ultimo custodisce la
+; stella.
 
 DEF TAG_CASTLE  EQU $91
 DEF TAG_CASTLE2 EQU $93
@@ -22,7 +24,7 @@ wCastleG::  ds NUM_CASTLES * 2  ; gx, gy del centro di ogni castello, in ordine
 wCastleCX:: ds 1                ; centro del castello della stanza corrente
 wCastleCY:: ds 1
 wCurCastle:: ds 1               ; castello della stanza corrente ($FF = fuori)
-wKeys::     ds 1                ; chiavi raccolte = castelli apribili - 1
+wKeys::     ds 1                ; castelli conquistati (oggetti presi)
 wPK:        ds 1
 wTry:       ds 2
 wCand:      ds 2
@@ -176,7 +178,7 @@ CastleAt::
     pop de
     ret
 
-; Interni e cancelli dei castelli, nei piani di bit del mondo.
+; Interni e ingressi dei castelli, nei piani di bit del mondo.
 CarveCastles:
     xor a
     ld [wPK], a
@@ -239,7 +241,7 @@ CarveCastles:
     ld a, e
     cp CASTLE_SIDE
     jr nz, .y
-    ; due cancelli su due lati diversi
+    ; due ingressi su due lati diversi
     call Rand
     and 3
     ld [wGateSide], a

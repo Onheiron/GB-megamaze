@@ -398,7 +398,19 @@ AnimLights:
     inc [hl]
     ld a, [hl]
     and 15
+    jr z, .lights
+    cp 8
     ret nz
+    ; a meta' strada: la tempesta di sabbia (terrain.asm) cambia fotogramma
+    ld a, [hl]
+    and 16
+    ld hl, GameTilesGfx + (T_THAZE - T_GAME) * 16
+    jr z, .haze
+    ld hl, GameTilesGfx + (T_THAZEB - T_GAME) * 16
+.haze
+    ld de, _BGLO + T_THAZE * 16
+    jr .copy
+.lights
     ld a, [hl]
     and 16                      ; 0 o 16: primo o secondo fotogramma
     push af

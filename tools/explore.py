@@ -1,7 +1,8 @@
 """Test automatico (PyBoy): esplora il mondo attraversando le aperture e verifica
 che ogni apertura corrisponda a un lato aperto della stanza nel labirinto del
 mondo (letto dalla RAM della cartuccia), che le aperture combacino fra
-schermate vicine e che ogni schermata sia connessa.
+schermate vicine e che ogni schermata sia connessa. Il giocatore ha tutti gli
+oggetti dei terreni (li attraversa tutti).
 
 uso: python3 tools/explore.py [seed] [attraversamenti]   (dopo `make`)
 """
@@ -24,11 +25,17 @@ for _ in range(2):      # schermata "BUILDING WORLD", poi la prima stanza
     while not M[0xFF40]&0x80: pb.tick(1,False)
 pb.tick(30,False)
 def rd(n,k=0): return M[sym[n]+k]
+M[sym['wKeys']]=9                                 # tutti gli oggetti dei terreni
+M[sym['wHasT']:sym['wHasT']+9]=[1]*9
 N,E,S,W=1,2,4,8
-def tc(t): return M[sym['TileClassTable']+t]  # 0 pavimento, 1 cancello aperto, 2 muro, 3 cancello, 4 pieno
+CASTLES=[(rd('wCastleG',2*i),rd('wCastleG',2*i+1)) for i in range(10)]
+def castle_at(gx,gy):
+    for k,(cx,cy) in enumerate(CASTLES):
+        if abs(gx-cx)<=2 and abs(gy-cy)<=2: return k
+def tc(t): return M[sym['TileClassTable']+t]  # 0 pavimento, 2 muro, 4 pieno, 5..13 terreni
 def buf(x,y): return M[sym['wBGBuf']+y*32+x]
-def wall(x,y): return tc(buf(x,y)) not in (0,1,3)   # acqua e lava contano come muro
-def walk(x,y): return tc(buf(x,y))<2
+def wall(x,y): return not (tc(buf(x,y)) in (0,1) or 7<=tc(buf(x,y))<=13)   # acqua e lava contano come muro
+def walk(x,y): return tc(buf(x,y)) in (0,1) or 5<=tc(buf(x,y))<=13
 errors=[]
 edges={}
 def pbit(base,x,y):
@@ -45,8 +52,11 @@ def check_screen():
     gx,gy=rd('wGX'),rd('wGY')
     l1=cellbits(gx,gy)
     # gaps per side
-    gaps={'N':[x for x in range(19) if not wall(x,0)],'S':[x for x in range(19) if not wall(x,16)],
-          'W':[y for y in range(17) if not wall(0,y)],'E':[y for y in range(17) if not wall(18,y)]}
+    here=castle_at(gx,gy)
+    cs={d:castle_at(gx+dx,gy+dy)!=here for d,dx,dy in (('N',0,-1),('S',0,1),('W',-1,0),('E',1,0))}
+    gw=lambda d,x,y: (walk(x,y) if cs[d] else not wall(x,y))   # verso un castello: anche acqua/lava
+    gaps={'N':[x for x in range(19) if gw('N',x,0)],'S':[x for x in range(19) if gw('S',x,16)],
+          'W':[y for y in range(17) if gw('W',0,y)],'E':[y for y in range(17) if gw('E',18,y)]}
     for d,b in zip('NESW',(N,E,S,W)):
         exp=1 if l1&b else 0
         if (len(gaps[d])>0)!=bool(exp): errors.append(('gapcount',gx,gy,d,gaps[d],l1))
@@ -57,13 +67,14 @@ def check_screen():
     if gaps['N']: edges.setdefault(('S',gx,gy-1),set()).add(gaps['N'][0])
     # connectivity
     fl={(x,y) for x in range(19) for y in range(17) if not wall(x,y)}
+    fw={(x,y) for x in range(19) for y in range(17) if walk(x,y)}
     st=next(iter(fl)); seen={st}; q=[st]
     while q:
         x,y=q.pop()
         for dx,dy in ((1,0),(-1,0),(0,1),(0,-1)):
             p=(x+dx,y+dy)
-            if p in fl and p not in seen: seen.add(p); q.append(p)
-    if seen!=fl: errors.append(('disconnected',gx,gy))
+            if p in fw and p not in seen: seen.add(p); q.append(p)
+    if not fl<=seen: errors.append(('disconnected',gx,gy))
     return gaps
 def pos(): return rd('wPX')//8, rd('wPY')//8
 def scr(): return (rd('wGX'),rd('wGY'))
