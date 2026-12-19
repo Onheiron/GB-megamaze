@@ -16,7 +16,12 @@ SECTION "Items", ROM0
 
 DEF TAG_CHEST    EQU $EB
 DEF SHRINE_P     EQU 10         ; su 256: stanze con una pietra sacra
+DEF TELE_P       EQU 7          ; su 256: stanze con una pietra del teletrasporto
 DEF CHEST_P      EQU 64         ; su 256: stanze con un forziere
+; lo "speciale" della stanza (wShrine)
+DEF SP_CHEST     EQU 0
+DEF SP_SHRINE    EQU 1
+DEF SP_TELE      EQU 2
 DEF MAX_POTIONS  EQU 9
 DEF TOAST_TIME   EQU 100
 DEF NO_POS       EQU $FF
@@ -179,11 +184,14 @@ PlaceChest:
     ld b, TAG_CHEST
     call SeedRng
     call Rand
-    ld b, 1                     ; pietra sacra
+    ld b, SP_SHRINE
     cp SHRINE_P
     jr c, .kind
-    ld b, 0                     ; forziere
-    cp SHRINE_P + CHEST_P
+    ld b, SP_TELE
+    cp SHRINE_P + TELE_P
+    jr c, .kind
+    ld b, SP_CHEST
+    cp SHRINE_P + TELE_P + CHEST_P
     ret nc
 .kind
     ld a, b
@@ -274,15 +282,25 @@ TryChestAt:
     and a
     ld a, T_CHEST_OPEN
     jr z, .putUsed
+    ld a, [wShrine]
+    cp SP_TELE
     ld a, T_SHRINE_USED
+    jr nz, .putUsed
+    ld a, 1
+    ld [wShrineLit], a          ; la pietra del teletrasporto attiva brilla
+    ld a, T_TELE_ON
 .putUsed
+    ld e, a                     ; (BufAddr sporca a, preserva de)
     call BufAddr
-    ld [hl], a
+    ld [hl], e
     scf
     ret
 .closed
     and a
     jr z, .chest
+    cp SP_TELE
+    ld a, T_TELE
+    jr z, .putUsed
     call BufAddr
     ld [hl], T_SHRINE
     ld a, 1

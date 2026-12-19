@@ -16,6 +16,8 @@ DEF T_SHRINE       EQU 59
 DEF T_SHRINE_USED  EQU 60
 DEF T_LAMP         EQU 61
 DEF T_FIRE         EQU 63
+DEF T_TELE         EQU 65
+DEF T_TELE_ON      EQU 66
 
 SECTION "Game tiles", ROM0
 GameTilesGfx:
@@ -514,4 +516,22 @@ GameTilesGfx:
     dw `33212133
     dw `03333330
     dw `30300303
+    ; TELE
+    dw `00033000
+    dw `00322300
+    dw `03211230
+    dw `03212130
+    dw `03231230
+    dw `03211230
+    dw `32222223
+    dw `33333333
+    ; TELE_ON
+    dw `00033000
+    dw `00311300
+    dw `03111130
+    dw `03121130
+    dw `03111130
+    dw `03111130
+    dw `32222223
+    dw `33333333
 .end

@@ -21,6 +21,9 @@ DEF SAVE_DATA    EQU _SRAM + 4
 DEF SAVE_SUM     EQU _SRAM + $FF
 DEF SAVE_CHESTS  EQU _SRAM + $100
 DEF CHEST_BYTES  EQU (L0_W * L1_W * L0_H * L1_H) / 8   ; 1250
+DEF SAVE_TELE    EQU _SRAM + $600   ; n, poi n voci (gx, gy, livello, bioma)
+DEF TELE_MAX     EQU 14
+    ASSERT SAVE_CHESTS + CHEST_BYTES <= SAVE_TELE
 
 SECTION "Save code", ROM0
 
@@ -207,6 +210,8 @@ ClearChests:
     ld bc, CHEST_BYTES
     xor a
     call Memset
+    xor a
+    ld [SAVE_TELE], a           ; nessuna pietra del teletrasporto attiva
     jp RamOff
 
 ; Bit della stanza corrente nel registro dei forzieri:

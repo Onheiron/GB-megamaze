@@ -461,7 +461,7 @@ FOR I, 256
         db TC_GATE
     ELIF I == T_FLOOR || I == T_BRIDGE_H || I == T_BRIDGE_V || (I >= T_BFLOOR && I < T_BWALL)
         db TC_FLOOR
-    ELIF I >= T_BWALL || I == T_BOULDER || I == T_CHEST || I == T_CHEST_OPEN || (I >= T_BIGTREE && I < T_BIGSHROOM + 4) || (I >= T_SHRINE && I < T_FIRE + 2)
+    ELIF I >= T_BWALL || I == T_BOULDER || I == T_CHEST || I == T_CHEST_OPEN || (I >= T_BIGTREE && I < T_BIGSHROOM + 4) || (I >= T_SHRINE && I <= T_TELE_ON)
         db TC_WALL
     ELIF I == RAW_WATER || (I >= T_WATER && I < T_WATER + 16)
         db TC_WATER

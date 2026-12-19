@@ -148,9 +148,15 @@ add('FIRE_0', ['00010000', '00121000', '01212100', '01222110',
 add('FIRE_1', ['00001000', '00012100', '00121210', '01122210',
                '01221221', '33212133', '03333330', '30300303'])
 
+# pietra del teletrasporto: spenta, e attivata (luminosa)
+add('TELE', ['00033000', '00322300', '03211230', '03212130',
+             '03231230', '03211230', '32222223', '33333333'])
+add('TELE_ON', ['00033000', '00311300', '03111130', '03121130',
+                '03111130', '03111130', '32222223', '33333333'])
+
 print('; Generato da tools/gen_gametiles.py: non modificare a mano')
 for i, (name, _) in enumerate(tiles):
-    if name.endswith('_0') or '_' not in name or name.startswith('BRIDGE') or name.startswith('CHEST') or name.startswith('ICON') or name.startswith('SHRINE'):
+    if name.endswith('_0') or '_' not in name or name.startswith('BRIDGE') or name.startswith('CHEST') or name.startswith('ICON') or name.startswith('SHRINE') or name.startswith('TELE'):
         base = name[:-2] if name.endswith('_0') else name
         print('DEF T_%-12s EQU %d' % (base, T_GAME + i))
 print()

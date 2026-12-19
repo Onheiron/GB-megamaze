@@ -58,6 +58,7 @@ INCLUDE "items.asm"
 INCLUDE "lights.asm"
 INCLUDE "enemies.asm"
 INCLUDE "boss.asm"
+INCLUDE "tele.asm"
 
 SECTION "Shadow OAM", WRAM0, ALIGN[8]
 wShadowOAM: ds 160
@@ -437,6 +438,7 @@ EnterGame:
     ld [wDead], a
     ld [wSword], a
     ld [wToast], a
+    ld [wTeleReq], a
     ld a, $FF
     ld [wLoadedRegX], a
     ld [wLoadedRegY], a
@@ -493,6 +495,9 @@ GameLoop:
     ld a, [wSteps]
     and a
     call z, HandleInput
+    ld a, [wTeleReq]        ; ha toccato una pietra del teletrasporto
+    and a
+    jp nz, ShowTeleMenu
 .move
     ld a, [wSteps]
     and a
@@ -526,7 +531,7 @@ GameLoop:
     and a
     jr nz, .respawn
     call UpdateBallSprite
-    jr GameLoop
+    jp GameLoop
 
 .respawn
     ; cuori finiti: si ricomincia dall'ingresso della schermata
@@ -638,6 +643,10 @@ TryMove:
     jp z, OpenChest
     cp T_SHRINE
     jp z, Pray
+    cp T_TELE
+    jp z, TeleTouch
+    cp T_TELE_ON
+    jp z, TeleTouch
     ret
 .free
     ld a, [wWalkPhase]
