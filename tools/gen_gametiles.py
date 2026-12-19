@@ -132,9 +132,25 @@ add('ICON_POTION', ['33311333', '33322333', '33311333', '33111133',
                     '31122113', '31222213', '33111133', '33333333'])
 add('ICON_NONE', ['33333333'] * 8)
 
+# pietra sacra (simbolo bianco), e dopo la preghiera (spento)
+shrine = ['00333300', '03222230', '32211223', '32122123',
+          '32211223', '32222223', '33222233', '03333330']
+add('SHRINE', shrine)
+add('SHRINE_USED', [r.replace('1', '3') for r in shrine])
+# lampione e fuoco da campo: due fotogrammi ciascuno (il secondo si copia
+# sopra il primo in VRAM per farli tremolare)
+add('LAMP_0', ['00333300', '03111130', '03121130', '03111130',
+               '00333300', '00032000', '00032000', '00333300'])
+add('LAMP_1', ['00333300', '03111130', '03112130', '03111130',
+               '00333300', '00032000', '00032000', '00333300'])
+add('FIRE_0', ['00010000', '00121000', '01212100', '01222110',
+               '12212210', '33121233', '03333330', '30300303'])
+add('FIRE_1', ['00001000', '00012100', '00121210', '01122210',
+               '01221221', '33212133', '03333330', '30300303'])
+
 print('; Generato da tools/gen_gametiles.py: non modificare a mano')
 for i, (name, _) in enumerate(tiles):
-    if name.endswith('_0') or '_' not in name or name.startswith('BRIDGE') or name.startswith('CHEST') or name.startswith('ICON'):
+    if name.endswith('_0') or '_' not in name or name.startswith('BRIDGE') or name.startswith('CHEST') or name.startswith('ICON') or name.startswith('SHRINE'):
         base = name[:-2] if name.endswith('_0') else name
         print('DEF T_%-12s EQU %d' % (base, T_GAME + i))
 print()

@@ -16,7 +16,7 @@ DEF CLOCK_FRAMES EQU 120
 DEF START_HOUR   EQU 12         ; nuova partita: mattina
 DEF PH_DAY    EQU 0
 DEF PH_NIGHT  EQU 3
-DEF VQ_PER_FRAME EQU 30
+DEF VQ_PER_FRAME EQU 24
 DEF VQ_LIMIT  EQU 253           ; 84 voci da 3 byte in una pagina
 DEF NO_REPAINT EQU $FF
 
@@ -315,9 +315,20 @@ LightMove:
     ld a, c
     ret
 
-; b = x, c = y -> a = 0 illuminata, 1 penombra, 2 buia (rispetto a wLCX/wLCY).
-; Conserva bc.
+; b = x, c = y -> a = 0 illuminata, 1 penombra, 2 buia: il minimo fra il
+; cerchio dell'omino (wLCX/wLCY) e le luci fisse (wSLit). Conserva bc.
 DClass:
+    call DClassP
+    ld e, a
+    call SLitAddr
+    ld a, [hl]
+    cp e
+    ret c
+    ld a, e
+    ret
+
+; Solo il cerchio dell'omino
+DClassP:
     ld a, [wLCX]
     sub b
     jr nc, .dx

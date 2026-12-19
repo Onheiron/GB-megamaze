@@ -27,6 +27,7 @@ Il codice segue le regole del DMG originale, non solo quelle degli emulatori:
 | Croce | muove l'omino (tenere premuto per camminare) |
 | B tenuto | corsa (doppia velocità) |
 | A | fendente di spada: respinge e stordisce i diavoletti. Davanti a un masso, col piccone, lo rompe |
+| (urtando) | un forziere lo apre; una pietra sacra fa pregare: A un mezzo cuore in più, B mezzo cuore di danno in più |
 | SELECT | zaino: strumenti, pozioni, giorno. A beve una pozione (cuori pieni), B torna al gioco |
 | START | mappa della regione → mappa del mondo → di nuovo il gioco |
 
@@ -34,7 +35,7 @@ Il gioco si salva da solo a ogni cambio di schermata e quando si apre un forzier
 
 Si parte in alto a sinistra del mondo. Ogni regione contiene un castello. Il primo è aperto; ognuno custodisce al centro la chiave del successivo, e l'ultimo custodisce la stella finale. I diavoletti tolgono mezzo cuore o più al contatto, secondo il livello della stanza. Persi tutti e 3 i cuori, si ricomincia dall'ingresso della schermata, senza perdere le chiavi.
 
-HUD: `LV` livello della stanza, `K` chiavi raccolte, pozioni (se ce ne sono), cuori (anche mezzi). Nella mappa della regione il castello è in bianco, con la scritta OPEN o LOCKED. Nella mappa del mondo la chiave indica la regione del prossimo castello da aprire.
+HUD: `LV` livello della stanza, `K` chiavi raccolte, pozioni (se ce ne sono), cuori (anche mezzi, fino a 7 contenitori). Nella mappa della regione il castello è in bianco, con la scritta OPEN o LOCKED. Nella mappa del mondo la chiave indica la regione del prossimo castello da aprire.
 
 ## Architettura
 
@@ -153,9 +154,27 @@ Nelle radure, con poche prove casuali, si piantano alberi giganti 2×2, solo se 
 
 In circa una stanza su quattro c'è un forziere in un vicolo cieco, a volte chiuso da un masso nel passaggio. Contiene una pozione (massimo 9). Il forziere è solido e sta in fondo a un vicolo cieco, quindi non taglia mai la stanza. Lo stato dei forzieri aperti è un bit per stanza (1.250 byte) nella RAM della cartuccia.
 
+### Pietre sacre
+
+In circa una stanza su 25 (fuori dai castelli) c'è una pietra sacra, in un vicolo cieco come i forzieri. Urtandola si prega, e si sceglie una benedizione:
+- **A**: un mezzo cuore in più (massimo 7 cuori), e i cuori tornano pieni;
+- **B**: mezzo cuore di danno in più per la spada (da 1 a 6 cuori).
+
+La salute dei diavoletti si misura in mezzi cuori, (1 + L/20)·2. La spada iniziale fa 1 cuore di danno, quindi senza benedizioni servono gli stessi colpi di prima. Ogni pietra si usa una volta sola: lo stato è nello stesso bit per stanza dei forzieri.
+
+### Luci fisse
+
+`src/lights.asm`. Di notte illuminano un cerchio attorno a sé:
+- **lampioni**: sulla fila in alto della stanza, su un muro con pavimento sotto; 2 in ogni stanza di castello, 1 in circa un terzo delle altre;
+- **fuochi da campo**: nelle radure, su una tile con le 8 vicine tutte pavimento, così non chiudono mai un passaggio;
+- **pietre sacre** non ancora usate: brillano un poco;
+- **lava**: si vede sempre, con la penombra attorno.
+
+Alla fine di `RenderScreen` si dipinge una mappa della luce fissa per la stanza, e il buio di ogni tile è il minimo fra questa e il cerchio dell'omino. Lampioni e fuochi tremolano: ogni 16 frame si copia nel VBlank l'altro fotogramma sopra la tile in VRAM (16 byte).
+
 ### Salvataggio
 
-`src/save.asm`. Nella RAM della cartuccia ci sono la firma `MZ02`, una tabella di campi (seme del mondo, posizione, chiavi, cuori, strumenti, pozioni, orologio), un checksum e i bit dei forzieri. Tutto il resto si rigenera dal seme.
+`src/save.asm`. Nella RAM della cartuccia ci sono la firma `MZ02`, una tabella di campi (seme del mondo, posizione, chiavi, cuori e cuori massimi, danno, strumenti, pozioni, orologio), un checksum e i bit di forzieri e pietre sacre. La firma è `MZ03`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme.
 
 ### Algoritmo di Eller
 
@@ -177,7 +196,8 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 - `src/gfx.asm`: tile (alberi, cancelli, omino, diavoletti), font e tile delle mappe e font invertito (generati a runtime)
 - `src/feature.asm`: laghi, lava, radure, ponti, alberi giganti
 - `src/daynight.asm`: orologio, palette, buio e luce, coda di scritture in VRAM
-- `src/items.asm`: strumenti, forzieri, massi, pozioni, zaino
+- `src/items.asm`: strumenti, forzieri, massi, pozioni, pietre sacre, zaino
+- `src/lights.asm`: lampioni, fuochi, luce fissa di notte
 - `src/save.asm`: salvataggio nella RAM della cartuccia
 - `tools/gen_gametiles.py`: genera `src/gametiles.inc` (forzieri, massi, ponti, acqua e lava con le rive, alberi giganti, icone)
 - `tools/verify.py`: verifica **l'intero mondo** chiamando direttamente le routine di generazione della ROM su tutte le 100 regioni e le 10.000 schermate (circa 10 secondi). Controlla forma e connettività dei castelli, che il mondo esterno sia un'unica componente, che i varchi coincidano fra schermate vicine e che i cancelli siano esattamente sul confine dei castelli. Controlla anche che i bordi coincidano fra stanze vicine (acqua compresa) e che ogni stanza sia connessa con laghi, ponti e forzieri. Confronta inoltre livelli e biomi di ogni stanza con un modello di riferimento in Python, e salva le mappe in `build/levels.png` (con il percorso dei castelli) e `build/biomes.png`. Controlla anche che l'ordine dei castelli sia un cammino fra regioni adiacenti che parte da (0,0).

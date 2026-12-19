@@ -15,6 +15,7 @@
 SECTION "Items", ROM0
 
 DEF TAG_CHEST    EQU $EB
+DEF SHRINE_P     EQU 10         ; su 256: stanze con una pietra sacra
 DEF CHEST_P      EQU 64         ; su 256: stanze con un forziere
 DEF MAX_POTIONS  EQU 9
 DEF TOAST_TIME   EQU 100
@@ -88,6 +89,8 @@ CountWalk:
 ; Generazione (alla fine di RenderScreen)
 ; -----------------------------------------------------------------------------
 PlaceChest:
+    xor a
+    ld [wShrineLit], a
     ld a, NO_POS
     ld [wChestX], a
     ld [wBoulderX], a
@@ -106,8 +109,15 @@ PlaceChest:
     ld b, TAG_CHEST
     call SeedRng
     call Rand
-    cp CHEST_P
+    ld b, 1                     ; pietra sacra
+    cp SHRINE_P
+    jr c, .kind
+    ld b, 0                     ; forziere
+    cp SHRINE_P + CHEST_P
     ret nc
+.kind
+    ld a, b
+    ld [wShrine], a
     ; si prova ogni cella (9x8) a partire da una a caso
     ld b, L2_W * L2_H
     call RandMod
@@ -187,14 +197,29 @@ TryChestAt:
     ld a, c
     ld [wChestY], a
     push bc
-    call IsChestOpened
+    call IsChestOpened          ; (lo stesso bit: aperto o pregata)
     pop bc
+    ld a, [wShrine]
     jr z, .closed
+    and a
+    ld a, T_CHEST_OPEN
+    jr z, .putUsed
+    ld a, T_SHRINE_USED
+.putUsed
     call BufAddr
-    ld [hl], T_CHEST_OPEN
+    ld [hl], a
     scf
     ret
 .closed
+    and a
+    jr z, .chest
+    call BufAddr
+    ld [hl], T_SHRINE
+    ld a, 1
+    ld [wShrineLit], a          ; di notte la pietra non usata brilla
+    scf
+    ret
+.chest
     call BufAddr
     ld [hl], T_CHEST
     ; a volte un masso nel passaggio (solo se collega due tile)
@@ -273,6 +298,53 @@ PressA:
     ld a, NO_POS
     ld [wBoulderX], a
     ret
+
+; L'omino urta la pietra sacra in (wNTX, wNTY): si sceglie una benedizione
+Pray:
+    ld hl, strPray
+    call ShowToast
+    xor a
+    ld [wToast], a              ; resta finche' non si sceglie
+.wait
+    call WaitVBlank
+    call FlushHUD
+    call FlushVQ
+    call ReadJoypad
+    ldh a, [hJoyPressed]
+    bit PADB_A, a
+    jr nz, .heart
+    bit PADB_B, a
+    jr z, .wait
+    ld a, [wSwordDmg]
+    cp MAX_DMG
+    jr nc, .wait
+    inc a
+    ld [wSwordDmg], a
+    ld hl, strAttackUp
+    jr .done
+.heart
+    ld a, [wMaxHP]
+    cp MAX_HP_CAP
+    jr nc, .wait
+    inc a
+    ld [wMaxHP], a
+    ld [wHearts], a             ; e cuori pieni
+    ld hl, strHeartUp
+.done
+    push hl
+    call MarkChestOpened
+    ld a, [wNTX]
+    ld b, a
+    ld a, [wNTY]
+    ld c, a
+    call BufAddr
+    ld [hl], T_SHRINE_USED
+    ld a, T_SHRINE_USED
+    call Enqueue
+    call SaveGame
+    call DrawHUD
+    pop hl
+    jp ShowToast
 
 ; -> b, c = tile davanti all'omino
 FacingTile:
@@ -362,12 +434,12 @@ TickToast:
     ret nz
     jp DrawHUD
 
-; Pozioni nell'HUD (colonne 12-13)
+; Pozioni nell'HUD (colonne 9-10)
 DrawPotionsHUD:
     ld a, [wPotions]
     and a
     ret z
-    ld de, wBGBuf + HUD_ROW * BUF_W + 12
+    ld de, wBGBuf + HUD_ROW * BUF_W + 9
     ld a, T_ICON_POTION
     ld [de], a
     inc de
@@ -438,10 +510,12 @@ ShowBackpack:
     ld a, [wPotions]
     and a
     jr z, .loop
+    ld a, [wMaxHP]
+    ld b, a
     ld a, [wHearts]
-    cp MAX_HP
+    cp b
     jr nc, .loop
-    ld a, MAX_HP
+    ld a, b
     ld [wHearts], a
     ld hl, wPotions
     dec [hl]
@@ -470,6 +544,9 @@ strGotLantern: db "GOT LANTERN", 0
 strGotRaft:    db "GOT RAFT", 0
 strGotPick:    db "GOT PICK", 0
 strGotPotion:  db "+1 ", 0
+strPray:       db "A HEART  B ATTACK", 0
+strHeartUp:    db "HEART UP", 0
+strAttackUp:   db "ATTACK UP", 0
 strBackpack:   db "BACKPACK", 0
 strLantern:    db "LANTERN", 0
 strRaft:       db "RAFT", 0
@@ -494,3 +571,5 @@ wCellX:    ds 1
 wCellY:    ds 1
 wRandK:    ds 1
 wToast:    ds 1
+wShrine:   ds 1                 ; 1 se lo speciale della stanza e' una pietra sacra
+wShrineLit: ds 1

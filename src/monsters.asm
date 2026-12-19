@@ -18,7 +18,10 @@ DEF POOF_TIME     EQU 16
 DEF STUN_TIME     EQU 20
 DEF SWORD_TIME    EQU 10
 DEF INVULN_TIME   EQU 90
-DEF MAX_HP        EQU 6         ; in mezzi cuori (3 cuori)
+DEF START_HP      EQU 6         ; in mezzi cuori (3 cuori)
+DEF MAX_HP_CAP    EQU 14        ; 7 cuori: quanti ne stanno nell'HUD
+DEF START_DMG     EQU 2         ; danno della spada in mezzi cuori
+DEF MAX_DMG       EQU 12        ; abbatte in un colpo anche i mostri di livello 100
 
 DEF MS_EMPTY EQU 0
 DEF MS_ALIVE EQU 1
@@ -52,7 +55,9 @@ wMsy:       ds 1
 wMtmp:      ds 1
 ; giocatore
 wHearts::   ds 1                ; salute in mezzi cuori
-wMonHP:     ds 1                ; colpi per sconfiggere un mostro
+wMonHP:     ds 1                ; salute dei mostri (mezzi cuori)
+wMaxHP::    ds 1                ; cuori massimi del giocatore (mezzi cuori)
+wSwordDmg:: ds 1                ; danno della spada (mezzi cuori)
 wMonDmg:    ds 1                ; mezzi cuori tolti a ogni contatto
 wInvuln::   ds 1
 wDead::     ds 1
@@ -185,6 +190,7 @@ SetupMonsters:
     ld b, 20
     call DivB
     inc a
+    add a                   ; in mezzi cuori: 1 + L/20 colpi della spada base
     ld [wMonHP], a
     ld a, [wLevel]
     ld b, 34
@@ -564,9 +570,16 @@ MonSwordCheck:
     ; colpito
     ld a, 1
     ld [wCHit], a
+    ld a, [wSwordDmg]
+    ld b, a
     ld hl, wCHP
-    dec [hl]
-    jr nz, .knock
+    ld a, [hl]
+    sub b
+    jr z, .slain
+    jr c, .slain
+    ld [hl], a
+    jr .knock
+.slain
     ld a, MS_POOF
     ld [wCState], a
     ld a, POOF_TIME

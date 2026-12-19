@@ -45,6 +45,7 @@ INCLUDE "save.asm"
 INCLUDE "feature.asm"
 INCLUDE "daynight.asm"
 INCLUDE "items.asm"
+INCLUDE "lights.asm"
 
 SECTION "Shadow OAM", WRAM0, ALIGN[8]
 wShadowOAM: ds 160
@@ -385,8 +386,11 @@ NewGame:
     ld [wClock+1], a
     ld a, START_HOUR
     ld [wClock], a
-    ld a, MAX_HP
+    ld a, START_HP
     ld [wHearts], a
+    ld [wMaxHP], a
+    ld a, START_DMG
+    ld [wSwordDmg], a
     call ClearChests
     ld a, 8                 ; tile (1,1)
     ld [wPX], a
@@ -446,6 +450,7 @@ GameLoop:
     call WaitVBlank
     call FlushHUD           ; subito, finche' siamo nel VBlank
     call FlushVQ
+    call AnimLights
     call TickClock
     call RepaintStep
     ld hl, wFrame
@@ -507,7 +512,7 @@ GameLoop:
     ld [wDead], a
     ld [wSteps], a
     ld [wSword], a
-    ld a, MAX_HP
+    ld a, [wMaxHP]
     ld [wHearts], a
     ld a, INVULN_TIME
     ld [wInvuln], a
@@ -609,6 +614,8 @@ TryMove:
     call TileAtNT
     cp T_CHEST
     jp z, OpenChest
+    cp T_SHRINE
+    jp z, Pray
     ret
 .free
     ld a, [wWalkPhase]
@@ -1068,6 +1075,7 @@ RenderScreen:
     call PlaceGiantTrees
     call PlaceGates
     call PlaceChest
+    call PlaceLights
     ; fall-through
 
 ; Riga di stato: "LV nn  Knn" e cuori
@@ -1078,7 +1086,7 @@ DrawHUD:
     call Memset
     ld a, FONT_INV
     ld [wFontOfs], a
-    ld de, wBGBuf + HUD_ROW * BUF_W + 1
+    ld de, wBGBuf + HUD_ROW * BUF_W
     ld hl, strLv
     call PrintStr
     ld a, [wLevel]
@@ -1089,10 +1097,13 @@ DrawHUD:
     call PutNum2
     xor a
     ld [wFontOfs], a
-    ld de, wBGBuf + HUD_ROW * BUF_W + 15
+    ld de, wBGBuf + HUD_ROW * BUF_W + 12
     ld a, [wHearts]
     ld b, a
-    ld c, MAX_HP / 2
+    ld a, [wMaxHP]
+    inc a
+    srl a
+    ld c, a                 ; contenitori (l'ultimo puo' essere mezzo)
 .heart
     ld a, b
     cp 2
@@ -1500,7 +1511,7 @@ strStart:  db "PRESS START", 0
 strContinue: db "CONTINUE", 0
 strNewGame:  db "NEW GAME", 0
 strLv:     db "LV", 0
-strKeys:   db "  K", 0
+strKeys:   db " K", 0
 strCastle: db "CASTLE ", 0
 strOpen:   db " OPEN", 0
 strLocked: db " LOCKED", 0

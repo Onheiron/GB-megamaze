@@ -12,6 +12,10 @@ DEF T_BIGSHROOM    EQU 52
 DEF T_ICON_PICK    EQU 56
 DEF T_ICON_POTION  EQU 57
 DEF T_ICON_NONE    EQU 58
+DEF T_SHRINE       EQU 59
+DEF T_SHRINE_USED  EQU 60
+DEF T_LAMP         EQU 61
+DEF T_FIRE         EQU 63
 
 SECTION "Game tiles", ROM0
 GameTilesGfx:
@@ -456,4 +460,58 @@ GameTilesGfx:
     dw `33333333
     dw `33333333
     dw `33333333
+    ; SHRINE
+    dw `00333300
+    dw `03222230
+    dw `32211223
+    dw `32122123
+    dw `32211223
+    dw `32222223
+    dw `33222233
+    dw `03333330
+    ; SHRINE_USED
+    dw `00333300
+    dw `03222230
+    dw `32233223
+    dw `32322323
+    dw `32233223
+    dw `32222223
+    dw `33222233
+    dw `03333330
+    ; LAMP_0
+    dw `00333300
+    dw `03111130
+    dw `03121130
+    dw `03111130
+    dw `00333300
+    dw `00032000
+    dw `00032000
+    dw `00333300
+    ; LAMP_1
+    dw `00333300
+    dw `03111130
+    dw `03112130
+    dw `03111130
+    dw `00333300
+    dw `00032000
+    dw `00032000
+    dw `00333300
+    ; FIRE_0
+    dw `00010000
+    dw `00121000
+    dw `01212100
+    dw `01222110
+    dw `12212210
+    dw `33121233
+    dw `03333330
+    dw `30300303
+    ; FIRE_1
+    dw `00001000
+    dw `00012100
+    dw `00121210
+    dw `01122210
+    dw `01221221
+    dw `33212133
+    dw `03333330
+    dw `30300303
 .end
