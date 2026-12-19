@@ -637,4 +637,5 @@ GenScreen:
     ld [wMW], a
     ld a, L2_H
     ld [wMH], a
-    jp OpenBorders
+    call OpenBorders
+    jp ComputeLevel         ; level.asm

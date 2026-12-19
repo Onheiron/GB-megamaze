@@ -9,9 +9,8 @@
 ; Ogni slot e' una struttura di MON_SIZE byte: per lavorarci la si copia in
 ; wCur*, si aggiorna con indirizzi fissi e la si ricopia nello slot.
 
-DEF MON_N         EQU 3
+DEF MON_N         EQU 4         ; fino a 3 + 1 nelle stanze di castello
 DEF MON_SIZE      EQU 16
-DEF MON_HP        EQU 2         ; colpi per sconfiggerne uno
 DEF MON_OAM       EQU 3         ; primo sprite OAM dei mostri
 DEF SPAWN_DELAY   EQU 40        ; frame fra la comparsa di un mostro e l'altro
 DEF RESPAWN_TIME  EQU 240       ; frame prima che uno sconfitto ricompaia
@@ -19,7 +18,7 @@ DEF POOF_TIME     EQU 16
 DEF STUN_TIME     EQU 20
 DEF SWORD_TIME    EQU 10
 DEF INVULN_TIME   EQU 90
-DEF MAX_HEARTS    EQU 3
+DEF MAX_HP        EQU 6         ; in mezzi cuori (3 cuori)
 
 DEF MS_EMPTY EQU 0
 DEF MS_ALIVE EQU 1
@@ -52,7 +51,9 @@ wMsx:       ds 1
 wMsy:       ds 1
 wMtmp:      ds 1
 ; giocatore
-wHearts::   ds 1
+wHearts::   ds 1                ; salute in mezzi cuori
+wMonHP:     ds 1                ; colpi per sconfiggere un mostro
+wMonDmg:    ds 1                ; mezzi cuori tolti a ogni contatto
 wInvuln::   ds 1
 wDead::     ds 1
 wSword::    ds 1
@@ -149,13 +150,62 @@ SwordTable:
 HurtPlayer:
     ld a, INVULN_TIME
     ld [wInvuln], a
-    ld hl, wHearts
-    dec [hl]
-    jr nz, .alive
-    ld a, 1
-    ld [wDead], a
-.alive
+    ld a, [wMonDmg]
+    ld b, a
+    ld a, [wHearts]
+    sub b
+    jr z, .dead
+    jr c, .dead
+    ld [wHearts], a
     jp DrawHUD
+.dead
+    xor a
+    ld [wHearts], a
+    inc a
+    ld [wDead], a
+    jp DrawHUD
+
+; Mostri in base al livello della stanza (wLevel, 1..100):
+;   numero     = 1 + (L >= 30) + (L >= 65) + 1 nelle stanze di castello
+;   resistenza = 1 + L/20 colpi           (1..6)
+;   forza      = 1 + L/34 mezzi cuori     (1..3)
+SetupMonsters:
+    call CurCellMask
+    ld c, a
+    inc c
+    ld a, [wLevel]
+    cp 30
+    jr c, .n
+    inc c
+    cp 65
+    jr c, .n
+    inc c
+.n
+    ld a, [wLevel]
+    ld b, 20
+    call DivB
+    inc a
+    ld [wMonHP], a
+    ld a, [wLevel]
+    ld b, 34
+    call DivB
+    inc a
+    ld [wMonDmg], a
+    ld a, c
+    jp InitMonsters
+
+; a / b -> a (usa d)
+DivB:
+    ld d, 0
+.l
+    cp b
+    jr c, .d
+    sub b
+    inc d
+    jr .l
+.d
+    ld a, d
+    ret
 
 ; -----------------------------------------------------------------------------
 UpdateMonsters:
@@ -356,7 +406,8 @@ MonCanGo:
     cp MAZE_TH
     jr nc, .blocked
     call TileAtNT
-    cp T_GATE_OPEN          ; solo T_FLOOR e T_FLOOR_OV
+    call TileClass
+    cp TC_GATE_OPEN         ; solo pavimento (niente cancelli)
     ccf
     jr .done
 .blocked
@@ -627,7 +678,7 @@ MonSpawn:
     ld [wCState], a
     ld a, 1
     ld [wCSpd], a
-    ld a, MON_HP
+    ld a, [wMonHP]
     ld [wCHP], a
     xor a
     ld [wCHit], a

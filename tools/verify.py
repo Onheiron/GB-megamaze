@@ -8,7 +8,11 @@ ROM per tutte le 100 regioni e le 10.000 schermate e controlla che:
   isolate dai castelli chiusi);
 - ogni schermata abbia un varco esattamente sui lati aperti della sua cella,
   un cancello solo sul confine dei castelli, e sia tutta percorribile;
-- i varchi di due schermate vicine coincidano.
+- i varchi di due schermate vicine coincidano;
+- il bioma di ogni tile coincida con un modello di riferimento in Python e i
+  semi dei biomi siano gli stessi per tutte le stanze che li condividono;
+- il livello di ogni stanza coincida con il modello di riferimento.
+Salva anche le mappe del mondo intero (livelli e biomi) in build/.
 
 uso: python3 tools/verify.py [seed]   (dopo `make`)
 """
@@ -51,14 +55,72 @@ def rd(n, k=0):
 
 
 N, E, S, W = 1, 2, 4, 8
-TREE = (3, 4)
-GATES = (2, 5)
+CLASS = [M[sym['TileClassTable'] + i] for i in range(256)]
+PERM = [M[sym['PermTable'] + i] for i in range(256)]
+TREE = {i for i in range(256) if CLASS[i] == 2}          # muri
+GATES = {i for i in range(256) if CLASS[i] in (1, 3)}    # cancelli
+T_BFLOOR, T_BFLOOR_OV, T_BWALL, T_BWALL_OV = 216, 226, 236, 246
+BAND = [8, 7, 5, 4, 3, 1]
+
+
+def octd(a, b):
+    return min(255, max(a, b) + min(a, b) // 2)
+
+
+def ref_biome(seeds, ox, oy, tx, ty):
+    """Modello di riferimento di NearestBiome (stessa logica, in Python)."""
+    d1 = b1 = d2 = b2 = 255
+    X, Y = tx + 100, ty + 100
+    for rx, ry, b in seeds:
+        if b == 255:
+            continue
+        d = octd(abs(X - rx), abs(Y - ry))
+        if d < d1:
+            if b != b1:
+                d2, b2 = d1, b1
+            d1, b1 = d, b
+        elif b != b1 and d < d2:
+            d2, b2 = d, b
+    diff = d2 - d1
+    if diff < 6:
+        h = PERM[(PERM[(ox + tx) & 255] + oy + ty) & 255] & 15
+        if h < BAND[diff]:
+            return b2
+    return b1
+
+
+CASTLES = None
+
+
+def ref_level(gx, gy):
+    e = [(octd(abs(gx - cx), abs(gy - cy)) * (128 + i + i // 4), i + 1)
+         for i, (cx, cy) in enumerate(CASTLES)]
+    e1 = min(t[0] for t in e)
+    sw = swl = 0
+    for ei, li in e:
+        w = (1024 - (ei - e1)) >> 3
+        if w > 0:
+            sw += w
+            swl += w * li
+    return (swl + sw // 2) // sw
+
+
+levels = {}
+biome_img = {}
+seed_abs = {}
 errors = []
+
+
+def castle_idx(rx, ry):
+    return ry * 10 + (9 - rx if ry % 2 else rx)
+
+
 G = {}          # (gx, gy) -> bit della cella di livello 1
 castle = {}     # (gx, gy) -> indice regione se stanza di castello
 edges = {}
 
 M[sym['wKeys']] = 0
+CASTLES = [(M[sym['wCastleG'] + 2 * i], M[sym['wCastleG'] + 2 * i + 1]) for i in range(100)]
 for ry in range(10):
     for rx in range(10):
         M[sym['wRegX']] = rx
@@ -122,6 +184,33 @@ for ry in range(10):
                     key = {'E': ('E', gx, gy), 'W': ('E', gx - 1, gy),
                            'S': ('S', gx, gy), 'N': ('S', gx, gy - 1)}[d]
                     edges.setdefault(key, set()).add(pos)
+                # livello
+                lv = M[sym['wLevel']]
+                levels[(gx, gy)] = lv
+                want = (castle_idx(rx, ry) + 1) if mask[sy * 10 + sx] else ref_level(gx, gy)
+                if lv != want:
+                    errors.append(('livello', gx, gy, lv, want))
+                # biomi: semi condivisi e campo per tile
+                ox, oy = gx * 19, gy * 17
+                seeds = [tuple(M[sym['wBSeeds'] + 3 * k + j] for j in range(3)) for k in range(9)]
+                for k, (srx, sry, b) in enumerate(seeds):
+                    if b == 255:
+                        continue
+                    cell = (gx // 3 + k % 3 - 1, gy // 3 + k // 3 - 1)
+                    absp = (ox + srx - 100, oy + sry - 100, b)
+                    if seed_abs.setdefault(cell, absp) != absp:
+                        errors.append(('seme diverso', cell, gx, gy))
+                for ty in range(17):
+                    for tx in range(19):
+                        b = M[sym['wBiome'] + ty * 32 + tx]
+                        if b != ref_biome(seeds, ox & 255, oy & 255, tx, ty):
+                            errors.append(('bioma', gx, gy, tx, ty)); break
+                        biome_img[(ox + tx, oy + ty)] = b
+                        t = buf(tx, ty)
+                        if t in TREE and not (T_BWALL + b == t or T_BWALL_OV + b == t):
+                            errors.append(('tile muro', gx, gy, tx, ty, t, b))
+                        if CLASS[t] == 0 and not (T_BFLOOR + b == t or T_BFLOOR_OV <= t < T_BWALL):
+                            errors.append(('tile pavimento', gx, gy, tx, ty, t, b))
                 fl = {(x, y) for x in range(19) for y in range(17) if buf(x, y) not in TREE}
                 st = next(iter(fl)); seen = {st}; q = [st]
                 while q:
@@ -133,6 +222,35 @@ for ry in range(10):
                 if seen != fl:
                     errors.append(('schermata non connessa', gx, gy))
     print('riga di regioni', ry, 'errori finora', len(errors), flush=True)
+
+# mappe del mondo
+try:
+    from PIL import Image
+    os.makedirs(os.path.join(ROOT, 'build'), exist_ok=True)
+    im = Image.new('RGB', (100, 100))
+    for (x, y), lv in levels.items():
+        t = (lv - 1) / 99
+        im.putpixel((x, y), (int(40 + 215 * t), int(200 - 170 * t), int(255 - 215 * t)))
+    for (x, y), r in castle.items():
+        if (x - CASTLES[castle_idx(*r)][0]) == 0 and (y - CASTLES[castle_idx(*r)][1]) == 0:
+            im.putpixel((x, y), (255, 255, 255))
+    im.resize((600, 600), Image.NEAREST).save(os.path.join(ROOT, 'build', 'levels.png'))
+    pal = [(46, 125, 50), (27, 94, 32), (230, 200, 120), (85, 110, 70), (235, 240, 250),
+           (130, 120, 110), (200, 90, 140), (60, 30, 30), (120, 200, 230), (170, 160, 140)]
+    im = Image.new('RGB', (1900, 1700))
+    px = im.load()
+    for (x, y), b in biome_img.items():
+        px[x, y] = pal[b]
+    im.resize((950, 850), Image.NEAREST).save(os.path.join(ROOT, 'build', 'biomes.png'))
+except ImportError:
+    pass
+
+d = [abs(levels[(x, y)] - levels[(x + 1, y)]) for x in range(99) for y in range(100)] + \
+    [abs(levels[(x, y)] - levels[(x, y + 1)]) for x in range(100) for y in range(99)]
+print('salto di livello fra stanze vicine: medio %.2f, massimo %d' % (sum(d) / len(d), max(d)))
+print('biomi per stanza: ', sum(1 for gx in range(100) for gy in range(100)
+      if len({biome_img[(gx * 19 + x, gy * 17 + y)] for x in range(19) for y in range(17)}) > 1),
+      'stanze con piu\' biomi su 10000')
 
 # coerenza dei bit fra celle vicine (anche fra regioni)
 for (x, y), b in G.items():

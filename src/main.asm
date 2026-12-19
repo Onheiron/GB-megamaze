@@ -37,6 +37,8 @@ DEF ITEM_TY    EQU L2_H - 1
 ; sprite OAM: 0 omino, 1 spada, 2 oggetto, 3.. mostri
 
 INCLUDE "castle.asm"
+INCLUDE "level.asm"
+INCLUDE "biome.asm"
 INCLUDE "monsters.asm"
 
 SECTION "Shadow OAM", WRAM0, ALIGN[8]
@@ -65,6 +67,11 @@ wEntryPY:   ds 1
 wMeMask:    ds 1
 wGateBits:  ds 1
 wGateTile:  ds 1
+wTmp2:      ds 1
+wTmp3:      ds 1
+wCvBelow:   ds 1
+wCvB:       ds 1
+wCvBB:      ds 1
 
 SECTION "HRAM", HRAM
 hOAMDMA:    ds 8                ; = DMARoutine.end - DMARoutine
@@ -324,6 +331,7 @@ Title:
 NewGame:
     call LCDOff
     call GenWorld
+    call BuildCastleTable
     xor a
     ld [wRegX], a
     ld [wRegY], a
@@ -336,7 +344,7 @@ NewGame:
     ld [wInvuln], a
     ld [wDead], a
     ld [wSword], a
-    ld a, MAX_HEARTS
+    ld a, MAX_HP
     ld [wHearts], a
     ld a, $FF
     ld [wLoadedRegX], a
@@ -409,7 +417,7 @@ GameLoop:
     ld [wDead], a
     ld [wSteps], a
     ld [wSword], a
-    ld a, MAX_HEARTS
+    ld a, MAX_HP
     ld [wHearts], a
     ld a, INVULN_TIME
     ld [wInvuln], a
@@ -499,7 +507,8 @@ TryMove:
     cp MAZE_TH
     jp z, ExitSouth
     call TileAtNT
-    cp T_TREE               ; T_TREE e successive sono solide
+    call TileClass
+    cp TC_WALL              ; muri, cancelli chiusi e il resto sono solidi
     ret nc
     ld a, [wWalkPhase]
     xor 1
@@ -657,9 +666,7 @@ LoadScreen:
     call RegionItem
     ld [wItem], a
 .noItem
-    call CurCellMask
-    add MON_N - 1           ; 2 mostri, 3 nelle stanze di castello
-    call InitMonsters
+    call SetupMonsters
     ; fall-through
 
 ; Copia il buffer della schermata in VRAM e riaccende l'LCD.
@@ -781,7 +788,7 @@ RenderScreen:
     push hl
     ld c, MAZE_TW
 .wallCol
-    ld [hl], T_TREE
+    ld [hl], RAW_WALL
     inc hl
     dec c
     jr nz, .wallCol
@@ -852,37 +859,88 @@ RenderScreen:
     dec b
     jr nz, .cellRow
 
-    ; Varianti con sovrapposizione: se sotto c'e' un albero, la sua chioma
-    ; sfora in questa tile (pavimento -> T_FLOOR_OV, albero -> T_TREE_OV).
-    ; Si procede dall'alto, quindi la riga sotto e' ancora "grezza".
+    call ComputeBiomes
+
+    ; Tile finali: muro/pavimento del bioma di ogni tile. Se sotto c'e' un
+    ; muro, la sua cima sfora in questa tile (varianti _OV). Si procede
+    ; dall'alto, quindi la riga sotto e' ancora "grezza".
     ld hl, wBGBuf
+    ld de, wBiome
     ld b, MAZE_TH
-.ovRow
+.cvRow
+    push bc
     push hl
+    push de
     ld c, MAZE_TW
-.ovCol
+.cvCol
+    push bc
     push hl
-    ld de, BUF_W
-    add hl, de
+    ld bc, BUF_W
+    add hl, bc
     ld a, [hl]
+    ld [wCvBelow], a
     pop hl
-    cp T_TREE
-    jr nz, .ovNext
-    inc [hl]                ; T_FLOOR+1 = T_FLOOR_OV, T_TREE+1 = T_TREE_OV
-.ovNext
-    inc hl
+    ld a, e
+    add 32
+    ld c, a
+    ld a, d
+    adc 0
+    ld b, a
+    ld a, [bc]
+    ld [wCvBB], a
+    ld a, [de]
+    ld [wCvB], a
+    ld a, [hl]
+    cp RAW_WALL
+    jr z, .cvWall
+    ld a, [wCvBelow]
+    cp RAW_WALL
+    jr nz, .cvFloor
+    ld a, [wCvBB]
+    add T_BFLOOR_OV
+    jr .cvPut
+.cvFloor
+    ld a, [wCvB]
+    add T_BFLOOR
+    jr .cvPut
+.cvWall
+    ld a, [wCvBelow]
+    cp RAW_WALL
+    jr nz, .cvPlainWall
+    ld a, [wCvBB]
+    ld c, a
+    ld a, [wCvB]
+    cp c
+    jr nz, .cvPlainWall
+    add T_BWALL_OV
+    jr .cvPut
+.cvPlainWall
+    ld a, [wCvB]
+    add T_BWALL
+.cvPut
+    ld [hl+], a
+    inc de
+    pop bc
     dec c
-    jr nz, .ovCol
+    jr nz, .cvCol
+    pop de
     pop hl
-    ld de, BUF_W
-    add hl, de
+    ld bc, BUF_W
+    add hl, bc
+    ld a, e
+    add 32
+    ld e, a
+    jr nc, .cvNc
+    inc d
+.cvNc
+    pop bc
     dec b
-    jr nz, .ovRow
+    jr nz, .cvRow
 
     call PlaceGates
     ; fall-through
 
-; Riga di stato: "R0,0 S0,0  K00 cuori"
+; Riga di stato: "LV nn  Knn" e cuori
 DrawHUD:
     ld hl, wBGBuf + HUD_ROW * BUF_W
     ld bc, 20
@@ -891,51 +949,70 @@ DrawHUD:
     ld a, FONT_INV
     ld [wFontOfs], a
     ld de, wBGBuf + HUD_ROW * BUF_W + 1
-    ld a, "R"
-    call PutChar
-    ld a, [wRegX]
-    call PutDigit
-    call PutComma
-    ld a, [wRegY]
-    call PutDigit
-    ld a, " "
-    call PutChar
-    ld a, "S"
-    call PutChar
-    ld a, [wScrX]
-    call PutDigit
-    call PutComma
-    ld a, [wScrY]
-    call PutDigit
+    ld hl, strLv
+    call PrintStr
+    ld a, [wLevel]
+    call PutNum3
     ld hl, strKeys
     call PrintStr
     ld a, [wKeys]
     call PutNum2
     xor a
     ld [wFontOfs], a
-    inc de
+    ld de, wBGBuf + HUD_ROW * BUF_W + 15
     ld a, [wHearts]
     ld b, a
-    ld c, MAX_HEARTS
+    ld c, MAX_HP / 2
 .heart
     ld a, b
+    cp 2
+    jr nc, .full
     and a
-    ld a, T_HEART
-    jr nz, .full
     ld a, T_HEART_E
+    jr z, .put
+    ld a, T_HEART_H
+    ld b, 0
+    jr .put
 .full
+    ld a, T_HEART
+    dec b
+    dec b
+.put
     ld [de], a
     inc de
-    ld a, b
-    and a
-    jr z, .empty
-    dec b
-.empty
     dec c
     jr nz, .heart
     ld a, 1
     ld [wHudDirty], a
     ret
+
+; a = 0..255 -> tre caratteri, senza zeri iniziali
+PutNum3:
+    ld b, 0
+.h
+    cp 100
+    jr c, .t
+    sub 100
+    inc b
+    jr .h
+.t
+    ld c, a
+    ld a, b
+    and a
+    jr z, .noH
+    call PutDigit
+    ld a, c
+    jr PutNum2
+.noH
+    ld a, " "
+    call PutChar
+    ld a, c
+    cp 10
+    jr nc, PutNum2
+    ld a, " "
+    call PutChar
+    ld a, c
+    jp PutDigit
 
 ; a = 0..99 -> due cifre
 PutNum2:
@@ -1043,8 +1120,9 @@ PlaceGates:
 ; hl = inizio del lato, de = passo, b = lunghezza
 GateOnLine:
     ld a, [hl]
-    cp T_TREE
-    jr nc, .next
+    call TileClass
+    and a                   ; il varco e' l'unica tile di pavimento del lato
+    jr nz, .next
     ld a, [wGateTile]
     ld [hl], a
     ret
@@ -1284,6 +1362,7 @@ Win:
 strTitle:  db "MEGAMAZE", 0
 strSub1:   db "100X100 SCREENS", 0
 strStart:  db "PRESS START", 0
+strLv:     db "LV", 0
 strKeys:   db "  K", 0
 strCastle: db "CASTLE ", 0
 strOpen:   db " OPEN", 0

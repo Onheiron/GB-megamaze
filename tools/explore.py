@@ -18,7 +18,10 @@ pb.tick(300,False)
 pb.button('start'); pb.tick(60,False)
 def rd(n,k=0): return M[sym[n]+k]
 N,E,S,W=1,2,4,8
+def tc(t): return M[sym['TileClassTable']+t]  # 0 pavimento, 1 cancello aperto, 2 muro, 3 cancello, 4 pieno
 def buf(x,y): return M[sym['wBGBuf']+y*32+x]
+def wall(x,y): return tc(buf(x,y)) in (2,4)
+def walk(x,y): return tc(buf(x,y))<2
 errors=[]
 edges={}
 def check_screen():
@@ -27,8 +30,8 @@ def check_screen():
     assert rd('wGX')==gx and rd('wGY')==gy
     l1=M[sym['wL1']+sy*10+sx]
     # gaps per side
-    gaps={'N':[x for x in range(19) if buf(x,0) not in (3,4)],'S':[x for x in range(19) if buf(x,16) not in (3,4)],
-          'W':[y for y in range(17) if buf(0,y) not in (3,4)],'E':[y for y in range(17) if buf(18,y) not in (3,4)]}
+    gaps={'N':[x for x in range(19) if not wall(x,0)],'S':[x for x in range(19) if not wall(x,16)],
+          'W':[y for y in range(17) if not wall(0,y)],'E':[y for y in range(17) if not wall(18,y)]}
     for d,b in zip('NESW',(N,E,S,W)):
         exp=1 if l1&b else 0
         if len(gaps[d])!=exp: errors.append(('gapcount',gx,gy,d,gaps[d],l1))
@@ -38,7 +41,7 @@ def check_screen():
     if gaps['S']: edges.setdefault(('S',gx,gy),set()).add(gaps['S'][0])
     if gaps['N']: edges.setdefault(('S',gx,gy-1),set()).add(gaps['N'][0])
     # connectivity
-    fl={(x,y) for x in range(19) for y in range(17) if buf(x,y) not in (3,4)}
+    fl={(x,y) for x in range(19) for y in range(17) if not wall(x,y)}
     st=next(iter(fl)); seen={st}; q=[st]
     while q:
         x,y=q.pop()
@@ -70,7 +73,7 @@ def path_to(target):
         if c==target: break
         for d in KEY:
             p=(c[0]+d[0],c[1]+d[1])
-            if 0<=p[0]<19 and 0<=p[1]<17 and buf(*p)<3 and p not in prev:
+            if 0<=p[0]<19 and 0<=p[1]<17 and walk(*p) and p not in prev:
                 prev[p]=(c,d); q.append(p)
     out=[]; c=target
     while prev[c]: c,d=prev[c]; out.append(d)
@@ -84,7 +87,7 @@ for it in range(int(sys.argv[2]) if len(sys.argv)>2 else 120):
     for x in gaps['S']: opts.append(((x,16),(0,1)))
     for y in gaps['W']: opts.append(((0,y),(-1,0)))
     for y in gaps['E']: opts.append(((18,y),(1,0)))
-    opts=[o for o in opts if buf(*o[0])<3]   # niente cancelli chiusi
+    opts=[o for o in opts if walk(*o[0])]   # niente cancelli chiusi
     g=scr()
     fresh=[o for o in opts if (g[0]+o[1][0],g[1]+o[1][1]) not in visited]
     tgt,d=random.choice(fresh if fresh and random.random()<0.9 else opts)
@@ -98,7 +101,7 @@ for it in range(int(sys.argv[2]) if len(sys.argv)>2 else 120):
     if after==before: errors.append(('nocross',before,d)); break
     crossings+=1; visited.add(after)
     p=pos()
-    if buf(*p)>=3: errors.append(('inwall',after,p))
+    if not walk(*p): errors.append(('inwall',after,p))
     gaps=check_screen()
 bad=[k for k,v in edges.items() if len(v)>1]
 print('crossings',crossings,'screens',len(visited),'regions',len({(x//10,y//10) for x,y in visited}),'edges',len(edges),'mismatch',bad[:5])

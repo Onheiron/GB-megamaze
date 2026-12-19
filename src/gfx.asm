@@ -2,15 +2,14 @@
 ; gfx.asm - grafica: tile 2bpp di gioco e font 1bpp (indice tile = codice ASCII)
 ; =============================================================================
 
-DEF T_FLOOR     EQU 0   ; pavimento (colore 0: lascia vedere gli sprite "dietro")
-DEF T_FLOOR_OV  EQU 1   ; pavimento + cima della chioma dell'albero sotto
+DEF T_FLOOR     EQU 0   ; vuoto (sfondo delle schermate di testo, pavimento grezzo)
+DEF RAW_WALL    EQU 1   ; muro "grezzo" durante il disegno della stanza
 DEF T_GATE_OPEN EQU 2   ; cancello aperto (calpestabile)
-DEF T_TREE      EQU 3   ; albero. Da qui in su le tile sono solide
-DEF T_TREE_OV   EQU 4   ; albero + chioma dell'albero sotto davanti al tronco
 DEF T_GATE      EQU 5   ; cancello chiuso
 DEF T_BLACK     EQU 6   ; sfondo fuori dalla stanza
 DEF T_HEART     EQU 7   ; cuore pieno (HUD)
 DEF T_HEART_E   EQU 8   ; cuore vuoto (HUD)
+DEF T_HEART_H   EQU 9   ; mezzo cuore (HUD)
 DEF T_MAP       EQU 16  ; 16 tile "a muri sottili" per le mappe (16 + muri)
 DEF T_FONT      EQU 32  ; font da ASCII 32 (' ') a 90 ('Z')
 DEF T_STAR      EQU 96  ; --- sprite ---
@@ -22,10 +21,22 @@ DEF T_DEVIL     EQU 101 ; diavoletto: 101, 102 = due fotogrammi
 DEF T_POOF      EQU 103 ; nuvoletta quando muore
 DEF T_MAN       EQU 104 ; omino: 104..109 = giu', su, lato (ognuno: fermo, passo)
 DEF T_MAPC      EQU 112 ; tile mappa delle stanze di castello (112 + muri)
-DEF FONT_INV    EQU 128 ; offset del font invertito (HUD): tile 160..218
+DEF FONT_INV    EQU 128 ; offset del font invertito (HUD): tile 160..214 (' '..'V')
+DEF FONT_INV_END EQU "V"
+DEF T_BFLOOR    EQU 216 ; --- biomi (src/biomes.inc): 4 gruppi da 10 ---
+DEF T_BFLOOR_OV EQU 226 ; pavimento + cima del muro (del bioma) sotto
+DEF T_BWALL     EQU 236
+DEF T_BWALL_OV  EQU 246 ; muro + cima del muro (stesso bioma) sotto
 
-; L'albero e' pensato alto 10 px: la chioma sfora di 2 px nella tile sopra.
-; Le varianti _OV sono composte cosi': l'albero piu' in basso sta davanti.
+; Classi di tile per collisioni e test (TileClassTable)
+DEF TC_FLOOR     EQU 0
+DEF TC_GATE_OPEN EQU 1
+DEF TC_WALL      EQU 2
+DEF TC_GATE      EQU 3
+DEF TC_SOLID     EQU 4
+
+; I muri dei biomi sono pensati alti 10 px: la cima sfora di 2 px nella tile
+; sopra. Le varianti _OV sono composte cosi': il muro piu' in basso sta davanti.
 ; RenderScreen sceglie la variante guardando la tile sottostante.
 
 SECTION "Graphics vars", WRAM0
@@ -36,15 +47,8 @@ SECTION "Graphics", ROM0
 BGTilesGfx:
     ; 0: pavimento
     ds 16, 0
-    ; 1: pavimento con la cima della chioma dell'albero sotto
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00333300
-    dw `03112230
+    ; 1: (muro grezzo, mai mostrato)
+    ds 16, 0
     ; 2: cancello aperto (grata alzata)
     dw `33333333
     dw `32323232
@@ -54,24 +58,8 @@ BGTilesGfx:
     dw `00000000
     dw `00000000
     dw `00000000
-    ; 3: albero
-    dw `31122223
-    dw `31222223
-    dw `32222223
-    dw `03222330
-    dw `00333300
-    dw `00032000
-    dw `00032000
-    dw `00333300
-    ; 4: albero con davanti la chioma dell'albero sotto
-    dw `31122223
-    dw `31222223
-    dw `32222223
-    dw `03222330
-    dw `00333300
-    dw `00032000
-    dw `00333300
-    dw `03112230
+    ; 3, 4: non usate
+    ds 32, 0
     ; 5: cancello chiuso
     dw `33333333
     dw `32323232
@@ -100,6 +88,15 @@ BGTilesGfx:
     dw `33222223
     dw `33322233
     dw `33332333
+    dw `33333333
+    ; 9: mezzo cuore
+    dw `33333333
+    dw `33113223
+    dw `31111222
+    dw `31111222
+    dw `33111223
+    dw `33311233
+    dw `33331333
     dw `33333333
 .end
 
@@ -397,9 +394,13 @@ LoadGraphics:
     ld de, _VRAM + T_FONT * 16
     ld bc, Font.end - Font
     call Copy1bpp
+    ld hl, BiomeTiles
+    ld de, _VRAM + T_BFLOOR * 16
+    ld bc, BiomeTiles.end - BiomeTiles
+    call Memcpy
     ld hl, Font
     ld de, _VRAM + (T_FONT + FONT_INV) * 16
-    ld bc, Font.end - Font
+    ld bc, (FONT_INV_END - " " + 1) * 8
     ; fall-through: font invertito (testo chiaro su nero) per l'HUD
 
 Copy1bppInv:                ; come Copy1bpp ma con i colori invertiti
@@ -413,4 +414,33 @@ Copy1bppInv:                ; come Copy1bpp ma con i colori invertiti
     ld a, b
     or c
     jr nz, Copy1bppInv
+    ret
+
+INCLUDE "biomes.inc"
+
+; Classe di ogni tile (indice = tile)
+SECTION "Tile classes", ROM0, ALIGN[8]
+TileClassTable:
+FOR I, 256
+    IF I == T_GATE_OPEN
+        db TC_GATE_OPEN
+    ELIF I == T_GATE
+        db TC_GATE
+    ELIF I == T_FLOOR || (I >= T_BFLOOR && I < T_BWALL)
+        db TC_FLOOR
+    ELIF I >= T_BWALL
+        db TC_WALL
+    ELSE
+        db TC_SOLID
+    ENDC
+ENDR
+
+SECTION "Tile class code", ROM0
+; a = tile -> a = classe (TC_*)
+TileClass:
+    push hl
+    ld h, HIGH(TileClassTable)
+    ld l, a
+    ld a, [hl]
+    pop hl
     ret

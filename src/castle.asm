@@ -41,19 +41,14 @@ AddAToHL:
 
 ; Dopo GenRegion: sceglie il castello e ripara la connettivita' di wL1.
 GenCastle:
-    ld b, TAG_CASTLE
     ld a, [wRegX]
     ld c, a
     ld a, [wRegY]
     ld d, a
-    call SeedRng
-    ld b, 4
-    call RandMod
-    add 3
+    call CastleCenter       ; level.asm
+    ld a, b
     ld [wCastleCX], a
-    ld b, 4
-    call RandMod
-    add 3
+    ld a, c
     ld [wCastleCY], a
 
     ; maschera del rombo

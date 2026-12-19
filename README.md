@@ -17,12 +17,12 @@ Il risultato è `megamaze.gb` (32 KB, senza MBC), da aprire con qualsiasi emulat
 | Tasto | Azione |
 |---|---|
 | Croce | muove l'omino (tenere premuto per camminare) |
-| A | fendente di spada: respinge e stordisce i diavoletti (2 colpi li sconfiggono) |
+| A | fendente di spada: respinge e stordisce i diavoletti |
 | START | mappa della regione → mappa del mondo → di nuovo il gioco |
 
-Si parte in alto a sinistra del mondo. Ogni regione contiene un castello. Il primo è aperto; ognuno custodisce al centro la chiave del successivo, e l'ultimo custodisce la stella finale. I diavoletti tolgono un cuore al contatto. Persi tutti e 3 i cuori, si ricomincia dall'ingresso della schermata, senza perdere le chiavi.
+Si parte in alto a sinistra del mondo. Ogni regione contiene un castello. Il primo è aperto; ognuno custodisce al centro la chiave del successivo, e l'ultimo custodisce la stella finale. I diavoletti tolgono mezzo cuore o più al contatto, secondo il livello della stanza. Persi tutti e 3 i cuori, si ricomincia dall'ingresso della schermata, senza perdere le chiavi.
 
-HUD: `R` regione, `S` schermata, `K` chiavi raccolte, cuori. Nella mappa della regione il castello è in bianco, con la scritta OPEN o LOCKED. Nella mappa del mondo la chiave indica la regione del prossimo castello da aprire.
+HUD: `LV` livello della stanza, `K` chiavi raccolte, cuori (anche mezzi). Nella mappa della regione il castello è in bianco, con la scritta OPEN o LOCKED. Nella mappa del mondo la chiave indica la regione del prossimo castello da aprire.
 
 ## Architettura
 
@@ -73,15 +73,40 @@ Poiché l'esterno di ogni regione è connesso e contiene tutti i passaggi verso 
 
 Nelle schermate, il varco sul bordo fra una stanza di castello e una esterna diventa un cancello. Il cancello è chiuso finché il giocatore non ha la chiave di quel castello. Lo stato è solo un contatore (`wKeys`): il castello *i* è aperto se `i ≤ wKeys`. L'ordine dei castelli segue una serpentina sulle regioni, così il successivo è sempre in una regione adiacente.
 
+### Livelli
+
+Ogni stanza ha un livello da 1 a 100 (`src/level.asm`). Le stanze del castello i hanno livello i+1. Fuori dai castelli il livello si espande da ciascun castello con un Voronoi pesato: e_i = d·k_i, con d distanza ottagonale in stanze e k_i = 128 + i·5/4. Il castello 1 ha quindi una portata circa doppia del castello 100: i livelli bassi hanno più forza espansiva.
+
+I bordi sono sfumati. Sia e1 il minimo degli e_i: ogni castello con e_i − e1 < 1024 pesa w_i = (1024 − (e_i − e1))/8, e il livello è la media pesata Σw_i·L_i / Σw_i. Lontano dai confini resta solo il castello più vicino, sul confine esatto fra due aree c'è la media, e in mezzo una progressione lineare. I pesi variano con continuità, quindi non ci sono salti nemmeno dove si incontrano tre aree: fra stanze vicine il livello cambia in media di 0,6 e al massimo di 8.
+
+I 100 centri dei castelli si calcolano a inizio partita (200 byte). Il livello di una stanza si calcola quando la si carica.
+
+### Biomi
+
+Ci sono 10 biomi: foresta, pineta, deserto, palude, neve, rocce, funghi, vulcano, cristalli e rovine (`src/biome.asm`). Ognuno ha il suo albero/muro e il suo pavimento.
+
+Il bioma è un campo continuo sulle coordinate **globali delle tile**, non delle stanze. Per questo una stanza può contenerne più d'uno, e il confine prosegue correttamente nella stanza accanto. Il campo è un Voronoi a griglia perturbata. Il mondo è diviso in celle di 3×3 stanze, e ogni cella ha un seme in una posizione casuale. Il bioma del seme viene, 3 volte su 4, da una super-cella 2×2: i confini fra celle dello stesso bioma spariscono, e le macchie risultano grandi e irregolari. Vicino ai confini, in una fascia di 6 tile, i due biomi si mescolano con un dithering deterministico (hash di Pearson sulle coordinate globali).
+
+Per ogni stanza bastano i 9 semi delle celle attorno, scartando quelli che non possono vincere in nessuna tile. Le coordinate sono relative alla stanza, quindi stanno in un byte.
+
+Grafica: i biomi occupano 40 tile (216..255): pavimento, pavimento con la chioma che sfora dal bioma sotto, muro, e muro sopra un muro dello stesso bioma. La tabella `TileClassTable` dice per ogni tile se è pavimento, muro o cancello. L'omino sta dietro ai colori 1-3 dello sfondo, quindi i pavimenti sono quasi tutti colore 0, con pochi dettagli piccoli, e l'omino resta visibile. Le tile sono generate da `tools/gen_biomes.py` in `src/biomes.inc`.
+
 ### Diavoletti
 
-Ci sono 2 diavoletti per schermata, 3 nelle stanze di castello. Compaiono uno dopo l'altro lontano dal giocatore, e ricompaiono qualche secondo dopo essere stati sconfitti. Si muovono di tile in tile a un quarto della velocità dell'omino. A ogni incrocio inseguono il giocatore circa 6 volte su 10, altrimenti scelgono una direzione a caso, senza tornare indietro. Non attraversano i cancelli.
+Il livello della stanza decide numero, resistenza e forza dei diavoletti:
+
+| | formula | livello 1 | livello 50 | livello 100 |
+|---|---|---|---|---|
+| numero | 1 + (L≥30) + (L≥65), +1 nei castelli | 1 | 2 | 3 |
+| colpi per sconfiggerli | 1 + L/20 | 1 | 3 | 6 |
+| danno (mezzi cuori) | 1 + L/34 | 1 | 2 | 3 |
+ Compaiono uno dopo l'altro lontano dal giocatore, e ricompaiono qualche secondo dopo essere stati sconfitti. Si muovono di tile in tile a un quarto della velocità dell'omino. A ogni incrocio inseguono il giocatore circa 6 volte su 10, altrimenti scelgono una direzione a caso, senza tornare indietro. Non attraversano i cancelli.
 
 La spada colpisce la tile davanti all'omino. Il colpo stordisce il diavoletto e lo spinge verso la tile più lontana dal giocatore fra quella da cui arriva e quella verso cui va. Se è fermo, lo spinge di una tile intera nella direzione del colpo, così resta sempre allineato alla griglia e non finisce mai in un muro.
 
 ### Grafica: alberi che si sovrappongono
 
-Le tile di sfondo del Game Boy non possono sovrapporsi, quindi l'effetto di profondità si ottiene con varianti di tile. L'albero è pensato alto 10 px, e la chioma sfora di 2 px nella tile sopra. Dopo aver disegnato il labirinto, `RenderScreen` guarda per ogni tile quella sottostante: se è un albero usa la variante con la cima della chioma in basso. Per il pavimento la variante è `T_FLOOR_OV`. Per un altro albero è `T_TREE_OV`, dove la chioma di quello sotto copre il tronco di quello sopra, e così le colonne verticali si incastrano. L'albero più in basso sta sempre davanti.
+Le tile di sfondo del Game Boy non possono sovrapporsi, quindi l'effetto di profondità si ottiene con varianti di tile. L'albero è pensato alto 10 px, e la chioma sfora di 2 px nella tile sopra. Dopo aver disegnato il labirinto, `RenderScreen` guarda per ogni tile quella sottostante: se è un albero usa la variante con la cima della chioma in basso. Per il pavimento la variante è `T_BFLOOR_OV` (scelta in base al bioma dell'albero sotto). Per un altro albero dello stesso bioma è `T_BWALL_OV`, dove la chioma di quello sotto copre il tronco di quello sopra, e così le colonne verticali si incastrano. L'albero più in basso sta sempre davanti.
 
 L'omino (e la stella del traguardo) usano il bit di priorità OAM: stanno dietro ai colori 1-3 dello sfondo e davanti al colore 0. Il pavimento è colore 0, che la palette mostra come grigio chiaro. Quando l'omino passa sopra un albero, la chioma che sfora gli copre le gambe.
 
@@ -101,9 +126,11 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 - `src/main.asm`: avvio, loop di gioco, movimento, transizioni, mappe, schermate titolo e vittoria
 - `src/maze.asm`: PRNG, hash dei semi, Eller, aperture, generazione dei tre livelli
 - `src/castle.asm`: castelli, riparazione della connettività, cancelli, chiavi
+- `src/level.asm`: livello di ogni stanza
+- `src/biome.asm`: campo dei biomi
 - `src/monsters.asm`: diavoletti, spada, cuori
 - `src/gfx.asm`: tile (alberi, cancelli, omino, diavoletti), font e tile delle mappe e font invertito (generati a runtime)
-- `tools/verify.py`: verifica **l'intero mondo** chiamando direttamente le routine di generazione della ROM su tutte le 100 regioni e le 10.000 schermate (circa 10 secondi). Controlla forma e connettività dei castelli, che il mondo esterno sia un'unica componente, che i varchi coincidano fra schermate vicine e che i cancelli siano esattamente sul confine dei castelli.
+- `tools/verify.py`: verifica **l'intero mondo** chiamando direttamente le routine di generazione della ROM su tutte le 100 regioni e le 10.000 schermate (circa 10 secondi). Controlla forma e connettività dei castelli, che il mondo esterno sia un'unica componente, che i varchi coincidano fra schermate vicine e che i cancelli siano esattamente sul confine dei castelli. Confronta inoltre livelli e biomi di ogni stanza con un modello di riferimento in Python, e salva le mappe in `build/levels.png` e `build/biomes.png`.
 - `tools/explore.py`: test automatico con [PyBoy](https://github.com/Baekalfen/PyBoy). Gioca da solo attraversando le aperture e controlla che ogni varco corrisponda a un lato aperto del livello superiore, che i varchi combacino fra schermate vicine e che ogni schermata sia connessa.
 
 ```bash
