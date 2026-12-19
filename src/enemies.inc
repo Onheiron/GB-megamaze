@@ -1,4 +1,4 @@
-; Generato da tools/gen_enemies.py: non modificare a mano
+; Generato da tools/gen_enemies.py (da gfx/*.png): non modificare a mano
 DEF T_BAT        EQU 0
 DEF T_SLIME      EQU 2
 DEF T_SLIMES     EQU 4

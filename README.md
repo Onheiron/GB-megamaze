@@ -12,6 +12,37 @@ make RGBDS=/percorso/rgbds/   # oppure indicando la cartella di RGBDS
 
 Il risultato è `megamaze.gb`: 64 KB di ROM (4 banchi da 16 KB) con un header **MBC1+RAM+BATTERY** (8 KB di RAM con batteria per il salvataggio). Il codice sta nel banco fisso e nel banco 1, che resta sempre mappato a `$4000`; la musica sta nel banco 2, e solo l'interruzione del timer lo mappa per leggerla, poi rimette il banco 1. Il banco 3 è vuoto. Si apre con qualsiasi emulatore (SameBoy, BGB, mGBA…), su una flash cart, o si scrive su una cartuccia MBC1 standard con RAM e batteria.
 
+### Grafica: i PNG di `gfx/`
+
+Tutta la grafica disegnata a mano sta in fogli PNG nella cartella `gfx/`, da modificare con qualsiasi editor (Aseprite, GIMP, Piskel…). `make` li riconverte in `src/*.inc` quando cambiano, con gli script di `tools/` (serve Python 3 con Pillow: `pip install pillow`); i `.inc` generati sono comunque nel repository, quindi senza modifiche ai PNG basta RGBDS.
+
+Un foglio è una griglia di celle tutte uguali, lette da sinistra a destra e dall'alto in basso, senza bordi fra le celle. Si usano solo quattro colori:
+
+| colore | sfondo (tile BG) | sprite |
+|---|---|---|
+| bianco `FFFFFF` | bianco | bianco |
+| grigio chiaro `AAAAAA` | pavimento (colore 0) | — (errore) |
+| grigio scuro `555555` | grigio scuro | grigio scuro |
+| nero `000000` | nero | nero |
+| trasparente (o magenta `FF00FF`) | — (errore) | trasparente |
+
+Ogni pixel prende il colore più vicino, quindi una leggera sfumatura dell'editor non fa danni; un colore vietato ferma la compilazione indicando file e pixel. Non si possono aggiungere celle: numero e ordine sono fissi (gli indici delle tile sono nel codice).
+
+| foglio | celle | contenuto |
+|---|---|---|
+| `tiles.png` | 8×8, sfondo | penombra, forzieri, masso, ponti, acqua, lava, icone dell'HUD, pietre sacre, lampione e fuoco (2 fotogrammi), teletrasporto, i terreni dei castelli (ghiaccio, voragine, sabbia, tempesta ×2, fulmini, ombra, rovi, palude). Acqua e lava sono la tile "in mezzo al lago": le 16 varianti con la riva si calcolano da quella |
+| `bigtiles.png` | 16×16, sfondo | albero gigante, fungo gigante |
+| `biome_walls.png` | 8×10, sfondo | il muro (albero, roccia…) dei 10 biomi; le prime due righe sforano nella tile sopra |
+| `biome_floors.png` | 8×8, sfondo | il pavimento dei 10 biomi (quasi tutto grigio chiaro: l'omino ci passa dietro) |
+| `hud.png` | 8×8, sfondo | tile base 0..9: pavimento, nero, cuori |
+| `sprites.png` | 8×8, sprite | stella, marcatore, chiave, spada, diavoletto, nuvoletta, omino (6 pose), castello, cursore |
+| `enemies.png` | 8×8, sprite | pipistrello, melma, melmina, scheletro (2 fotogrammi ciascuno), osso, scudo |
+| `guardians.png` | 16×16, sprite | i 4 guardiani delle radure, una riga ciascuno, fotogrammi A e B |
+| `items.png` | 8×8, sprite | i 9 oggetti dei terreni, in ordine di terreno (vedi «I nove terreni») |
+| `bosses.png` | 16×16, sprite | i 9 boss, una riga ciascuno in ordine di terreno, fotogrammi A e B |
+| `boss_shots.png` | 8×8, sprite | il proiettile di ogni boss |
+| `font.png` | 8×8, 16 per riga | i caratteri da spazio a `Z`; il font è a 1 bit: il nero è acceso, il resto spento |
+
 ### Compatibilità con l'hardware vero
 
 Il codice segue le regole del DMG originale, non solo quelle degli emulatori:
@@ -308,7 +339,7 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 - `src/level.asm`: livello di ogni stanza
 - `src/biome.asm`: campo dei biomi
 - `src/monsters.asm`: nemici (movimento, spada, comparsa), cuori
-- `src/gfx.asm`: tile (alberi, omino, diavoletti), classi delle tile, font e tile delle mappe e font invertito (generati a runtime)
+- `src/gfx.asm`: caricamento delle tile, classi delle tile, tile delle mappe e font invertito (generati a runtime)
 - `src/feature.asm`: laghi, lava, radure, ponti, alberi giganti
 - `src/daynight.asm`: orologio, palette, buio e luce, coda di scritture in VRAM
 - `src/items.asm`: strumenti, forzieri, massi, pozioni, pietre sacre, zaino
@@ -319,6 +350,8 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 - `src/sound.asm`: motore audio (interruzione del timer); `tools/gen_music.py` genera `src/music.inc` (brani, effetti, tabelle)
 - `src/save.asm`: salvataggio nella RAM della cartuccia
 - `tools/gen_gametiles.py`: genera `src/gametiles.inc` (forzieri, massi, ponti, acqua e lava con le rive, alberi giganti, icone)
+- `tools/gen_sprites.py`: genera `src/sprites.inc` (tile base, sprite dell'omino e della mappa, font); `tools/gen_biomes.py` genera `src/biomes.inc`
+- `tools/tiles.py`: lettura e scrittura dei fogli PNG di `gfx/`
 - `tools/verify.py`: verifica **l'intero mondo**. Legge il labirinto 100×100 dalla RAM della cartuccia e controlla che fuori dai castelli sia un albero di tutte le 9.750 stanze esterne, che ogni castello sia un quadrato 5×5 connesso con due ingressi su lati diversi, che i castelli siano lontani fra loro e che il bordo del mondo sia chiuso. Poi chiama le routine di generazione della ROM su tutte le 10.000 schermate (circa 50 secondi) e controlla che i varchi coincidano fra schermate vicine e che sul confine di ogni castello il varco sia il terreno giusto (pavimento per il primo). Fuori dai castelli il pavimento deve restare tutto connesso anche senza oggetti (il terreno non chiude strade); nei castelli simula la scivolata sul ghiaccio entrando da ogni varco, come se la fila fosse di ghiaccio qualunque sia il terreno, e controlla che ci si fermi solo sul ghiaccio. Controlla anche che l'ordine dei terreni sia una permutazione. Controlla anche che i bordi coincidano fra stanze vicine (acqua compresa) e che ogni stanza sia connessa con laghi, ponti e forzieri. Confronta inoltre livelli e biomi di ogni stanza con un modello di riferimento in Python, e salva le mappe in `build/levels.png` (con i castelli numerati) e `build/biomes.png`.
 - `tools/explore.py`: test automatico con [PyBoy](https://github.com/Baekalfen/PyBoy). Gioca da solo attraversando le aperture e controlla che ogni varco corrisponda a un lato aperto della stanza nel labirinto del mondo, che i varchi combacino fra schermate vicine e che ogni schermata sia connessa. Il giocatore ha tutti gli oggetti dei terreni.
 

@@ -1,219 +1,69 @@
-"""Genera src/enemies.inc: sprite dei nemici e dei boss (tile sprite 0..).
+"""Genera src/enemies.inc dai PNG in gfx/: sprite dei nemici, posto del boss,
+guardiani, icone degli oggetti (tile sprite 0..) e i nove boss (BossGfx).
 
-uso: python3 tools/gen_enemies.py > src/enemies.inc
+uso: python3 tools/gen_enemies.py > src/enemies.inc   (lo fa `make`)
 
-Colori degli sprite (OBP0): 0 trasparente, 1 bianco, 2 grigio scuro, 3 nero.
-I boss sono 16x16: quattro tile in ordine alto-sinistra, alto-destra,
-basso-sinistra, basso-destra.
+Fogli (sprite: trasparente, bianco, grigio scuro, nero):
+  gfx/enemies.png     8x8:   pipistrello A/B, melma A/B, melmina A/B,
+                             scheletro A/B, osso, scudo del cavaliere
+  gfx/guardians.png   16x16: una riga per guardiano (diavolo, pipistrello,
+                             melma, scheletro), fotogrammi A e B
+  gfx/items.png       8x8:   oggetti dei terreni, in ordine di terreno
+  gfx/bosses.png      16x16: una riga per boss, in ordine di terreno,
+                             fotogrammi A e B
+  gfx/boss_shots.png  8x8:   proiettile di ogni boss, in ordine di terreno
+I 16x16 diventano quattro tile: alto-sinistra, alto-destra, basso-sinistra,
+basso-destra.
 """
+from tiles import load, quads, dw
 
-tiles = []
+TERRAINS = ['kraken', 'demone', 'golem', 'arpia', 'verme', 'cavaliere', 'ombra',
+            'albero', 'rospo']   # in ordine di terreno
+tiles = []          # (nome, righe)
 
 
 def add(name, rows):
-    assert len(rows) == 8 and all(len(r) == 8 for r in rows), name
     tiles.append((name, rows))
 
 
 def add16(name, rows):
-    assert len(rows) == 16 and all(len(r) == 16 for r in rows), name
-    add(name + '_0', [r[:8] for r in rows[:8]])
-    add(name + '_1', [r[8:] for r in rows[:8]])
-    add(name + '_2', [r[:8] for r in rows[8:]])
-    add(name + '_3', [r[8:] for r in rows[8:]])
+    for i, q in enumerate(quads(rows)):
+        add('%s_%d' % (name, i), q)
 
 
-# pipistrello: ali su, ali giu'
-add('BAT', ['30000003', '33000033', '33333333', '03133130',
-            '00333300', '00033000', '00000000', '00000000'])
-add('BAT_B', ['00000000', '00000000', '00333300', '03133130',
-              '33333333', '33000033', '30000003', '00000000'])
-# melma grande e piccola (due fotogrammi: si schiaccia)
-add('SLIME', ['00000000', '00033000', '00333300', '03333330',
-              '33133133', '33333333', '33333333', '03333330'])
-add('SLIME_B', ['00000000', '00000000', '00333300', '03333330',
-                '33133133', '33333333', '33333333', '33333333'])
-add('SLIMES', ['00000000', '00000000', '00000000', '00033000',
-               '00333300', '03133130', '03333330', '00000000'])
-add('SLIMES_B', ['00000000', '00000000', '00000000', '00000000',
-                 '00333300', '03133130', '33333333', '00000000'])
-# scheletro
-add('SKEL', ['00333300', '03111130', '03131310', '03111130',
-             '00333300', '03313130', '00313000', '03303300'])
-add('SKEL_B', ['00333300', '03111130', '03131310', '03111130',
-               '00333300', '03313300', '00313000', '00333000'])
-# osso lanciato (lo si fa girare specchiandolo)
-add('BONE', ['00000000', '03300000', '31130000', '03113000',
-             '00311300', '00031130', '00003113', '00000330'])
-# scudo del cavaliere
-add('SHIELD', ['00333300', '03111130', '31122113', '31211213',
-               '31222213', '03122130', '00311300', '00033000'])
-
+SMALL = ['BAT', 'BAT_B', 'SLIME', 'SLIME_B', 'SLIMES', 'SLIMES_B', 'SKEL', 'SKEL_B',
+         'BONE', 'SHIELD']
+for name, rows in zip(SMALL, load('enemies', 8, 8, len(SMALL), sprite=True)):
+    add(name, rows)
 # posto per il boss della stanza (9 tile: corpo in due fotogrammi e
 # proiettile), caricato da BossGfx quando serve
 for i in range(9):
     add('BOSS_%d' % i, ['00000000'] * 8)
-
-# mini boss: i nemici normali ingranditi 2x (guardiani delle radure)
-def big(rows):
-    out = []
-    for r in rows:
-        w = ''.join(ch * 2 for ch in r)
-        out += [w, w]
-    return out
-
-
-small = dict(tiles)
-devil = ['03000030', '03300330', '03333330', '33133133',
-         '33333333', '03311330', '00333300', '03300330']
-devil_b = ['00000000', '03000030', '03300330', '33333333',
-           '33133133', '33311333', '03333330', '33000033']
-for name, a, b in (('BDEVIL', devil, devil_b),
-                   ('BBAT', small['BAT'], small['BAT_B']),
-                   ('BSLIME', small['SLIME'], small['SLIME_B']),
-                   ('BSKEL', small['SKEL'], small['SKEL_B'])):
-    add16(name, big(a))
-    add16(name + '_B', big(b))
-
-# oggetti dei terreni (terrain.asm), in ordine di terreno
-for i, rows in enumerate((
-        # pinne
-        ['00000000', '00333300', '03222230', '32222223',
-         '32222223', '03222230', '00322300', '00033000'],
-        # trampoli di ghisa
-        ['03000030', '03000030', '33300333', '03000030',
-         '03000030', '03000030', '03000030', '33000033'],
-        # ramponi da neve
-        ['00000000', '03333330', '31111113', '33333333',
-         '30303030', '30303030', '00000000', '00000000'],
-        # palloncino
-        ['00333000', '03111300', '31111130', '31111130',
-         '03111300', '00333000', '00030000', '00030000'],
-        # occhiali protettivi
-        ['00000000', '00000000', '03300330', '31133113',
-         '31133113', '03333330', '00000000', '00000000'],
-        # stivali di gomma
-        ['00333000', '00323000', '00323000', '00323000',
-         '00322330', '00322223', '00333333', '00000000'],
-        # effige sacra
-        ['00033000', '00311300', '03311330', '31111113',
-         '03311330', '00311300', '00311300', '00333300'],
-        # machete
-        ['00000030', '00000313', '00003130', '00031300',
-         '00313000', '03330000', '32300000', '33000000'],
-        # maschera anti-gas
-        ['00333300', '03111130', '31311313', '31111113',
-         '03122130', '00322300', '00333300', '00000000'])):
+g = load('guardians', 16, 16, 8, sprite=True)
+for k, name in enumerate(('BDEVIL', 'BBAT', 'BSLIME', 'BSKEL')):
+    add16(name, g[2 * k])
+    add16(name + '_B', g[2 * k + 1])
+for i, rows in enumerate(load('items', 8, 8, 9, sprite=True)):
     add('ITEM_%d' % i, rows)
+bosses = load('bosses', 16, 16, 18, sprite=True)
+shots = load('boss_shots', 8, 8, 9, sprite=True)
 
-
-# --- boss dei castelli, nell'ordine dei terreni (BossGfx) --------------------
-def sym(halves):
-    assert len(halves) == 16 and all(len(h) == 8 for h in halves)
-    return [h + h[::-1] for h in halves]
-
-
-def quads16(rows):
-    assert len(rows) == 16 and all(len(r) == 16 for r in rows), rows
-    return [[r[:8] for r in rows[:8]], [r[8:] for r in rows[:8]],
-            [r[:8] for r in rows[8:]], [r[8:] for r in rows[8:]]]
-
-
-king = ['0300001001000030', '0330011111100330', '0333311111133330',
-        '0033333333333300', '0333333333333330', '3331113333111333',
-        '3331313333131333', '3333333333333333', '3333333333333333',
-        '0333111111113330', '0333313131313330', '0033333333333300',
-        '0003333333333000', '0033300000033300', '0333000000003330',
-        '3330000000000333']
-king_b = king[:13] + ['0003330000333000', '0003330000333000', '0033330000333300']
-knight = ['0000033333300000', '0000311111130000', '0003111111113000',
-          '0003133113313000', '0003111111113000', '0000312121130000',
-          '0033333333333300', '0322222222222230', '3222232222322223',
-          '3222232222322223', '0332222222222330', '0003222222223000',
-          '0003223333223000', '0003220000223000', '0033330000333300',
-          '0333330000333330']
-knight_b = knight[:13] + ['0033220000223300', '0333300000033330', '0000000000000000']
-shadow = ['0000033333300000', '0003333333333000', '0033333333333300',
-          '0333333333333330', '0333113333113330', '3333111331113333',
-          '3333113333113333', '3333333333333333', '3333333333333333',
-          '3333333113333333', '3333331111333333', '0333333333333330',
-          '0333333333333330', '0330333003330330', '0300330000330030',
-          '0000300000030000']
-shadow_b = shadow[:13] + ['0333033333303330', '0033003003003300', '0003000000003000']
-
-kraken = ['00000333', '00033222', '00322222', '03222222', '03211322', '32211322',
-          '32222222', '32222233', '03222222', '00322222', '03023023', '03023023',
-          '30023002', '30200302', '03000030', '00000000']
-kraken_b = kraken[:10] + ['00302302', '00302302', '03002300', '03020030', '00300003',
-                          '00000000']
-golem = ['00003333', '00031111', '00311111', '00313311', '00313311', '00311111',
-         '03331113', '31113111', '31113111', '31113333', '03333111', '00031111',
-         '00031113', '00031130', '00333300', '03333300']
-golem_b = golem[:12] + ['00031111', '00311300', '03333000', '33330000']
-harpy = ['00000003', '30000033', '33000311', '33303131', '03333111', '00333113',
-         '00033333', '00003222', '00032222', '00322223', '03222230', '32222300',
-         '30030300', '00030300', '00033300', '00000000']
-harpy_b = ['00000003', '00000033', '00000311', '00003131', '30003111', '33333113',
-           '03333333'] + harpy[7:]
-worm = ['00000033', '00003322', '00032222', '00321132', '00321132', '00322222',
-        '00322333', '00323111', '00323111', '00322333', '00032222', '00033222',
-        '00322233', '03222330', '32223300', '33333000']
-worm_b = worm[:6] + ['00322222', '00322333', '00322333', '00322222'] + worm[10:]
-treant = ['00000333', '00033222', '00322222', '03222322', '32223222', '32222223',
-          '03322223', '00033333', '00003222', '00032112', '00032332', '00032222',
-          '00322322', '03223032', '32230032', '33300333']
-treant_b = ['00300333', '03033222', '00322222', '03222322'] + treant[4:]
-toad = ['00033000', '00311300', '03133130', '03111130', '03333333', '32222222',
-        '32222222', '32212222', '32222222', '03222222', '03322222', '00332222',
-        '03222233', '32222300', '33333000', '00000000']
-toad_b = toad[:9] + ['32222222', '32222222', '03222222', '00333333', '00000000',
-                     '00000000', '00000000']
-
-shots = {
-    'bubble': ['00000000', '00333000', '03111300', '31131130', '31111130', '03111300', '00333000', '00000000'],
-    'fire': ['00033000', '00322300', '03211230', '32111123', '32111123', '03211230', '00322300', '00033000'],
-    'shard': ['00030000', '00313000', '03111300', '31111130', '03111300', '00313000', '00030000', '00000000'],
-    'feather': ['00000033', '00000313', '00003130', '00031300', '00313000', '03130000', '33300000', '30000000'],
-    'sand': ['00000000', '00303000', '03232300', '32323230', '03232300', '00303000', '00000000', '00000000'],
-    'spark': ['00003300', '00031300', '00313000', '03111130', '00031300', '00313000', '03130000', '33000000'],
-    'orb': ['00333300', '03222230', '32233223', '32333323', '32333323', '32233223', '03222230', '00333300'],
-    'seed': ['00000000', '00033000', '00322300', '03211230', '03222230', '00322300', '00033000', '00000000'],
-    'poison': ['00000000', '00330000', '03223300', '32222230', '32212223', '03222230', '00333300', '00000000'],
-}
-BOSSES = [  # (nome, fotogramma A, fotogramma B, proiettile), in ordine di terreno
-    ('kraken', sym(kraken), sym(kraken_b), 'bubble'),
-    ('demone', king, king_b, 'fire'),
-    ('golem', sym(golem), sym(golem_b), 'shard'),
-    ('arpia', sym(harpy), sym(harpy_b), 'feather'),
-    ('verme', sym(worm), sym(worm_b), 'sand'),
-    ('cavaliere', knight, knight_b, 'spark'),
-    ('ombra', shadow, shadow_b, 'orb'),
-    ('albero', sym(treant), sym(treant_b), 'seed'),
-    ('rospo', sym(toad), sym(toad_b), 'poison'),
-]
-
-print('; Generato da tools/gen_enemies.py: non modificare a mano')
+out = ['; Generato da tools/gen_enemies.py (da gfx/*.png): non modificare a mano']
 for i, (name, _) in enumerate(tiles):
     if not name.endswith(('_1', '_2', '_3')) and not name.endswith('_B') \
             and '_B_' not in name:
         base = name[:-2] if name.endswith('_0') else name
-        print('DEF T_%-10s EQU %d' % (base, i))
-print('DEF ENEMY_TILES EQU %d' % len(tiles))
-print()
-print('SECTION "Enemy tiles", ROMX, BANK[1]')
-print('EnemyGfx:')
+        out.append('DEF T_%-10s EQU %d' % (base, i))
+out += ['DEF ENEMY_TILES EQU %d' % len(tiles), '',
+        'SECTION "Enemy tiles", ROMX, BANK[1]', 'EnemyGfx:']
 for name, rows in tiles:
-    print('    ; %s' % name)
-    for r in rows:
-        print('    dw `' + r)
-print('.end')
-print()
-print('SECTION "Boss tiles", ROMX, BANK[1]')
-print('BossGfx:                ; 9 tile per boss (144 byte)')
-for name, a, b, shot in BOSSES:
-    print('    ; ' + name)
-    for q in quads16(a) + quads16(b) + [shots[shot]]:
-        for r in q:
-            print('    dw `' + r)
-print('.end')
+    out += dw(rows, name)
+out += ['.end', '', 'SECTION "Boss tiles", ROMX, BANK[1]',
+        'BossGfx:                ; 9 tile per boss (144 byte)']
+for k, name in enumerate(TERRAINS):
+    out.append('    ; ' + name)
+    for q in quads(bosses[2 * k]) + quads(bosses[2 * k + 1]) + [shots[k]]:
+        out += dw(q)
+out.append('.end')
 assert len(tiles) <= 96
+print('\n'.join(out))

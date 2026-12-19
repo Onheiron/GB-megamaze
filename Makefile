@@ -3,12 +3,24 @@ RGBDS ?=
 ASM  := $(RGBDS)rgbasm
 LINK := $(RGBDS)rgblink
 FIX  := $(RGBDS)rgbfix
+# La grafica sta nei PNG di gfx/: gli script di tools/ la convertono in
+# src/*.inc (serve Python 3 con Pillow: pip install pillow)
+PYTHON ?= python3
 
 ROM := megamaze.gb
 
 all: $(ROM)
 
-build/main.o: src/*.asm src/*.inc
+GEN := src/enemies.inc src/gametiles.inc src/biomes.inc src/sprites.inc
+
+src/enemies.inc: gfx/enemies.png gfx/guardians.png gfx/items.png gfx/bosses.png gfx/boss_shots.png
+src/gametiles.inc: gfx/tiles.png gfx/bigtiles.png
+src/biomes.inc: gfx/biome_walls.png gfx/biome_floors.png
+src/sprites.inc: gfx/hud.png gfx/sprites.png gfx/font.png
+$(GEN): src/%.inc: tools/gen_%.py tools/tiles.py
+	$(PYTHON) $< > $@.tmp && mv $@.tmp $@
+
+build/main.o: src/*.asm $(GEN) src/hardware.inc
 	@mkdir -p build
 	$(ASM) -Wall -I src -o $@ src/main.asm
 

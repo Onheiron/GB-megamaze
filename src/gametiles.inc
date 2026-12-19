@@ -1,4 +1,4 @@
-; Generato da tools/gen_gametiles.py: non modificare a mano
+; Generato da tools/gen_gametiles.py (da gfx/*.png): non modificare a mano
 DEF T_PEN          EQU 10
 DEF T_CHEST        EQU 11
 DEF T_CHEST_OPEN   EQU 12
