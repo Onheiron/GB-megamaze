@@ -64,6 +64,14 @@ INCLUDE "sound.asm"
 SECTION "Shadow OAM", WRAM0, ALIGN[8]
 wShadowOAM: ds 160
 
+DEF MAP_COL EQU 1       ; mappa dei dintorni: 18x11 stanze attorno al giocatore
+DEF MAP_ROW EQU 3
+DEF LMAP_W  EQU 18
+DEF LMAP_H  EQU 11
+DEF WMAP_COL EQU 3      ; mappa del mondo: 14x14 tile, 112 pixel per 100 stanze
+DEF WMAP_ROW EQU 2
+DEF WMAP_T   EQU 14
+
 SECTION "Game vars", WRAM0
 wBGBuf:     ds BUF_W * BUF_ROWS
 wPX:        ds 1            ; posizione pallina in pixel nella griglia 19x17
@@ -83,6 +91,12 @@ wCounter:   ds 2
 wMarkY:     ds 1
 wMapX0:     ds 1
 wMapY0:     ds 1
+wMapCX:     ds 1
+wMapCY:     ds 1
+wCurX:      ds 1
+wCurY:      ds 1
+wRepeat:    ds 1
+wMapBuf:    ds LMAP_W * LMAP_H
 wItem:      ds 1            ; oggetto nella schermata (ITEM_*)
 wHudDirty:  ds 1
 wEntryPX:   ds 1            ; dove si rinasce se si perdono tutti i cuori
@@ -496,9 +510,9 @@ GameLoop:
     inc [hl]
     call ReadJoypad
     ldh a, [hJoyPressed]
-    bit PADB_START, a
-    jp nz, ShowRegionMap
     bit PADB_SELECT, a
+    jp nz, ShowRegionMap
+    bit PADB_START, a
     jp nz, ShowBackpack
     bit PADB_A, a
     call nz, PressA
@@ -775,6 +789,7 @@ LoadScreen:
     ld [wEntryPY], a
     call GenScreen
     call RenderScreen
+    call MarkSeen           ; la stanza esce dalla nebbia della mappa
     ; oggetto e mostri
     xor a
     ld [wItem], a
@@ -1273,13 +1288,6 @@ GateOnLine:
 ; -----------------------------------------------------------------------------
 ; Mappe (START): dintorni -> mondo -> gioco
 ; -----------------------------------------------------------------------------
-DEF MAP_COL EQU 1       ; mappa dei dintorni: 18x11 stanze attorno al giocatore
-DEF MAP_ROW EQU 3
-DEF LMAP_W  EQU 18
-DEF LMAP_H  EQU 11
-DEF WMAP_COL EQU 3      ; mappa del mondo: 14x14 tile, 112 pixel per 100 stanze
-DEF WMAP_ROW EQU 2
-DEF WMAP_T   EQU 14
 
 ; Sprite in cella mappa: hl = &OAM, b = riga, c = colonna, a = tile
 PlaceMapSprite:
@@ -1302,10 +1310,8 @@ PlaceMapSprite:
     ld [hl], a
     ret
 
-; Fa lampeggiare il marcatore (sprite 1)
-BlinkLoop:
-    call WaitVBlank
-    call ReadJoypad
+; Fa lampeggiare il marcatore del giocatore (sprite 1, Y salvata in wMarkY)
+BlinkMark:
     ld hl, wFrame
     inc [hl]
     ld a, [hl]
@@ -1315,13 +1321,36 @@ BlinkLoop:
     xor a
 .show
     ld [wShadowOAM + 4], a
-    ldh a, [hJoyPressed]
-    bit PADB_START, a
-    jr z, BlinkLoop
     ret
 
-; Prepara una schermata mappa: hl = titolo
+; -> a = frecce da eseguire ora: appena premute, o tenute (dopo un ritardo,
+; poi a ogni chiamata)
+DEF REP_DELAY EQU 10
+DirRepeat:
+    ldh a, [hJoyPressed]
+    and $F0
+    jr z, .held
+    ld b, a
+    ld a, REP_DELAY
+    ld [wRepeat], a
+    ld a, b
+    ret
+.held
+    ldh a, [hJoyHeld]
+    and $F0
+    ret z
+    ld b, a
+    ld hl, wRepeat
+    dec [hl]
+    ld a, 0
+    ret nz
+    inc [hl]
+    ld a, b
+    ret
+
+; Prepara una schermata mappa: hl = titolo, de = suggerimento (riga 16)
 MapScreenCommon:
+    push de
     push hl
     call LCDOff
     call SetDayPalette
@@ -1334,21 +1363,24 @@ MapScreenCommon:
     pop hl
     ld de, _SCRN0 + 1 * 32 + MAP_COL
     call PrintStr
-    ld hl, strHint
-    ld de, _SCRN0 + 16 * 32 + 5
+    pop hl
+    ld de, _SCRN0 + 16 * 32
     jp PrintStr
 
+; --- Mappa dei dintorni (SELECT) ---------------------------------------------
+; Le stanze mai visitate sono nella nebbia. Frecce: scorre. SELECT: mondo.
+; B: torna al gioco.
 ShowRegionMap:
-    ld hl, strRegion
-    call MapScreenCommon
-    ld de, _SCRN0 + 1 * 32 + MAP_COL + 5
     ld a, [wGX]
-    call PutNum2
-    call PutComma
+    ld [wMapCX], a
     ld a, [wGY]
-    call PutNum2
-    ; finestra attorno al giocatore, dentro il mondo
-    ld a, [wGX]
+    ld [wMapCY], a
+LocalMapAt:
+    ld hl, strMapT
+    ld de, strHintL
+    call MapScreenCommon
+    ; finestra centrata su (wMapCX, wMapCY), dentro il mondo
+    ld a, [wMapCX]
     sub LMAP_W / 2
     jr nc, .x1
     xor a
@@ -1358,7 +1390,7 @@ ShowRegionMap:
     ld a, WORLD_W - LMAP_W
 .x2
     ld [wMapX0], a
-    ld a, [wGY]
+    ld a, [wMapCY]
     sub LMAP_H / 2
     jr nc, .y1
     xor a
@@ -1368,41 +1400,13 @@ ShowRegionMap:
     ld a, WORLD_H - LMAP_H
 .y2
     ld [wMapY0], a
-    ; stanze a muri sottili, quelle di castello in bianco
-    ld hl, _SCRN0 + MAP_ROW * 32 + MAP_COL
-    ld a, [wMapY0]
-    ld c, a
-    ld e, LMAP_H
-.r
-    push hl
-    ld a, [wMapX0]
-    ld b, a
-    ld d, LMAP_W
-.c
-    push hl
-    call WorldCell
-    cpl
-    and $0F
-    add T_MAP
-    ld l, a
-    call CastleAt
-    inc a
-    ld a, l
-    jr z, .out
-    add T_MAPC - T_MAP
-.out
-    pop hl
-    ld [hl+], a
-    inc b
-    dec d
-    jr nz, .c
-    pop hl
-    ld a, 32
-    call AddAToHL
-    inc c
-    dec e
-    jr nz, .r
-    ; "CASTLE nn OPEN/LOCKED" dentro un castello
+    call BuildMapBuf
+    ld hl, wMapBuf
+    ld de, _SCRN0 + MAP_ROW * 32 + MAP_COL
+    ld c, LMAP_H
+    call CopyMapRows
+    call PrintMapTitle
+    ; "CASTLE nn OPEN/LOCKED" se il giocatore e' in un castello
     call CurCellMask
     and a
     jr z, .noCastle
@@ -1419,67 +1423,251 @@ ShowRegionMap:
 .st
     call PrintStr
 .noCastle
-    ld hl, wShadowOAM + 4
+    call LocalMarkers
+    call LCDOn
+.loop
+    call WaitVBlank
+    call ReadJoypad
+    call BlinkMark
+    ldh a, [hJoyPressed]
+    bit PADB_B, a
+    jp nz, ExitMap
+    bit PADB_SELECT, a
+    jr z, .dirs
+    ld a, [wMapX0]
+    add LMAP_W / 2
+    ld [wCurX], a
+    ld a, [wMapY0]
+    add LMAP_H / 2
+    ld [wCurY], a
+    jp WorldMapAt
+.dirs
+    call DirRepeat
+    and a
+    jr z, .loop
+    ld c, 0                 ; c = 1 se la finestra si sposta
+    ld hl, wMapX0
+    bit PADB_LEFT, a
+    jr z, .nl
+    inc [hl]
+    dec [hl]
+    jr z, .nl
+    dec [hl]
+    inc c
+.nl
+    bit PADB_RIGHT, a
+    jr z, .nr
+    ld b, a
+    ld a, [hl]
+    cp WORLD_W - LMAP_W
+    ld a, b
+    jr nc, .nr
+    inc [hl]
+    inc c
+.nr
+    ld hl, wMapY0
+    bit PADB_UP, a
+    jr z, .nu
+    inc [hl]
+    dec [hl]
+    jr z, .nu
+    dec [hl]
+    inc c
+.nu
+    bit PADB_DOWN, a
+    jr z, .nd
+    ld a, [hl]
+    cp WORLD_H - LMAP_H
+    jr nc, .nd
+    inc [hl]
+    inc c
+.nd
+    ld a, c
+    and a
+    jr z, .loop
+    ; ridisegna a LCD acceso: buffer in WRAM, poi due VBlank per la copia
+    call BuildMapBuf
+    call LocalMarkers
+    call WaitVBlank
+    ld hl, wMapBuf
+    ld de, _SCRN0 + MAP_ROW * 32 + MAP_COL
+    ld c, 4
+    call CopyMapRows
+    push hl
+    push de
+    call WaitVBlank
+    pop de
+    pop hl
+    ld c, 4
+    call CopyMapRows
+    push hl
+    push de
+    call WaitVBlank
+    pop de
+    pop hl
+    ld c, LMAP_H - 8
+    call CopyMapRows
+    call PrintMapTitle
+    jp .loop
+
+ExitMap:
+    call ShowGameScreen
+    jp GameLoop
+
+; "MAP xx,yy": centro della finestra
+PrintMapTitle:
+    ld de, _SCRN0 + 1 * 32 + MAP_COL + 4
+    ld a, [wMapX0]
+    add LMAP_W / 2
+    call PutNum2
+    call PutComma
+    ld a, [wMapY0]
+    add LMAP_H / 2
+    jp PutNum2
+
+; hl = wMapBuf..., de = VRAM, c = righe da copiare -> hl, de alla riga dopo.
+; Quattro righe (o tre e il titolo) stanno comode in un VBlank.
+CopyMapRows:
+.r
+    REPT LMAP_W
+    ld a, [hl+]
+    ld [de], a
+    inc e
+    ENDR
+    ld a, e
+    add 32 - LMAP_W
+    ld e, a
+    jr nc, .nc
+    inc d
+.nc
+    dec c
+    jr nz, .r
+    ret
+
+; Tile della finestra in wMapBuf (dalla SRAM: non tocca la VRAM)
+BuildMapBuf:
+    ld hl, wMapBuf
+    ld a, [wMapY0]
+    ld c, a
+.r
     ld a, [wMapX0]
     ld b, a
-    ld a, [wGX]
-    sub b
-    ld c, a
+.c
+    push hl
+    call MapTile
+    pop hl
+    ld [hl+], a
+    inc b
+    ld a, [wMapX0]
+    add LMAP_W
+    cp b
+    jr nz, .c
+    inc c
     ld a, [wMapY0]
+    add LMAP_H
+    cp c
+    jr nz, .r
+    ret
+
+; b = gx, c = gy -> a = tile della stanza sulla mappa. Preserva bc.
+MapTile:
+    push bc
+    call RamOn
+    ld de, SAVE_SEEN
+    call GridBit
+    and [hl]
+    push af
+    call RamOff
+    pop af
+    pop bc
+    ld a, T_FOG
+    ret z                   ; mai visitata
+    call WorldCell
+    cpl
+    and $0F
+    add T_MAP
+    ld l, a
+    call CastleAt
+    inc a
+    ld a, l
+    ret z
+    add T_MAPC - T_MAP      ; stanza di castello: in bianco
+    ret
+
+; Giocatore (lampeggia), chiave del prossimo castello, stella dell'ultimo
+LocalMarkers:
+    ld a, [wGX]
     ld b, a
     ld a, [wGY]
-    sub b
-    ld b, a
+    ld c, a
+    ld hl, wShadowOAM + 4
     ld a, T_MARK
-    call PlaceMapSprite
-    ; chiave del prossimo castello e stella dell'ultimo, se sono in vista
+    call LocalSpr
+    ld a, [wShadowOAM + 4]
+    ld [wMarkY], a
+    xor a
+    ld [wShadowOAM + 12], a
     ld a, [wKeys]
     cp LAST_CASTLE
     jr nc, .noKey
+    call CastleCenterBC
     ld hl, wShadowOAM + 12
-    ld d, T_KEY
-    call LocalMark
+    ld a, T_KEY
+    call LocalSpr
 .noKey
     ld a, LAST_CASTLE
+    call CastleCenterBC
     ld hl, wShadowOAM + 8
-    ld d, T_STAR
-    call LocalMark
-    ld a, [wShadowOAM + 4]
-    ld [wMarkY], a
-    call LCDOn
-    call BlinkLoop
-    jr ShowWorldMap
+    ld a, T_STAR
+    ; fall-through
 
-; a = castello, d = tile, hl = &OAM: segna il centro se e' nella finestra
-LocalMark:
-    push hl
+; b = gx, c = gy, a = tile, hl = &OAM: sprite sulla stanza, nascosto se la
+; stanza e' fuori dalla finestra
+LocalSpr:
+    push af
+    ld a, [wMapX0]
+    ld d, a
+    ld a, b
+    sub d
+    ld d, a                 ; colonna
+    ld a, [wMapY0]
+    ld e, a
+    ld a, c
+    sub e
+    ld e, a                 ; riga
+    ld a, d
+    cp LMAP_W
+    jr nc, .hide
+    ld a, e
+    cp LMAP_H
+    jr nc, .hide
+    pop af
+    ld b, e
+    ld c, d
+    jp PlaceMapSprite
+.hide
+    pop af
+    xor a
+    ld [hl], a
+    ret
+
+; a = castello -> b = gx, c = gy del centro. Usa hl.
+CastleCenterBC:
     add a
     ld hl, wCastleG
     call AddAToHL
-    ld a, [wMapX0]
-    ld b, a
-    ld a, [hl+]
-    sub b
-    ld c, a
-    ld a, [wMapY0]
-    ld b, a
-    ld a, [hl]
-    sub b
-    ld b, a
-    pop hl
-    ld a, c
-    cp LMAP_W
-    ret nc
-    ld a, b
-    cp LMAP_H
-    ret nc
-    ld a, d
-    jp PlaceMapSprite
+    ld b, [hl]
+    inc hl
+    ld c, [hl]
+    ret
 
-; Mappa del mondo: una cornice e gli sprite di castelli, chiave, stella e
-; giocatore, in scala (una stanza = 9/8 di pixel)
-ShowWorldMap:
+; --- Mappa del mondo ---------------------------------------------------------
+; Una cornice e gli sprite di castelli, chiave, stella e giocatore, in scala
+; (una stanza = 9/8 di pixel). Frecce: cursore. A: dintorni del cursore.
+; SELECT: dintorni del giocatore. B: torna al gioco.
+WorldMapAt:
     ld hl, strWorld
+    ld de, strHintW
     call MapScreenCommon
     ld hl, _SCRN0 + WMAP_ROW * 32 + WMAP_COL
     ld c, 0
@@ -1547,23 +1735,15 @@ ShowWorldMap:
     cp LOW(wCastleG + LAST_CASTLE * 2)
     jr nz, .k
     ASSERT HIGH(wCastleG) == HIGH(wCastleG + NUM_CASTLES * 2)
-    ; stella sull'ultimo, chiave sul prossimo da aprire
-    ld a, [wCastleG + LAST_CASTLE * 2]
-    ld b, a
-    ld a, [wCastleG + LAST_CASTLE * 2 + 1]
-    ld c, a
+    ld a, LAST_CASTLE
+    call CastleCenterBC
     ld hl, wShadowOAM + 8
     ld a, T_STAR
     call WorldSprite
     ld a, [wKeys]
     cp LAST_CASTLE
     jr nc, .noKey
-    add a
-    ld hl, wCastleG
-    call AddAToHL
-    ld a, [hl+]
-    ld b, a
-    ld c, [hl]
+    call CastleCenterBC
     ld hl, wShadowOAM + 12
     ld a, T_KEY
     call WorldSprite
@@ -1577,10 +1757,83 @@ ShowWorldMap:
     call WorldSprite
     ld a, [wShadowOAM + 4]
     ld [wMarkY], a
+    call PlaceCursor
+    call PrintCurPos
     call LCDOn
-    call BlinkLoop
-    call ShowGameScreen
-    jp GameLoop
+.loop
+    call WaitVBlank
+    call PrintCurPos        ; (subito, finche' dura il VBlank)
+    call ReadJoypad
+    call BlinkMark
+    ldh a, [hJoyPressed]
+    bit PADB_B, a
+    jp nz, ExitMap
+    bit PADB_SELECT, a
+    jp nz, ShowRegionMap
+    bit PADB_A, a
+    jr z, .dirs
+    ld a, [wCurX]
+    ld [wMapCX], a
+    ld a, [wCurY]
+    ld [wMapCY], a
+    jp LocalMapAt
+.dirs
+    call DirRepeat
+    and a
+    jr z, .loop
+    ld hl, wCurX
+    bit PADB_LEFT, a
+    jr z, .nl
+    inc [hl]
+    dec [hl]
+    jr z, .nl
+    dec [hl]
+.nl
+    bit PADB_RIGHT, a
+    jr z, .nr
+    ld b, a
+    ld a, [hl]
+    cp WORLD_W - 1
+    ld a, b
+    jr nc, .nr
+    inc [hl]
+.nr
+    ld hl, wCurY
+    bit PADB_UP, a
+    jr z, .nu
+    inc [hl]
+    dec [hl]
+    jr z, .nu
+    dec [hl]
+.nu
+    bit PADB_DOWN, a
+    jr z, .nd
+    ld a, [hl]
+    cp WORLD_H - 1
+    jr nc, .nd
+    inc [hl]
+.nd
+    call PlaceCursor
+    jr .loop
+
+; Cursore (sprite 0) sulla stanza (wCurX, wCurY)
+PlaceCursor:
+    ld a, [wCurX]
+    ld b, a
+    ld a, [wCurY]
+    ld c, a
+    ld hl, wShadowOAM
+    ld a, T_CURSOR
+    jp WorldSprite
+
+; "WORLD xx,yy": stanza sotto il cursore
+PrintCurPos:
+    ld de, _SCRN0 + 1 * 32 + MAP_COL + 6
+    ld a, [wCurX]
+    call PutNum2
+    call PutComma
+    ld a, [wCurY]
+    jp PutNum2
 
 ; b = gx, c = gy, a = tile, hl = &OAM -> sprite centrato sulla stanza, hl += 4
 WorldSprite:
@@ -1638,8 +1891,9 @@ strKeys:   db " K", 0
 strCastle: db "CASTLE ", 0
 strOpen:   db " OPEN", 0
 strLocked: db " LOCKED", 0
-strRegion: db "ROOM ", 0
+strMapT:   db "MAP", 0
 strWorld:  db "WORLD", 0
-strHint:   db "START: NEXT", 0
+strHintL:  db "SELECT:WORLD  B:BACK", 0
+strHintW:  db " A:ZOOM  B:BACK", 0
 strWin:    db "YOU WIN!", 0
 strBuilding: db "BUILDING WORLD", 0

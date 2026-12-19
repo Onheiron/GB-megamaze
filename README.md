@@ -30,14 +30,15 @@ Il codice segue le regole del DMG originale, non solo quelle degli emulatori:
 | B tenuto | corsa (doppia velocità) |
 | A | fendente di spada: respinge e stordisce i diavoletti. Davanti a un masso, col piccone, lo rompe |
 | (urtando) | un forziere lo apre; una pietra sacra fa pregare: A un mezzo cuore in più, B mezzo cuore di danno in più; una pietra del teletrasporto apre la lista delle pietre attive (A ci va, B torna) |
-| SELECT | zaino: strumenti, pozioni, giorno. A beve una pozione (cuori pieni), B torna al gioco |
-| START | mappa dei dintorni → mappa del mondo → di nuovo il gioco |
+| START | zaino: strumenti, pozioni, giorno. A beve una pozione (cuori pieni), B torna al gioco |
+| SELECT | mappa dei dintorni: le frecce la scorrono, SELECT passa alla mappa del mondo, B torna al gioco |
+| (mappa del mondo) | le frecce muovono un cursore, A apre la mappa dei dintorni attorno al cursore, SELECT quella attorno al giocatore, B torna al gioco |
 
 Il gioco si salva da solo a ogni cambio di schermata e quando si apre un forziere. Se c'è un salvataggio, il titolo propone CONTINUE o NEW GAME.
 
 Si parte in alto a sinistra del mondo. Ci sono 10 castelli sparsi nel labirinto, sempre più lontani dalla partenza. Il primo è aperto; ognuno custodisce al centro la chiave del successivo, e l'ultimo custodisce la stella finale. I diavoletti tolgono mezzo cuore o più al contatto, secondo il livello della stanza. Persi tutti e 3 i cuori, si ricomincia dall'ingresso della schermata, senza perdere le chiavi.
 
-HUD: `LV` livello della stanza, `K` chiavi raccolte, pozioni (se ce ne sono), cuori (anche mezzi, fino a 7 contenitori). La mappa dei dintorni mostra 18×11 stanze attorno al giocatore, con le stanze di castello in bianco (dentro un castello, la scritta OPEN o LOCKED). La mappa del mondo mostra tutti i castelli: pieni quelli conquistati, la chiave sul prossimo da aprire, la stella sull'ultimo.
+HUD: `LV` livello della stanza, `K` chiavi raccolte, pozioni (se ce ne sono), cuori (anche mezzi, fino a 7 contenitori). La mappa dei dintorni mostra 18×11 stanze; quelle mai visitate sono nella nebbia, quelle di castello sono in bianco (dentro un castello, la scritta OPEN o LOCKED). Le stanze visitate sono un bit per stanza nella RAM della cartuccia (`$B600`). Scorrendo, la finestra si ricalcola in un buffer in RAM a LCD acceso e si copia in VRAM in tre VBlank, quattro righe alla volta. La mappa del mondo mostra tutti i castelli: pieni quelli conquistati, la chiave sul prossimo da aprire, la stella sull'ultimo.
 
 ## Architettura
 
@@ -251,7 +252,7 @@ Alla fine di `RenderScreen` si dipinge una mappa della luce fissa per la stanza,
 
 ### Salvataggio
 
-`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori e cuori massimi, danno, strumenti, pozioni, orologio, boss sconfitti), un checksum, i bit di forzieri e pietre (`$A100`), la lista delle pietre del teletrasporto attive (`$A600`) e i bit dei guardiani sconfitti (`$A700`). La firma è `MZ05`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme, compreso il labirinto del mondo (`$AC00`-`$B5E1`), che sta nella stessa RAM ma non fa parte del salvataggio.
+`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori e cuori massimi, danno, strumenti, pozioni, orologio, boss sconfitti), un checksum, i bit di forzieri e pietre (`$A100`), la lista delle pietre del teletrasporto attive (`$A600`) e i bit dei guardiani sconfitti (`$A700`), i bit delle stanze visitate (`$B600`). La firma è `MZ06`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme, compreso il labirinto del mondo (`$AC00`-`$B5E1`), che sta nella stessa RAM ma non fa parte del salvataggio.
 
 ### Algoritmo di Eller (schermate e interni dei castelli)
 

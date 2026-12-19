@@ -14,6 +14,7 @@ DEF T_HEART_H   EQU 9   ; mezzo cuore (HUD)
 DEF T_GAME      EQU 10  ; prima tile del set di gioco (10..127, src/gametiles)
 DEF T_MAP       EQU 16  ; 16 tile "a muri sottili" per le mappe (16 + muri)
 DEF T_FONT      EQU 32  ; font da ASCII 32 (' ') a 90 ('Z')
+DEF T_FOG       EQU 91  ; nebbia: stanza mai visitata (set testo)
 DEF T_STAR      EQU 96  ; --- sprite ---
 DEF T_MARK      EQU 97
 DEF T_KEY       EQU 98
@@ -23,6 +24,7 @@ DEF T_DEVIL     EQU 101 ; diavoletto: 101, 102 = due fotogrammi
 DEF T_POOF      EQU 103 ; nuvoletta quando muore
 DEF T_MAN       EQU 104 ; omino: 104..109 = giu', su, lato (ognuno: fermo, passo)
 DEF T_CASTLE_S  EQU 110 ; castello sulla mappa del mondo (111: conquistato)
+DEF T_CURSOR    EQU 112 ; cursore della mappa del mondo (sprite)
 DEF T_MAPC      EQU 112 ; tile mappa delle stanze di castello (112 + muri)
 DEF FONT_INV    EQU 128 ; offset del font invertito (HUD): tile 160..214 (' '..'V')
 DEF FONT_INV_END EQU "V"
@@ -241,7 +243,7 @@ SpriteGfx:
     dw `03333300
     dw `00000000
     dw `00000000
-    ; 111: castello gia' conquistato
+    ; 111: castello gia' conquistato (poi 112: cursore)
     dw `00000000
     dw `03030300
     dw `03333300
@@ -250,6 +252,15 @@ SpriteGfx:
     dw `03333300
     dw `00000000
     dw `00000000
+    ; 112: cursore
+    dw `33000033
+    dw `30000003
+    dw `00000000
+    dw `00000000
+    dw `00000000
+    dw `00000000
+    dw `30000003
+    dw `33000033
 .end
 
 Font:
@@ -440,10 +451,20 @@ LoadTextTiles:
     ld de, _BGLO + T_MAPC * 16
     ld a, $FF               ; stanze di castello: interno bianco
     call GenMapTiles
+    ld hl, FogTile
+    ld de, _BGLO + T_FOG * 16
+    ld bc, 16
+    call Memcpy
     ld hl, Font
     ld de, _BGLO + T_FONT * 16
     ld bc, Font.end - Font
     jp Copy1bpp
+
+FogTile:
+    REPT 4
+    dw `23232323
+    dw `32323232
+    ENDR
 
 ; Set "gioco" nelle tile BG 10..127 (acqua, ponti, forzieri...). LCD spento.
 LoadGameTiles:

@@ -8,13 +8,14 @@ DEF TOOLB_PICK    EQU 2     ; piccone: rompe i massi
 ; =============================================================================
 ;
 ; Il mondo si rigenera dal seme, quindi si salva pochissimo:
-;   $A000  "MZ05"                       firma (cambia se cambia il formato)
+;   $A000  "MZ06"                       firma (cambia se cambia il formato)
 ;   $A004  campi di SaveFields, in ordine
 ;   $A0FF  checksum dei campi
 ;   $A100  1250 byte: un bit per stanza (forziere aperto)
 ;   $A600  pietre del teletrasporto attive
 ;   $A700  1250 byte: un bit per stanza (guardiano sconfitto)
 ;   $AC00, $B100  labirinto del mondo (maze.asm): si rigenera, non si salva
+;   $B600  1250 byte: un bit per stanza (gia' visitata: fuori dalla nebbia)
 ;
 ; La RAM della cartuccia si abilita solo per il tempo dell'accesso, come
 ; vuole l'MBC1: cosi' un reset o lo spegnimento a meta' gioco non la sporca.
@@ -27,6 +28,9 @@ DEF CHEST_BYTES  EQU WORLD_BYTES                       ; 1250
 DEF SAVE_TELE    EQU _SRAM + $600   ; n, poi n voci (gx, gy, livello, bioma)
 DEF SAVE_MINI    EQU _SRAM + $700   ; un bit per stanza: guardiano sconfitto
     ASSERT SAVE_MINI + CHEST_BYTES <= MAZE_EPLANE
+DEF SAVE_SEEN    EQU _SRAM + $1600  ; un bit per stanza: visitata
+    ASSERT MAZE_SPLANE + WORLD_BYTES <= SAVE_SEEN
+    ASSERT SAVE_SEEN + CHEST_BYTES <= _SRAM + $2000
 DEF TELE_MAX     EQU 14
     ASSERT SAVE_CHESTS + CHEST_BYTES <= SAVE_TELE
 
@@ -65,7 +69,7 @@ SaveFields:
     dw 0
 
 SaveMagic:
-    db "MZ05"
+    db "MZ06"
 
 RamOn:
     ld a, CART_RAM_ON
@@ -215,6 +219,10 @@ ClearChests:
     ld bc, CHEST_BYTES
     xor a
     call Memset
+    ld hl, SAVE_SEEN
+    ld bc, CHEST_BYTES
+    xor a
+    call Memset
     xor a
     ld [SAVE_TELE], a           ; nessuna pietra del teletrasporto attiva
     jp RamOff
@@ -242,6 +250,17 @@ IsChestOpened:
     call RamOff
     pop af
     ret
+
+; La stanza corrente non e' piu' nella nebbia della mappa
+MarkSeen:
+    ld de, SAVE_SEEN
+    call RoomBit
+    ld b, a
+    call RamOn
+    ld a, [hl]
+    or b
+    ld [hl], a
+    jp RamOff
 
 MarkChestOpened:
     call ChestBit
