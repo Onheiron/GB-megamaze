@@ -2,24 +2,24 @@
 ; level.asm - livello di ogni stanza
 ; =============================================================================
 ;
-; Il castello k ha livello 10 * (k+1) (10..100), e le sue stanze hanno
-; esattamente quel livello. Fuori dai castelli il livello e' una media pesata
-; con l'inverso della distanza (interpolazione di Shepard) di 11 "ancore":
-; la stanza di partenza (0, 0) con livello 1 e i 10 castelli.
+; Il castello k ha livello 1 + 11k (1..100: si parte nel castello 0), e le
+; sue stanze hanno esattamente quel livello. Fuori dai castelli il livello e'
+; una media dei castelli pesata con l'inverso della distanza (interpolazione
+; di Shepard):
 ;
-; d_j = passi dalla stanza all'ancora (al bordo del castello), almeno 1
-; e_j = d_j * k_j, con k_j = 128 + 12*j: le ancore basse pesano di piu'
+; d_j = passi dalla stanza al bordo del castello j, almeno 1
+; e_j = d_j * k_j, con k_j = 128 + 12*j: i livelli bassi pesano di piu'
 ; e1  = min e_j,   lim = 4 * e1
 ; w_j = (lim - e_j) / e_j  per e_j < lim, altrimenti 0
 ; L   = sum(w_j * L_j) / sum(w_j)
 ;
-; Fra due ancore sole w_j e' proporzionale a 1/e_j, quindi lungo il tratto
-; che le separa il livello e' una progressione lineare fra le due. Il taglio
-; a 4 * e1 rende i pesi locali e continui: un'ancora entra nella media con
+; Fra due castelli soli w_j e' proporzionale a 1/e_j, quindi lungo il tratto
+; che li separa il livello e' una progressione lineare fra i due. Il taglio
+; a 4 * e1 rende i pesi locali e continui: un castello entra nella media con
 ; peso zero, senza salti.
 
 DEF LCUT_SHIFT EQU 2     ; taglio: contano le ancore con e_j < 4 * e1
-DEF NUM_ANCH   EQU NUM_CASTLES + 1
+DEF NUM_ANCH   EQU NUM_CASTLES
 
 SECTION "Level vars", WRAM0
 wLevel::    ds 1
@@ -31,6 +31,18 @@ wDvd:       ds 3
 wEBuf:      ds NUM_ANCH * 2
 
 SECTION "Level code", ROM0
+
+; a = castello k -> a = 1 + 11k. Usa b.
+CastleLevel:
+    ld b, a
+    add a
+    add a
+    add a                   ; 8k
+    add b
+    add b
+    add b                   ; 11k
+    inc a
+    ret
 
 ; hl = a * b (senza segno). Usa de.
 Mul8:
@@ -100,24 +112,16 @@ ComputeLevel:
     ld a, [wCurCastle]
     cp $FF
     jr z, .field
-    inc a
-    call Mul10
+    call CastleLevel
     ld [wLevel], a
     ret
 .field
     ld a, $FF
     ld [wE1], a
     ld [wE1+1], a
-    ; ancora 0: la partenza
-    ld a, [wGX]
-    ld b, a
-    ld a, [wGY]
-    add b                   ; <= 198
-    ld c, 0
-    call StoreE
-    ; ancore 1..10: i castelli (distanza dal bordo del quadrato)
+    ; distanza dal bordo del quadrato di ogni castello
     ld hl, wCastleG
-    ld c, 1
+    ld c, 0
 .loop
     ld a, [hl+]
     ld b, a
@@ -213,19 +217,11 @@ ComputeLevel:
     jr nc, .nc1
     inc [hl]
 .nc1
-    ; swl += w * L_j (L_0 = 1, L_j = 10 j)
+    ; swl += w * L_j
     pop bc
     push bc
     ld a, c
-    and a
-    jr nz, .lc
-    inc a
-    jr .lv
-.lc
-    push bc
-    call Mul10
-    pop bc
-.lv
+    call CastleLevel
     call Mul16x8            ; b:hl = de * a
     ld a, [wSWL]
     add l

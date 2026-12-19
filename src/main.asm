@@ -418,9 +418,11 @@ NewGame:
     add b
     ld [wWorldSeed+1], a
     call StartWorld
-    xor a
+    ld a, [wCastleG]        ; si parte nel centro del primo castello
     ld [wGX], a
+    ld a, [wCastleG + 1]
     ld [wGY], a
+    xor a
     ld [wKeys], a
     ld [wTools], a
     ld [wPotions], a

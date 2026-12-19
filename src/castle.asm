@@ -2,12 +2,11 @@
 ; castle.asm - i 10 castelli: quadrati di 5x5 stanze chiusi da cancelli
 ; =============================================================================
 ;
-; Le posizioni dipendono solo dal seme. Il castello k sta a una distanza dalla
-; partenza (gx + gy) fra 12 + 16k e 36 + 16k, a non piu' di 50 passi dal
-; castello precedente e ad almeno 16 da tutti gli altri: si allontanano via
-; via dall'angolo di partenza, ma ognuno in una direzione diversa, senza un
-; percorso fisso. Il centro sta fra 3 e 96, cosi' attorno a ogni castello c'e'
-; sempre almeno un giro di stanze esterne.
+; Le posizioni dipendono solo dal seme. Si parte nel centro del primo
+; castello, che puo' stare in qualunque punto del mondo; ogni castello dista
+; dal precedente fra 28 e 60 passi e da tutti gli altri almeno 26. Il centro
+; sta fra 3 e 96, cosi' attorno a ogni castello c'e' sempre almeno un giro di
+; stanze esterne.
 ;
 ; Nel labirinto del mondo (GenWorld) le stanze dei castelli sono buchi: il
 ; mondo esterno e' un albero connesso anche con tutti i castelli chiusi.
@@ -39,7 +38,14 @@ AddAToHL:
     ld h, a
     ret
 
-; Sceglie i centri dei castelli (wCastleG).
+; Sceglie i centri dei castelli (wCastleG). Il primo e' la partenza, in un
+; punto qualsiasi del mondo; ogni altro sta fra 28 e 60 passi dal precedente
+; (per i primi 256 tentativi) e ad almeno 26 da tutti gli altri (per i primi
+; 1024; poi basta 16, che e' sempre possibile).
+DEF CASTLE_MIN_D  EQU 26
+DEF CASTLE_MIN_D2 EQU 16
+DEF CASTLE_NEAR   EQU 28
+DEF CASTLE_FAR    EQU 60
 PlaceCastles:
     ld b, TAG_CASTLE
     ld c, 0
@@ -66,45 +72,35 @@ PlaceCastles:
     call RandMod
     add 3
     ld [wCand+1], a
-    ; fascia di distanza dalla partenza (per i primi 512 tentativi)
-    ld a, [wTry+1]
-    cp 2
-    jr nc, .noBand
     ld a, [wPK]
-    swap a
-    add 12
-    ld d, a
-    ld a, [wCand]
-    ld b, a
-    ld a, [wCand+1]
-    add b
-    sub d
-    jr c, .try
-    cp 25
-    jr nc, .try
-.noBand
-    ; vicino al castello precedente (per i primi 256 tentativi)
+    and a
+    jr z, .ok               ; il primo: dovunque
+    ; distanza dal precedente (per i primi 256 tentativi)
     ld a, [wTry+1]
     and a
     jr nz, .noPrev
     ld a, [wPK]
-    and a
-    jr z, .noPrev
     dec a
     call CandDist
-    cp 51
+    cp CASTLE_NEAR
+    jr c, .try
+    cp CASTLE_FAR + 1
     jr nc, .try
 .noPrev
     ; lontano da tutti gli altri
+    ld d, CASTLE_MIN_D
+    ld a, [wTry+1]
+    cp 4
+    jr c, .dok
+    ld d, CASTLE_MIN_D2
+.dok
     ld a, [wPK]
-    and a
-    jr z, .ok
     ld c, a
 .far
     dec c
     ld a, c
     call CandDist
-    cp 16
+    cp d
     jr c, .try
     ld a, c
     and a

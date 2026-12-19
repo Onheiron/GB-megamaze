@@ -108,8 +108,7 @@ def castle_at(gx, gy):
 
 
 def ref_level(gx, gy):
-    anch = [(gx + gy, 1)] + [(abs(gx - cx) + abs(gy - cy) - 3, 10 * (i + 1))
-                             for i, (cx, cy) in enumerate(CASTLES)]
+    anch = [(abs(gx - cx) + abs(gy - cy) - 3, 1 + 11 * i) for i, (cx, cy) in enumerate(CASTLES)]
     e = [(max(1, d) * (128 + 12 * j), lv) for j, (d, lv) in enumerate(anch)]
     lim = min(min(t[0] for t in e) * 4, 0xFFFF)
     sw = swl = 0
@@ -164,9 +163,11 @@ for k, (cx, cy) in enumerate(CASTLES):
     for j in range(k):
         if abs(cx - CASTLES[j][0]) + abs(cy - CASTLES[j][1]) < 16:
             errors.append(('castelli vicini', j, k))
-    if not (12 + 16 * k <= cx + cy <= 36 + 16 * k):
-        print('nota: castello', k, 'fuori fascia (ripiego)', cx + cy)
 print('castelli:', CASTLES)
+print('distanza minima fra castelli:', min(abs(a[0] - b[0]) + abs(a[1] - b[1])
+                                         for i, a in enumerate(CASTLES) for b in CASTLES[:i]))
+if (M[sym['wGX']], M[sym['wGY']]) != CASTLES[0]:
+    errors.append(('partenza fuori dal primo castello', M[sym['wGX']], M[sym['wGY']]))
 print('distanze fra castelli consecutivi:',
       [abs(CASTLES[k][0] - CASTLES[k - 1][0]) + abs(CASTLES[k][1] - CASTLES[k - 1][1]) for k in range(1, 10)])
 # interni e cancelli
@@ -244,7 +245,7 @@ for gy in range(100):
                 # livello
                 lv = M[sym['wLevel']]
                 levels[(gx, gy)] = lv
-                want = 10 * (incastle + 1) if incastle is not None else ref_level(gx, gy)
+                want = 1 + 11 * incastle if incastle is not None else ref_level(gx, gy)
                 if lv != want:
                     errors.append(('livello', gx, gy, lv, want))
                 # biomi: semi condivisi e campo per tile
