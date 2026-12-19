@@ -1,10 +1,10 @@
 ; =============================================================================
 ; Strumenti, forzieri, massi, pozioni e zaino
 ;
-; Strumenti (wTools): li danno le chiavi di alcuni castelli. Nessuno serve
-; per finire il gioco: aprono solo scorciatoie e tesori.
+; Strumenti (wTools): li regalano i centri di alcuni castelli, insieme
+; all'oggetto del terreno (terrain.asm). Nessuno serve per finire il gioco:
+; aprono solo scorciatoie e tesori.
 ;   lanterna  di notte la luce arriva piu' lontano
-;   zattera   si cammina sull'acqua (non sulla lava)
 ;   piccone   A davanti a un masso lo rompe
 ; Forzieri: in circa una stanza su quattro, in un vicolo cieco; a volte un
 ; masso chiude il passaggio. Chi e' stato aperto e' nella RAM della
@@ -30,7 +30,6 @@ DEF NO_POS       EQU $FF
 ToolTab:
     db 0, TOOLB_LANTERN     ; (indice del castello)
     db 2, TOOLB_PICK
-    db 4, TOOLB_RAFT
     db $FF
 
 ; b, c -> hl = &wBGBuf[c * 32 + b]. Usa a.
@@ -493,12 +492,17 @@ GiveTool:
     ld a, b
     ld hl, strGotLantern
     cp 1 << TOOLB_LANTERN
-    jr z, ShowToast
-    ld hl, strGotRaft
-    cp 1 << TOOLB_RAFT
-    jr z, ShowToast
+    jr z, QueueToast
     ld hl, strGotPick
     ; fall-through
+
+; hl = messaggio da mostrare quando finisce quello di adesso
+QueueToast:
+    ld a, l
+    ld [wToastNext], a
+    ld a, h
+    ld [wToastNext+1], a
+    ret
 
 ; hl = messaggio nella riga dell'HUD per un po'. -> de = dopo il testo
 ShowToast:
@@ -528,7 +532,16 @@ TickToast:
     dec a
     ld [wToast], a
     ret nz
-    jp DrawHUD
+    ld hl, wToastNext
+    ld a, [hl+]
+    ld h, [hl]
+    ld l, a
+    or h
+    jp z, DrawHUD
+    xor a
+    ld [wToastNext], a
+    ld [wToastNext+1], a
+    jp ShowToast
 
 ; Pozioni nell'HUD (colonne 9-10)
 DrawPotionsHUD:
@@ -562,24 +575,21 @@ ShowBackpack:
     ld hl, strBackpack
     ld de, _SCRN0 + 1 * 32 + 6
     call PrintStr
-    ld de, _SCRN0 + 4 * 32 + 4
+    call .items
+    ld de, _SCRN0 + 12 * 32 + 4
     ld hl, strLantern
     ld b, TOOLB_LANTERN
     call .tool
-    ld de, _SCRN0 + 6 * 32 + 4
-    ld hl, strRaft
-    ld b, TOOLB_RAFT
-    call .tool
-    ld de, _SCRN0 + 8 * 32 + 4
+    ld de, _SCRN0 + 13 * 32 + 4
     ld hl, strPick
     ld b, TOOLB_PICK
     call .tool
     ld hl, strPotions
-    ld de, _SCRN0 + 10 * 32 + 4
+    ld de, _SCRN0 + 14 * 32 + 4
     call PrintStr
     call .potions
     ld hl, strDay
-    ld de, _SCRN0 + 12 * 32 + 4
+    ld de, _SCRN0 + 15 * 32 + 4
     call PrintStr
     ld a, [wClock+1]
     inc a
@@ -591,13 +601,10 @@ ShowBackpack:
     ld a, [hl+]
     ld h, [hl]
     ld l, a
-    ld de, _SCRN0 + 12 * 32 + 12
+    ld de, _SCRN0 + 15 * 32 + 12
     call PrintStr
     ld hl, strBpHint1
-    ld de, _SCRN0 + 14 * 32 + 2
-    call PrintStr
-    ld hl, strBpHint2
-    ld de, _SCRN0 + 16 * 32 + 2
+    ld de, _SCRN0 + 17 * 32 + 1
     call PrintStr
     call LCDOn
 .loop
@@ -629,9 +636,72 @@ ShowBackpack:
     call .potions               ; siamo ancora nel VBlank: 2 tile
     jr .loop
 .potions
-    ld de, _SCRN0 + 10 * 32 + 14
+    ld de, _SCRN0 + 14 * 32 + 14
     ld a, [wPotions]
     jp PutDigit
+; gli oggetti dei terreni, nell'ordine dei castelli, con la loro icona
+.items
+    ld c, 0
+.it
+    ld a, c
+    add 3
+    ld l, a
+    ld h, 0
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    ld de, _SCRN0 + 4
+    add hl, de
+    ld d, h
+    ld e, l
+    ld a, [wKeys]
+    cp c
+    jr z, .none
+    jr c, .none
+    ld hl, wTerrOrd
+    ld a, c
+    call AddAToHL
+    ld a, [hl]
+    push af
+    call ItemName
+    push bc
+    call PrintStr
+    pop bc
+    pop af
+    ; icona: sprite c, alla colonna 2 della riga 3 + c
+    add T_ITEM
+    ld b, a
+    ld a, c
+    add a
+    add a
+    ld hl, wShadowOAM
+    call AddAToHL
+    ld a, c
+    add 3
+    add a
+    add a
+    add a
+    add 16
+    ld [hl+], a
+    ld a, 2 * 8 + 8
+    ld [hl+], a
+    ld a, b
+    ld [hl+], a
+    ld [hl], 0
+    jr .itn
+.none
+    ld hl, strNone
+    push bc
+    call PrintStr
+    pop bc
+.itn
+    inc c
+    ld a, c
+    cp NUM_TERR
+    jr nz, .it
+    ret
 ; b = bit, hl = nome, de = dove
 .tool
     ld a, [wTools]
@@ -648,7 +718,6 @@ ShowBackpack:
     jp PrintStr
 
 strGotLantern: db "GOT LANTERN", 0
-strGotRaft:    db "GOT RAFT", 0
 strGotPick:    db "GOT PICK", 0
 strGotPotion:  db "+1 ", 0
 strPray:       db "A HEART  B ATTACK", 0
@@ -656,7 +725,6 @@ strHeartUp:    db "HEART UP", 0
 strAttackUp:   db "ATTACK UP", 0
 strBackpack:   db "BACKPACK", 0
 strLantern:    db "LANTERN", 0
-strRaft:       db "RAFT", 0
 strPick:       db "PICK", 0
 strNone:       db "-------", 0
 strPotions:    db "POTIONS", 0
@@ -666,8 +734,7 @@ strSpring:     db "SPRING", 0
 strSummer:     db "SUMMER", 0
 strAutumn:     db "AUTUMN", 0
 strWinter:     db "WINTER", 0
-strBpHint1:    db "A DRINK A POTION", 0
-strBpHint2:    db "B BACK", 0
+strBpHint1:    db "A:DRINK  B:BACK", 0
 
 SECTION "Item vars", WRAM0
 wChestX:   ds 1
@@ -683,5 +750,6 @@ wCellX:    ds 1
 wCellY:    ds 1
 wRandK:    ds 1
 wToast:    ds 1
+wToastNext: ds 2
 wShrine:   ds 1                 ; 1 se lo speciale della stanza e' una pietra sacra
 wShrineLit: ds 1

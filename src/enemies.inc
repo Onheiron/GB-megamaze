@@ -12,9 +12,15 @@ DEF T_BDEVIL     EQU 30
 DEF T_BBAT       EQU 38
 DEF T_BSLIME     EQU 46
 DEF T_BSKEL      EQU 54
-DEF ENEMY_TILES EQU 62
+DEF T_ITEM       EQU 62
+DEF T_ITEM_4     EQU 66
+DEF T_ITEM_5     EQU 67
+DEF T_ITEM_6     EQU 68
+DEF T_ITEM_7     EQU 69
+DEF T_ITEM_8     EQU 70
+DEF ENEMY_TILES EQU 71
 
-SECTION "Enemy tiles", ROMX
+SECTION "Enemy tiles", ROMX, BANK[1]
 EnemyGfx:
     ; BAT
     dw `30000003
@@ -574,4 +580,85 @@ EnemyGfx:
     dw `33000000
     dw `33000000
     dw `33000000
+    ; ITEM_0
+    dw `00000000
+    dw `00333300
+    dw `03222230
+    dw `32222223
+    dw `32222223
+    dw `03222230
+    dw `00322300
+    dw `00033000
+    ; ITEM_1
+    dw `03000030
+    dw `03000030
+    dw `33300333
+    dw `03000030
+    dw `03000030
+    dw `03000030
+    dw `03000030
+    dw `33000033
+    ; ITEM_2
+    dw `00000000
+    dw `03333330
+    dw `31111113
+    dw `33333333
+    dw `30303030
+    dw `30303030
+    dw `00000000
+    dw `00000000
+    ; ITEM_3
+    dw `00333000
+    dw `03111300
+    dw `31111130
+    dw `31111130
+    dw `03111300
+    dw `00333000
+    dw `00030000
+    dw `00030000
+    ; ITEM_4
+    dw `00000000
+    dw `00000000
+    dw `03300330
+    dw `31133113
+    dw `31133113
+    dw `03333330
+    dw `00000000
+    dw `00000000
+    ; ITEM_5
+    dw `00333000
+    dw `00323000
+    dw `00323000
+    dw `00323000
+    dw `00322330
+    dw `00322223
+    dw `00333333
+    dw `00000000
+    ; ITEM_6
+    dw `00033000
+    dw `00311300
+    dw `03311330
+    dw `31111113
+    dw `03311330
+    dw `00311300
+    dw `00311300
+    dw `00333300
+    ; ITEM_7
+    dw `00000030
+    dw `00000313
+    dw `00003130
+    dw `00031300
+    dw `00313000
+    dw `03330000
+    dw `32300000
+    dw `33000000
+    ; ITEM_8
+    dw `00333300
+    dw `03111130
+    dw `31311313
+    dw `31111113
+    dw `03122130
+    dw `00322300
+    dw `00333300
+    dw `00000000
 .end

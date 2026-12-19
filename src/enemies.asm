@@ -18,7 +18,7 @@ DEF PROJ_N   EQU 2
 DEF PROJ_OAM EQU 7
 DEF PROJ_SPD EQU 2
 
-SECTION "Enemy code", ROMX
+SECTION "Enemy code", ROMX, BANK[1]
 
 ; z se il mostro corrente e' arrivato a destinazione
 AtTarget:

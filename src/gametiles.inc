@@ -18,6 +18,14 @@ DEF T_LAMP         EQU 61
 DEF T_FIRE         EQU 63
 DEF T_TELE         EQU 65
 DEF T_TELE_ON      EQU 66
+DEF T_TICE         EQU 67
+DEF T_TCHASM       EQU 68
+DEF T_TSAND        EQU 69
+DEF T_THAZE        EQU 70
+DEF T_TBOLT        EQU 71
+DEF T_TSHADOW      EQU 72
+DEF T_TTHORN       EQU 73
+DEF T_TSWAMP       EQU 74
 
 SECTION "Game tiles", ROM0
 GameTilesGfx:
@@ -534,4 +542,76 @@ GameTilesGfx:
     dw `03111130
     dw `32222223
     dw `33333333
+    ; TICE
+    dw `11111111
+    dw `11101111
+    dw `11011101
+    dw `10111011
+    dw `11110111
+    dw `11101111
+    dw `11011110
+    dw `11111101
+    ; TCHASM
+    dw `33333333
+    dw `33323333
+    dw `32333332
+    dw `33333333
+    dw `33333233
+    dw `23333333
+    dw `33323333
+    dw `33333323
+    ; TSAND
+    dw `00000000
+    dw `02000020
+    dw `00000000
+    dw `00020000
+    dw `00000000
+    dw `20000200
+    dw `00000000
+    dw `00002000
+    ; THAZE
+    dw `12121012
+    dw `21012121
+    dw `12121210
+    dw `01212121
+    dw `12101212
+    dw `21212101
+    dw `10121212
+    dw `21210121
+    ; TBOLT
+    dw `22221222
+    dw `22212222
+    dw `22122222
+    dw `21111122
+    dw `22222122
+    dw `22221222
+    dw `22212222
+    dw `22122222
+    ; TSHADOW
+    dw `33333333
+    dw `32333233
+    dw `32333233
+    dw `22332233
+    dw `23323323
+    dw `33333333
+    dw `33233323
+    dw `33233323
+    ; TTHORN
+    dw `30030030
+    dw `03303303
+    dw `00300300
+    dw `33033033
+    dw `03003000
+    dw `30330330
+    dw `00300003
+    dw `03033030
+    ; TSWAMP
+    dw `22222222
+    dw `22122222
+    dw `21312222
+    dw `22122212
+    dw `22222131
+    dw `22222212
+    dw `22122222
+    dw `22222222
 .end

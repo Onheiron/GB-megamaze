@@ -264,10 +264,11 @@ CarveCastles:
 ; (wCastleCX, wCastleCY) e l'esterno in una posizione casuale del lato.
 OpenGate:
     push af
-    ld b, CASTLE_SIDE
+    ld b, CASTLE_SIDE - 2
     call RandMod
-    sub CASTLE_R
-    ld e, a                 ; -2..2 lungo il lato
+    sub CASTLE_R - 1
+    ld e, a                 ; -1..1 lungo il lato: mai negli angoli, cosi'
+                            ; i due varchi stanno in due stanze diverse
     pop af
     ld d, a
     ld a, [wCastleCX]

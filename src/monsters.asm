@@ -75,7 +75,7 @@ wSword::    ds 1
 wSwordX:    ds 1
 wSwordY:    ds 1
 
-SECTION "Monster code", ROMX
+SECTION "Monster code", ROMX, BANK[1]
 
 ; Svuota gli slot e programma le comparse (a = numero di mostri)
 InitMonsters:

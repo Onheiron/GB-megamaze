@@ -66,7 +66,7 @@ N, E, S, W = 1, 2, 4, 8
 CLASS = [M[sym['TileClassTable'] + i] for i in range(256)]
 PERM = [M[sym['PermTable'] + i] for i in range(256)]
 TREE = {i for i in range(256) if CLASS[i] == 2}          # muri
-GATES = {i for i in range(256) if CLASS[i] in (1, 3)}    # cancelli
+ICE = 7                   # classe del ghiaccio; terreni: classi 5..13
 T_BFLOOR, T_BFLOOR_OV, T_BWALL, T_BWALL_OV = 216, 226, 236, 246
 BAND = [8, 7, 5, 4, 3, 1]
 
@@ -133,7 +133,39 @@ feat_abs = {}   # tile globale -> macchia
 from collections import Counter
 feat_count = Counter()
 
-M[sym['wKeys']] = 0
+ORD = [M[sym['wTerrOrd'] + i] for i in range(9)]
+print('terreni dei castelli 1..9:', ORD)
+if sorted(ORD) != list(range(9)):
+    errors.append(('ordine dei terreni', ORD))
+M[sym['wKeys']] = 9          # tutti gli oggetti: si vedono i terreni come sono
+call('UpdateTerrTools')
+ice_checked = 0
+
+
+def slide_ok(cls, gap, din, ICE=ICE):
+    """Senza ramponi, entrando dal varco verso l'interno: ci si ferma solo
+    sul ghiaccio (e si torna fuori)."""
+    def ok(p):
+        x, y = p
+        return 0 <= x < 19 and 0 <= y < 17 and (cls(x, y) in (0, 1) or cls(x, y) == ICE)
+    seen = set(); q = [(gap, din)]; stops = set()
+    while q:
+        p, d = q.pop()
+        if (p, d) in seen:
+            continue
+        seen.add((p, d))
+        if d is not None and cls(*p) == ICE:
+            n = (p[0] + d[0], p[1] + d[1])
+            if not (0 <= n[0] < 19 and 0 <= n[1] < 17):
+                continue                    # esce dalla stanza
+            if ok(n):
+                q.append((n, d)); continue
+        stops.add(p)
+        for d2 in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            n = (p[0] + d2[0], p[1] + d2[1])
+            if ok(n):
+                q.append((n, d2))
+    return all(cls(*p) == ICE for p in stops), stops
 M[0x0000] = 0x0A
 RAM = [M[0xA000 + i] for i in range(0x2000)]
 M[0x0000] = 0
@@ -209,26 +241,38 @@ for gy in range(100):
                          'W': [(0, y) for y in range(17)], 'E': [(18, y) for y in range(17)]}
                 nb = {'N': (gx, gy - 1), 'S': (gx, gy + 1), 'W': (gx - 1, gy), 'E': (gx + 1, gy)}
                 cls = lambda x, y: CLASS[buf(x, y)]
-                walk = lambda c: c in (0, 1, 3)
+                walk = lambda c: c in (0, 1) or 7 <= c <= 13
+                floor = lambda c: c in (0, 1)
                 for d, b in zip('NESW', (N, E, S, W)):
                     line = lines[d][1:-1]           # gli angoli sono sempre muro
                     if any(walk(cls(*p)) for p in (lines[d][0], lines[d][-1])):
                         errors.append(('angolo', gx, gy, d))
                     border[(gx, gy, d)] = tuple('w' if walk(cls(*p)) else 'a' if cls(*p) == 5 else
                                                 'l' if cls(*p) == 6 else 'x' for p in line)
-                    gaps = [p for p in line if walk(cls(*p))]
                     nx, ny = nb[d]
                     castle_side = castle_at(nx, ny) != incastle
+                    gaps = [p for p in line if (walk(cls(*p)) or (castle_side and cls(*p) in (5, 6)))]
                     if bits & b and not gaps:
                         errors.append(('varco mancante', gx, gy, d))
                     if castle_side or incastle is not None:
                         # verso o dentro un castello: esattamente i varchi di Eller
                         if len(gaps) != (1 if bits & b else 0):
                             errors.append(('varchi castello', gx, gy, d, gaps))
-                        if any(cls(*p) >= 5 for p in line):
+                        if any(cls(*p) >= 5 for p in line if p not in gaps):
                             errors.append(('acqua sul bordo del castello', gx, gy, d))
-                    if gaps and (any(buf(*p) in GATES for p in gaps)) != castle_side:
-                        errors.append(('cancello', gx, gy, d))
+                    if gaps and castle_side:
+                        k = incastle if incastle is not None else castle_at(nx, ny)
+                        want = 5 + ORD[k - 1] if k else 0
+                        if cls(*gaps[0]) != want and not (want == 0 and cls(*gaps[0]) == 1):
+                            errors.append(('terreno sul varco', gx, gy, d, cls(*gaps[0]), want))
+                        if k and incastle is not None:
+                            # la fila e' fatta per il ghiaccio: la si prova come
+                            # se lo fosse, qualunque sia il terreno
+                            din = {'N': (0, 1), 'S': (0, -1), 'W': (1, 0), 'E': (-1, 0)}[d]
+                            good, stops = slide_ok(cls, gaps[0], din, want)
+                            ice_checked += 1
+                            if not good:
+                                errors.append(('si entra sul ghiaccio', gx, gy, d, sorted(stops)[:4]))
                 # elementi: le macchie (wFeat, con il bordo) coincidono fra stanze
                 for fy in range(19):
                     for fx in range(21):
@@ -270,15 +314,28 @@ for gy in range(100):
                         if CLASS[t] == 0 and t not in (14, 15) and not (T_BFLOOR + b == t or T_BFLOOR_OV <= t < T_BWALL):
                             errors.append(('tile pavimento', gx, gy, tx, ty, t, b))
                 fl = {(x, y) for x in range(19) for y in range(17) if walk(cls(x, y))}
+                fw = fl | {(x, y) for x in range(19) for y in range(17) if cls(x, y) in (5, 6)}
                 st = next(iter(fl)); seen = {st}; q = [st]
                 while q:
                     x, y = q.pop()
                     for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
                         p = (x + dx, y + dy)
-                        if p in fl and p not in seen:
+                        if p in fw and p not in seen:
                             seen.add(p); q.append(p)
-                if seen != fl:
+                if not fl <= seen:
                     errors.append(('schermata non connessa', gx, gy))
+                if incastle is None:
+                    # fuori, senza oggetti: il pavimento resta tutto connesso
+                    fl = {(x, y) for x in range(19) for y in range(17) if floor(cls(x, y))}
+                    st = next(iter(fl)); seen = {st}; q = [st]
+                    while q:
+                        x, y = q.pop()
+                        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                            p = (x + dx, y + dy)
+                            if p in fl and p not in seen:
+                                seen.add(p); q.append(p)
+                    if seen != fl:
+                        errors.append(('il terreno chiude una strada fuori', gx, gy))
     if gy % 10 == 9:
         print('righe', gy + 1, 'errori finora', len(errors), flush=True)
 
@@ -351,5 +408,6 @@ for (x, y, d), v in border.items():
 print('bordi confrontati', sum(1 for k in border if k[2] in 'ES'), 'non coincidenti', len(bad), bad[:5])
 print('elementi (tile):', dict(feat_count))
 print('stanze di castello', len(castle), 'stanze esterne connesse', len(seen), '/', len(outside))
+print('varchi di ghiaccio simulati', ice_checked)
 print('errori', len(errors), errors[:10])
 sys.exit(1 if errors or bad else 0)

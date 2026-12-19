@@ -59,6 +59,7 @@ INCLUDE "lights.asm"
 INCLUDE "enemies.asm"
 INCLUDE "boss.asm"
 INCLUDE "tele.asm"
+INCLUDE "terrain.asm"
 INCLUDE "sound.asm"
 
 SECTION "Shadow OAM", WRAM0, ALIGN[8]
@@ -101,8 +102,6 @@ wItem:      ds 1            ; oggetto nella schermata (ITEM_*)
 wHudDirty:  ds 1
 wEntryPX:   ds 1            ; dove si rinasce se si perdono tutti i cuori
 wEntryPY:   ds 1
-wGateBits:  ds 1
-wGateTile:  ds 1
 wTmp2:      ds 1
 wTmp3:      ds 1
 wCvBelow:   ds 1
@@ -462,6 +461,9 @@ EnterGame:
     ld [wSword], a
     ld [wToast], a
     ld [wTeleReq], a
+    ld [wSlideB], a
+    ld [wSlideC], a
+    call UpdateTerrTools
     call LoadScreen
     jr GameLoop
 
@@ -480,7 +482,8 @@ StartWorld:
     call LCDOn
     call PlaceCastles
     call GenWorld
-    jp CarveCastles
+    call CarveCastles
+    jp MakeTerrOrder
 
 ; ">" davanti alla voce scelta del menu del titolo
 DrawCursor:
@@ -548,7 +551,7 @@ GameLoop:
     ld [wPY], a
     ld a, [wSteps]
     and a
-    call z, CheckItem
+    call z, Landed
 .world
     call UpdateSword
     call UpdateMonsters
@@ -571,6 +574,8 @@ GameLoop:
     ld [wDead], a
     ld [wSteps], a
     ld [wSword], a
+    ld [wSlideB], a
+    ld [wSlideC], a
     ld a, [wMaxHP]
     ld [wHearts], a
     ld a, INVULN_TIME
@@ -601,6 +606,34 @@ FlushHUD:
     ret
 
 HandleInput:
+    ; sul ghiaccio senza ramponi si continua nella stessa direzione
+    ld a, [wSlideB]
+    ld b, a
+    ld a, [wSlideC]
+    ld c, a
+    or b
+    jr z, .joy
+    call OnSlipIce
+    jr z, .stop
+    ld a, [wGX]
+    ld hl, wGY
+    add [hl]
+    push af
+    call TryMove
+    pop bc
+    ld a, [wSteps]
+    and a
+    ret nz
+    ld a, [wGX]
+    ld hl, wGY
+    add [hl]
+    cp b
+    ret nz                  ; passato nella stanza accanto: si scivola ancora
+.stop
+    xor a
+    ld [wSlideB], a
+    ld [wSlideC], a
+.joy
     ldh a, [hJoyHeld]
     ld b, 1
     ld c, 0
@@ -620,6 +653,10 @@ HandleInput:
 
 ; b = dx, c = dy (-1/0/+1)
 TryMove:
+    ld a, b
+    ld [wSlideB], a
+    ld a, c
+    ld [wSlideC], a
     ; orientamento dell'omino (anche se poi la mossa e' bloccata)
     ld a, b
     ld e, 2
@@ -662,13 +699,13 @@ TryMove:
     jp z, ExitSouth
     call TileAtNT
     call TileClass
-    cp TC_WALL              ; muri, cancelli chiusi e il resto sono solidi
+    cp TC_WALL              ; muri e il resto sono solidi
     jr c, .free
-    cp TC_WATER             ; acqua: con la zattera ci si cammina
-    jr nz, .solid
-    ld a, [wTools]
-    bit TOOLB_RAFT, a
-    jr nz, .free
+    cp TC_WATER             ; terreni: dipende dall'oggetto
+    jr c, .solid
+    sub TC_WATER
+    call TerrPass
+    jr nc, .free
 .solid
     call TileAtNT
     cp T_CHEST
@@ -737,11 +774,12 @@ CheckItem:
     ld a, [wItem]
     cp ITEM_STAR
     jp z, Win
-    ; chiave: apre il castello successivo
+    ; l'oggetto per il terreno del castello successivo
     call CastleIndex
     push af
     inc a
     ld [wKeys], a
+    call UpdateTerrTools
     ld a, SFX_KEY
     call PlaySfx
     xor a
@@ -749,7 +787,14 @@ CheckItem:
     ld [wShadowOAM + 8], a
     call DrawHUD
     pop af
-    jp GiveTool             ; alcuni castelli danno anche uno strumento
+    push af
+    ld hl, wTerrOrd
+    call AddAToHL
+    ld a, [hl]
+    ld hl, strGot
+    call ToastItem
+    pop af
+    jp GiveTool             ; alcuni castelli danno anche uno strumento             ; alcuni castelli danno anche uno strumento
 
 ; --- Uscite: aggiorna le coordinate e ricarica ------------------------------
 ExitEast:
@@ -1094,7 +1139,7 @@ RenderScreen:
     call AutotileWater
     call RepairBridges
     call PlaceGiantTrees
-    call PlaceGates
+    call PaintTerrain
     call PlaceChest
     call PlaceLights
     ; fall-through
@@ -1193,99 +1238,6 @@ PutNum2:
     call PutDigit
     pop af
     jp PutDigit
-
-; Cancelli: sui lati aperti fra una stanza di castello e una esterna.
-; Il varco sul bordo (unica tile non-albero di quel lato) diventa un cancello,
-; chiuso se il giocatore non ha la chiave di quel castello.
-PlaceGates:
-    ld a, [wPBits]
-    ld [wGateBits], a
-    bit 0, a
-    jr z, .noN
-    ld de, $00FF            ; d = dx 0, e = dy -1
-    call GateSide
-    jr z, .noN
-    ld hl, wBGBuf
-    ld de, 1
-    ld b, MAZE_TW
-    call GateOnLine
-.noN
-    ld a, [wGateBits]
-    bit 2, a
-    jr z, .noS
-    ld de, $0001
-    call GateSide
-    jr z, .noS
-    ld hl, wBGBuf + (MAZE_TH - 1) * BUF_W
-    ld de, 1
-    ld b, MAZE_TW
-    call GateOnLine
-.noS
-    ld a, [wGateBits]
-    bit 3, a
-    jr z, .noW
-    ld de, $FF00
-    call GateSide
-    jr z, .noW
-    ld hl, wBGBuf
-    ld de, BUF_W
-    ld b, MAZE_TH
-    call GateOnLine
-.noW
-    ld a, [wGateBits]
-    bit 1, a
-    ret z
-    ld de, $0100
-    call GateSide
-    ret z
-    ld hl, wBGBuf + MAZE_TW - 1
-    ld de, BUF_W
-    ld b, MAZE_TH
-    jr GateOnLine
-
-; d = dx, e = dy della stanza vicina -> z se su quel lato non c'e' cancello,
-; altrimenti nz e wGateTile = cancello aperto o chiuso
-GateSide:
-    ld a, [wGX]
-    add d
-    ld b, a
-    ld a, [wGY]
-    add e
-    ld c, a
-    call CastleAt
-    ld d, a
-    ld a, [wCurCastle]
-    cp d
-    ret z                   ; stessa parte: nessun confine
-    cp $FF
-    jr nz, .mine
-    ld a, d                 ; il cancello e' del castello vicino
-.mine
-    ld b, a
-    ld a, [wKeys]
-    cp b
-    ld a, T_GATE
-    jr c, .t
-    ld a, T_GATE_OPEN
-.t
-    ld [wGateTile], a
-    or 1
-    ret
-
-; hl = inizio del lato, de = passo, b = lunghezza
-GateOnLine:
-    ld a, [hl]
-    call TileClass
-    and a                   ; il varco e' l'unica tile di pavimento del lato
-    jr nz, .next
-    ld a, [wGateTile]
-    ld [hl], a
-    ret
-.next
-    add hl, de
-    dec b
-    jr nz, GateOnLine
-    ret
 
 ; -----------------------------------------------------------------------------
 ; Mappe (START): dintorni -> mondo -> gioco

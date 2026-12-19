@@ -96,6 +96,37 @@ for name, a, b in (('BDEVIL', devil, devil_b),
     add16(name, big(a))
     add16(name + '_B', big(b))
 
+# oggetti dei terreni (terrain.asm), in ordine di terreno
+for i, rows in enumerate((
+        # pinne
+        ['00000000', '00333300', '03222230', '32222223',
+         '32222223', '03222230', '00322300', '00033000'],
+        # trampoli di ghisa
+        ['03000030', '03000030', '33300333', '03000030',
+         '03000030', '03000030', '03000030', '33000033'],
+        # ramponi da neve
+        ['00000000', '03333330', '31111113', '33333333',
+         '30303030', '30303030', '00000000', '00000000'],
+        # palloncino
+        ['00333000', '03111300', '31111130', '31111130',
+         '03111300', '00333000', '00030000', '00030000'],
+        # occhiali protettivi
+        ['00000000', '00000000', '03300330', '31133113',
+         '31133113', '03333330', '00000000', '00000000'],
+        # stivali di gomma
+        ['00333000', '00323000', '00323000', '00323000',
+         '00322330', '00322223', '00333333', '00000000'],
+        # effige sacra
+        ['00033000', '00311300', '03311330', '31111113',
+         '03311330', '00311300', '00311300', '00333300'],
+        # machete
+        ['00000030', '00000313', '00003130', '00031300',
+         '00313000', '03330000', '32300000', '33000000'],
+        # maschera anti-gas
+        ['00333300', '03111130', '31311313', '31111113',
+         '03122130', '00322300', '00333300', '00000000'])):
+    add('ITEM_%d' % i, rows)
+
 print('; Generato da tools/gen_enemies.py: non modificare a mano')
 for i, (name, _) in enumerate(tiles):
     if not name.endswith(('_1', '_2', '_3')) and not name.endswith('_B') \
@@ -104,7 +135,7 @@ for i, (name, _) in enumerate(tiles):
         print('DEF T_%-10s EQU %d' % (base, i))
 print('DEF ENEMY_TILES EQU %d' % len(tiles))
 print()
-print('SECTION "Enemy tiles", ROMX')
+print('SECTION "Enemy tiles", ROMX, BANK[1]')
 print('EnemyGfx:')
 for name, rows in tiles:
     print('    ; %s' % name)

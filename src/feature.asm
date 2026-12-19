@@ -93,7 +93,7 @@ wHasLake:   ds 1
 wHasClear:  ds 1
 wTarget:    ds 2
 
-SECTION "Feature code", ROMX
+SECTION "Feature code", ROMX, BANK[1]
 
 SqTable:
 FOR I, DISC_EXT + 3
@@ -1518,7 +1518,7 @@ RestoreTree:
 SECTION "Tile kinds", ROM0, ALIGN[8]
 TileKindTable:
 FOR I, 256
-    IF I == T_GATE_OPEN || I == T_GATE || I == T_FLOOR || I == T_BRIDGE_H || I == T_BRIDGE_V || (I >= T_BFLOOR && I < T_BWALL)
+    IF I == T_GATE_OPEN || I == T_FLOOR || I == T_BRIDGE_H || I == T_BRIDGE_V || (I >= T_BFLOOR && I < T_BWALL)
         db K_WALK
     ELIF I == RAW_WATER || (I >= T_WATER && I < T_LAVA + 16)
         db K_WATER

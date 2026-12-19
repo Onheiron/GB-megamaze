@@ -6,7 +6,8 @@ DEF T_FLOOR     EQU 0   ; vuoto (sfondo delle schermate di testo, pavimento grez
 DEF RAW_WALL    EQU 1   ; muro "grezzo" durante il disegno della stanza
 DEF T_GATE_OPEN EQU 2   ; cancello aperto (calpestabile)
 DEF RAW_WATER   EQU 3   ; acqua "grezza" durante il disegno della stanza
-DEF T_GATE      EQU 5   ; cancello chiuso
+DEF RAW_TWATER  EQU 4   ; acqua "grezza" di un terreno (terrain.asm)
+DEF RAW_TLAVA   EQU 5   ; lava "grezza" di un terreno
 DEF T_BLACK     EQU 6   ; sfondo fuori dalla stanza
 DEF T_HEART     EQU 7   ; cuore pieno (HUD)
 DEF T_HEART_E   EQU 8   ; cuore vuoto (HUD)
@@ -39,8 +40,15 @@ DEF TC_GATE_OPEN EQU 1
 DEF TC_WALL      EQU 2
 DEF TC_GATE      EQU 3
 DEF TC_SOLID     EQU 4
-DEF TC_WATER     EQU 5   ; acqua: solo con la zattera
+DEF TC_WATER     EQU 5   ; terreni (terrain.asm): classe = TC_WATER + terreno
 DEF TC_LAVA      EQU 6
+DEF TC_ICE       EQU 7
+DEF TC_CHASM     EQU 8
+DEF TC_SAND      EQU 9
+DEF TC_BOLT      EQU 10
+DEF TC_SHADOW    EQU 11
+DEF TC_THORN     EQU 12
+DEF TC_SWAMP     EQU 13
 
 ; I muri dei biomi sono pensati alti 10 px: la cima sfora di 2 px nella tile
 ; sopra. Le varianti _OV sono composte cosi': il muro piu' in basso sta davanti.
@@ -65,17 +73,8 @@ BGTilesGfx:
     dw `00000000
     dw `00000000
     dw `00000000
-    ; 3, 4: non usate
-    ds 32, 0
-    ; 5: cancello chiuso
-    dw `33333333
-    dw `32323232
-    dw `32323232
-    dw `33333333
-    dw `32313232
-    dw `32333232
-    dw `33333333
-    dw `32323232
+    ; 3, 4, 5: acqua e lava grezze, mai mostrate
+    ds 48, 0
     ; 6: nero
     ds 16, $FF
     ; 7: cuore pieno (su nero)
@@ -497,16 +496,28 @@ TileClassTable:
 FOR I, 256
     IF I == T_GATE_OPEN
         db TC_GATE_OPEN
-    ELIF I == T_GATE
-        db TC_GATE
     ELIF I == T_FLOOR || I == T_BRIDGE_H || I == T_BRIDGE_V || (I >= T_BFLOOR && I < T_BWALL)
         db TC_FLOOR
     ELIF I >= T_BWALL || I == T_BOULDER || I == T_CHEST || I == T_CHEST_OPEN || (I >= T_BIGTREE && I < T_BIGSHROOM + 4) || (I >= T_SHRINE && I <= T_TELE_ON)
         db TC_WALL
-    ELIF I == RAW_WATER || (I >= T_WATER && I < T_WATER + 16)
+    ELIF I == RAW_WATER || I == RAW_TWATER || (I >= T_WATER && I < T_WATER + 16)
         db TC_WATER
-    ELIF I >= T_LAVA && I < T_LAVA + 16
+    ELIF I == RAW_TLAVA || (I >= T_LAVA && I < T_LAVA + 16)
         db TC_LAVA
+    ELIF I == T_TICE
+        db TC_ICE
+    ELIF I == T_TCHASM
+        db TC_CHASM
+    ELIF I == T_TSAND || I == T_THAZE
+        db TC_SAND
+    ELIF I == T_TBOLT
+        db TC_BOLT
+    ELIF I == T_TSHADOW
+        db TC_SHADOW
+    ELIF I == T_TTHORN
+        db TC_THORN
+    ELIF I == T_TSWAMP
+        db TC_SWAMP
     ELSE
         db TC_SOLID
     ENDC

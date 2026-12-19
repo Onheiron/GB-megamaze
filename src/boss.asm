@@ -38,7 +38,7 @@ DEF MINI_P      EQU 160         ; su 256: radure con un guardiano
 DEF MINI_HP_MAX EQU 60
 DEF TAG_MINI    EQU $E3
 
-SECTION "Boss code", ROMX
+SECTION "Boss code", ROMX, BANK[1]
 
 ; per tipo (1..3): salute (mezzi cuori), danno, passo della barra, maschera
 ; dei frame in cui si muove
@@ -693,7 +693,12 @@ ShowItemSprite:
     cp ITEM_STAR
     ld b, T_STAR
     jr z, .tile
-    ld b, T_KEY
+    call CastleIndex            ; l'oggetto per il terreno del castello dopo
+    ld hl, wTerrOrd
+    call AddAToHL
+    ld a, [hl]
+    add T_ITEM
+    ld b, a
 .tile
     ld hl, wShadowOAM + 8
     ld a, ITEM_TY * 8 + 16
@@ -764,7 +769,7 @@ wBossDash:  ds 1                ; frame di scatto rimasti
 ; =============================================================================
 ; Mini boss
 ; =============================================================================
-SECTION "Mini boss code", ROMX
+SECTION "Mini boss code", ROMX, BANK[1]
 
 ; PrepareBoss in una stanza senza boss: un guardiano nella radura?
 PrepareMini:

@@ -9,7 +9,7 @@
 ; pietre, oltre si dimentica la piu' vecchia.
 ; =============================================================================
 
-SECTION "Teleport", ROMX
+SECTION "Teleport", ROMX, BANK[1]
 
 ; L'omino urta la pietra in (wNTX, wNTY)
 TeleTouch:

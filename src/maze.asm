@@ -961,4 +961,5 @@ GenScreen:
     ld [wETagS], a
     ; wMazePtr/wMW/wMH puntano ancora a wL2
     call OpenBorders
-    jp ComputeLevel         ; level.asm
+    call ComputeLevel       ; level.asm
+    jp SetupTerrain         ; terrain.asm
