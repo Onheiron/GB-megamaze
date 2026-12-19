@@ -287,23 +287,34 @@ LabMerge:
     pop bc
     ret
 
-; a = indice del castello della regione corrente (ordine a serpentina)
-CastleIndex:
-    ld a, [wRegY]
-    call Mul10
-    ld c, a
-    ld a, [wRegY]
-    and 1
-    ld a, [wRegX]
-    jr z, .even
-    cpl
-    add L0_W                ; 9 - x
-.even
-    add c
-    ret
+; --- Ordine dei castelli -----------------------------------------------------
+;
+; I castelli formano un cammino hamiltoniano casuale sulla griglia 10x10 delle
+; regioni: ogni regione compare una volta, e due castelli consecutivi stanno
+; in regioni adiacenti. Il cammino parte dalla regione (0,0), dove comincia il
+; giocatore.
+;
+; Si parte dalla serpentina e si applicano ORDER_ITERS mosse "backbite"
+; sull'estremo finale: si sceglie un vicino N dell'ultima regione; se N e' in
+; posizione j del cammino (e non e' la penultima), si inverte il tratto
+; j+1..99. Il risultato e' ancora un cammino hamiltoniano con lo stesso inizio.
+;
+; Le regioni sono codificate come ry*16 + rx. Le due tabelle (indice ->
+; regione e regione -> indice) sono allineate a 256 byte, cosi' l'indice e'
+; direttamente il byte basso dell'indirizzo.
 
-; a = indice -> b = riga (y), c = colonna (x) della regione del castello
-CastleRegion:
+DEF TAG_ORDER   EQU $B5
+DEF ORDER_ITERS EQU 1000
+
+SECTION "Castle order", WRAM0, ALIGN[8]
+wCastleOrd::  ds NUM_CASTLES        ; indice -> regione
+SECTION "Castle rank", WRAM0, ALIGN[8]
+wCastleRank:: ds 10 * 16            ; regione -> indice
+
+SECTION "Castle order code", ROM0
+
+; a = indice -> b = ry, c = rx nella serpentina (solo per l'ordine iniziale)
+SnakeRegion:
     ld b, 0
 .div
     cp L0_W
@@ -318,6 +329,137 @@ CastleRegion:
     cpl
     add L0_W
     ld c, a
+    ret
+
+; Costruisce l'ordine dei castelli. Richiede wWorldSeed.
+BuildCastleOrder::
+    ld hl, wCastleOrd
+    xor a
+.snake
+    push af
+    call SnakeRegion
+    ld a, b
+    swap a
+    or c
+    ld [hl+], a
+    pop af
+    inc a
+    cp NUM_CASTLES
+    jr nz, .snake
+    ld hl, wCastleOrd
+.rank
+    ld a, [hl]
+    ld e, a
+    ld d, HIGH(wCastleRank)
+    ld a, l
+    ld [de], a
+    inc l
+    ld a, l
+    cp NUM_CASTLES
+    jr nz, .rank
+    ld b, TAG_ORDER
+    ld c, 0
+    ld d, 0
+    call SeedRng
+    ld bc, ORDER_ITERS
+.iter
+    push bc
+    call Backbite
+    pop bc
+    dec bc
+    ld a, b
+    or c
+    jr nz, .iter
+    ret
+
+Backbite:
+    ld a, [wCastleOrd + NUM_CASTLES - 1]
+    ld e, a                 ; ultima regione
+    call Rand
+    and 3
+    jr z, .left
+    dec a
+    jr z, .right
+    dec a
+    jr z, .up
+    ld a, e                 ; giu'
+    add 16
+    cp 10 * 16
+    ret nc
+    jr .have
+.up
+    ld a, e
+    sub 16
+    ret c
+    jr .have
+.left
+    ld a, e
+    and $0F
+    ret z
+    ld a, e
+    dec a
+    jr .have
+.right
+    ld a, e
+    and $0F
+    cp L0_W - 1
+    ret z
+    ld a, e
+    inc a
+.have
+    ld l, a
+    ld h, HIGH(wCastleRank)
+    ld a, [hl]              ; j
+    cp NUM_CASTLES - 2
+    ret nc                  ; e' la penultima: niente da fare
+    inc a
+    ld e, a                 ; lo = j + 1
+    ld d, NUM_CASTLES - 1   ; hi
+.rev
+    ld a, e
+    cp d
+    ret nc
+    ld h, HIGH(wCastleOrd)
+    ld l, e
+    ld b, [hl]
+    ld l, d
+    ld c, [hl]
+    ld [hl], b
+    ld l, e
+    ld [hl], c
+    ld h, HIGH(wCastleRank)
+    ld l, c
+    ld [hl], e
+    ld l, b
+    ld [hl], d
+    inc e
+    dec d
+    jr .rev
+
+; a = indice del castello della regione corrente. Usa bc.
+CastleIndex:
+    ld a, [wRegY]
+    swap a
+    ld c, a
+    ld a, [wRegX]
+    or c
+    ld c, a
+    ld b, HIGH(wCastleRank)
+    ld a, [bc]
+    ret
+
+; a = indice -> b = riga (y), c = colonna (x) della regione del castello
+CastleRegion:
+    ld c, a
+    ld b, HIGH(wCastleOrd)
+    ld a, [bc]
+    ld b, a
+    and $0F
+    ld c, a
+    ld a, b
+    swap a
+    and $0F
+    ld b, a
     ret
 
 ; carry se il castello della regione corrente e' chiuso per il giocatore

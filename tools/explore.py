@@ -15,7 +15,9 @@ for line in open(os.path.join(ROOT,'megamaze.sym')):
 pb=PyBoy(os.path.join(ROOT,'megamaze.gb'),window='null',sound_emulated=False)
 M=pb.memory
 pb.tick(300,False)
-pb.button('start'); pb.tick(60,False)
+pb.button('start'); pb.tick(5,False)
+while not M[0xFF40]&0x80: pb.tick(1,False)   # NewGame finito
+pb.tick(30,False)
 def rd(n,k=0): return M[sym[n]+k]
 N,E,S,W=1,2,4,8
 def tc(t): return M[sym['TileClassTable']+t]  # 0 pavimento, 1 cancello aperto, 2 muro, 3 cancello, 4 pieno

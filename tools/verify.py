@@ -32,7 +32,10 @@ M = pb.memory
 seed = int(sys.argv[1]) if len(sys.argv) > 1 else 1
 pb.tick(200 + seed, False)
 pb.button('start')
-pb.tick(30, False)
+pb.tick(5, False)
+while not M[0xFF40] & 0x80:   # NewGame finito: LCD di nuovo acceso
+    pb.tick(1, False)
+pb.tick(5, False)
 R = pb.register_file
 TRAP = sym['DebugTrap']
 SCRATCH_SP = 0xDE00
@@ -93,13 +96,13 @@ CASTLES = None
 
 
 def ref_level(gx, gy):
-    e = [(octd(abs(gx - cx), abs(gy - cy)) * (128 + i + i // 4), i + 1)
+    e = [(max(1, abs(gx - cx) + abs(gy - cy) - 2) * (128 + i + i // 4), i + 1)
          for i, (cx, cy) in enumerate(CASTLES)]
-    e1 = min(t[0] for t in e)
+    lim = min(min(t[0] for t in e) * 4, 0xFFFF)
     sw = swl = 0
     for ei, li in e:
-        w = (1024 - (ei - e1)) >> 3
-        if w > 0:
+        if ei < lim:
+            w = ((lim - ei) << 8) // ei
             sw += w
             swl += w * li
     return (swl + sw // 2) // sw
@@ -112,7 +115,7 @@ errors = []
 
 
 def castle_idx(rx, ry):
-    return ry * 10 + (9 - rx if ry % 2 else rx)
+    return M[sym['wCastleRank'] + ry * 16 + rx]
 
 
 G = {}          # (gx, gy) -> bit della cella di livello 1
@@ -120,6 +123,15 @@ castle = {}     # (gx, gy) -> indice regione se stanza di castello
 edges = {}
 
 M[sym['wKeys']] = 0
+ORDER = [M[sym['wCastleOrd'] + i] for i in range(100)]
+if ORDER[0] != 0 or sorted(ORDER) != sorted(ry * 16 + rx for ry in range(10) for rx in range(10)):
+    errors.append(('ordine castelli', ORDER))
+for i in range(99):
+    a, b = ORDER[i], ORDER[i + 1]
+    if abs((a >> 4) - (b >> 4)) + abs((a & 15) - (b & 15)) != 1:
+        errors.append(('castelli non adiacenti', i, a, b))
+    if castle_idx(a & 15, a >> 4) != i:
+        errors.append(('rank', i))
 CASTLES = [(M[sym['wCastleG'] + 2 * i], M[sym['wCastleG'] + 2 * i + 1]) for i in range(100)]
 for ry in range(10):
     for rx in range(10):
@@ -234,7 +246,13 @@ try:
     for (x, y), r in castle.items():
         if (x - CASTLES[castle_idx(*r)][0]) == 0 and (y - CASTLES[castle_idx(*r)][1]) == 0:
             im.putpixel((x, y), (255, 255, 255))
-    im.resize((600, 600), Image.NEAREST).save(os.path.join(ROOT, 'build', 'levels.png'))
+    im = im.resize((600, 600), Image.NEAREST)
+    from PIL import ImageDraw
+    dr = ImageDraw.Draw(im)   # percorso dei castelli, dal primo all'ultimo
+    pts = [(cx * 6 + 3, cy * 6 + 3) for cx, cy in CASTLES]
+    dr.line(pts, fill=(255, 255, 255), width=1)
+    dr.ellipse((pts[0][0] - 5, pts[0][1] - 5, pts[0][0] + 5, pts[0][1] + 5), outline=(255, 255, 255))
+    im.save(os.path.join(ROOT, 'build', 'levels.png'))
     pal = [(46, 125, 50), (27, 94, 32), (230, 200, 120), (85, 110, 70), (235, 240, 250),
            (130, 120, 110), (200, 90, 140), (60, 30, 30), (120, 200, 230), (170, 160, 140)]
     im = Image.new('RGB', (1900, 1700))

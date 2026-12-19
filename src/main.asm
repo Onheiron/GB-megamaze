@@ -331,6 +331,7 @@ Title:
 NewGame:
     call LCDOff
     call GenWorld
+    call BuildCastleOrder
     call BuildCastleTable
     xor a
     ld [wRegX], a

@@ -71,13 +71,22 @@ Ogni regione contiene esattamente un castello: le 13 stanze a distanza di Manhat
 
 Poiché l'esterno di ogni regione è connesso e contiene tutti i passaggi verso le regioni vicine, l'intero mondo fuori dai castelli è un'unica componente: nessuna zona resta isolata da un castello chiuso.
 
-Nelle schermate, il varco sul bordo fra una stanza di castello e una esterna diventa un cancello. Il cancello è chiuso finché il giocatore non ha la chiave di quel castello. Lo stato è solo un contatore (`wKeys`): il castello *i* è aperto se `i ≤ wKeys`. L'ordine dei castelli segue una serpentina sulle regioni, così il successivo è sempre in una regione adiacente.
+Nelle schermate, il varco sul bordo fra una stanza di castello e una esterna diventa un cancello. Il cancello è chiuso finché il giocatore non ha la chiave di quel castello. Lo stato è solo un contatore (`wKeys`): il castello *i* è aperto se `i ≤ wKeys`. Il successivo è sempre in una regione adiacente.
+
+**Ordine dei castelli.** È un cammino hamiltoniano casuale sulla griglia 10×10 delle regioni, diverso per ogni partita, che parte dalla regione (0,0) dove comincia il giocatore. Si parte dalla serpentina e si applicano 1.000 mosse *backbite* sull'estremo finale. Si sceglie una regione N vicina all'ultima; se N è in posizione j del cammino, si inverte il tratto da j+1 alla fine. Il risultato resta un cammino con lo stesso inizio. Due tabelle allineate a 256 byte (indice → regione e regione → indice) rendono `CastleIndex` e `CastleRegion` una lettura sola. Il calcolo avviene a inizio partita e dura circa mezzo secondo.
+
+Un ordine casuale ha un costo: regioni confinanti possono avere castelli di indice molto diverso (per esempio 10 e 90). Nessun ordine evita del tutto il problema: su una griglia 10×10, qualunque ordine ha due regioni confinanti con indici distanti almeno 10. La serpentina era quasi ottima (19), ma metteva i livelli a fasce orizzontali.
 
 ### Livelli
 
-Ogni stanza ha un livello da 1 a 100 (`src/level.asm`). Le stanze del castello i hanno livello i+1. Fuori dai castelli il livello si espande da ciascun castello con un Voronoi pesato: e_i = d·k_i, con d distanza ottagonale in stanze e k_i = 128 + i·5/4. Il castello 1 ha quindi una portata circa doppia del castello 100: i livelli bassi hanno più forza espansiva.
+Ogni stanza ha un livello da 1 a 100 (`src/level.asm`). Le stanze del castello i hanno livello i+1. Fuori dai castelli il livello è una media dei castelli vicini, pesata con l'inverso della distanza (interpolazione di Shepard):
 
-I bordi sono sfumati. Sia e1 il minimo degli e_i: ogni castello con e_i − e1 < 1024 pesa w_i = (1024 − (e_i − e1))/8, e il livello è la media pesata Σw_i·L_i / Σw_i. Lontano dai confini resta solo il castello più vicino, sul confine esatto fra due aree c'è la media, e in mezzo una progressione lineare. I pesi variano con continuità, quindi non ci sono salti nemmeno dove si incontrano tre aree: fra stanze vicine il livello cambia in media di 0,6 e al massimo di 8.
+- d_i: passi dalla stanza al bordo del castello i;
+- e_i = d_i·k_i, con k_i = 128 + i·5/4. I livelli bassi hanno più forza espansiva: il castello 1 ha una portata circa doppia del castello 100;
+- w_i = (4·e1 − e_i) / e_i per i castelli con e_i < 4·e1, dove e1 è il minimo;
+- L = Σw_i·L_i / Σw_i.
+
+Fra due castelli il peso è proporzionale a 1/e_i, quindi le stanze che li separano formano una progressione lineare fra i due livelli, spostata verso il castello più debole. Il taglio a 4·e1 tiene la media locale e fa entrare ogni castello con peso zero, quindi non ci sono salti dove si incontrano più aree. Fra stanze vicine il livello cambia in media di 1,6. Il salto massimo, circa 30, è il minimo possibile: fra i bordi di due castelli in regioni adiacenti ci sono solo 2 stanze, e se i loro livelli differiscono di 90 la progressione fa passi di 30.
 
 I 100 centri dei castelli si calcolano a inizio partita (200 byte). Il livello di una stanza si calcola quando la si carica.
 
@@ -130,7 +139,7 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 - `src/biome.asm`: campo dei biomi
 - `src/monsters.asm`: diavoletti, spada, cuori
 - `src/gfx.asm`: tile (alberi, cancelli, omino, diavoletti), font e tile delle mappe e font invertito (generati a runtime)
-- `tools/verify.py`: verifica **l'intero mondo** chiamando direttamente le routine di generazione della ROM su tutte le 100 regioni e le 10.000 schermate (circa 10 secondi). Controlla forma e connettività dei castelli, che il mondo esterno sia un'unica componente, che i varchi coincidano fra schermate vicine e che i cancelli siano esattamente sul confine dei castelli. Confronta inoltre livelli e biomi di ogni stanza con un modello di riferimento in Python, e salva le mappe in `build/levels.png` e `build/biomes.png`.
+- `tools/verify.py`: verifica **l'intero mondo** chiamando direttamente le routine di generazione della ROM su tutte le 100 regioni e le 10.000 schermate (circa 10 secondi). Controlla forma e connettività dei castelli, che il mondo esterno sia un'unica componente, che i varchi coincidano fra schermate vicine e che i cancelli siano esattamente sul confine dei castelli. Confronta inoltre livelli e biomi di ogni stanza con un modello di riferimento in Python, e salva le mappe in `build/levels.png` (con il percorso dei castelli) e `build/biomes.png`. Controlla anche che l'ordine dei castelli sia un cammino fra regioni adiacenti che parte da (0,0).
 - `tools/explore.py`: test automatico con [PyBoy](https://github.com/Baekalfen/PyBoy). Gioca da solo attraversando le aperture e controlla che ogni varco corrisponda a un lato aperto del livello superiore, che i varchi combacino fra schermate vicine e che ogni schermata sia connessa.
 
 ```bash
