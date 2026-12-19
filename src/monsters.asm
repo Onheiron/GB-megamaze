@@ -23,6 +23,14 @@ DEF MAX_HP_CAP    EQU 14        ; 7 cuori: quanti ne stanno nell'HUD
 DEF START_DMG     EQU 2         ; danno della spada in mezzi cuori
 DEF MAX_DMG       EQU 12        ; abbatte in un colpo anche i mostri di livello 100
 
+; tipi
+DEF MT_DEVIL EQU 0          ; insegue di tile in tile
+DEF MT_BAT   EQU 1          ; vola sopra muri e acqua, in diagonale
+DEF MT_SLIME EQU 2          ; lenta; la grande colpita a morte si divide in due
+DEF MT_SKEL  EQU 3          ; allineato col giocatore si ferma e lancia un osso
+DEF SKEL_COOLDOWN EQU 100
+DEF SKEL_MIN_LEVEL EQU 8
+
 DEF MS_EMPTY EQU 0
 DEF MS_ALIVE EQU 1
 DEF MS_POOF  EQU 2
@@ -45,7 +53,9 @@ wCStun:     ds 1
 wCTimer:    ds 1
 wCDir:      ds 1
 wCHit:      ds 1                ; gia' colpito dal fendente corrente
-wCPad:      ds MON_SIZE - 13
+wCType:     ds 1                ; MT_*
+wCAux:      ds 1                ; melma: 1 = piccola; scheletro: attesa del lancio
+wCPad:      ds MON_SIZE - 15
 wMonSlot:   ds 1
 wMonMax:    ds 1
 wMdx:       ds 1
@@ -65,11 +75,12 @@ wSword::    ds 1
 wSwordX:    ds 1
 wSwordY:    ds 1
 
-SECTION "Monster code", ROM0
+SECTION "Monster code", ROMX
 
 ; Svuota gli slot e programma le comparse (a = numero di mostri)
 InitMonsters:
     ld [wMonMax], a
+    call ClearProj
     ld hl, wMon
     ld bc, MON_N * MON_SIZE
     xor a
@@ -94,6 +105,8 @@ StartSword:
     ret nz
     ld a, SWORD_TIME
     ld [wSword], a
+    xor a
+    ld [wBossHit], a
     ld hl, wMon + (wCHit - wCur)
     ld de, MON_SIZE
     ld b, MON_N
@@ -153,10 +166,13 @@ SwordTable:
 
 ; Toglie un cuore; a zero segnala la morte (gestita dal loop di gioco)
 HurtPlayer:
+    ld a, [wMonDmg]
+    ; fall-through
+; a = mezzi cuori tolti
+HurtBy:
+    ld b, a
     ld a, INVULN_TIME
     ld [wInvuln], a
-    ld a, [wMonDmg]
-    ld b, a
     ld a, [wHearts]
     sub b
     jr z, .dead
@@ -206,6 +222,13 @@ SetupMonsters:
     jr nc, .day
     inc c
 .day
+    ld a, [wBossT]
+    and a
+    jr z, .normal
+    xor a                   ; nell'arena solo il boss (e chi evoca)
+    call InitMonsters
+    jp InitBoss
+.normal
     ld a, c
     jp InitMonsters
 
@@ -243,7 +266,7 @@ UpdateMonsters:
     ld a, [hl]
     cp MON_N
     jr nz, .loop
-    ret
+    jp UpdateProj
 
 MonPtr:
     ld a, [wMonSlot]
@@ -283,7 +306,46 @@ UpdateMonster:
     dec a
     ld [wCStun], a
 .notStunned
+    ld a, [wCAux]               ; attesa del lancio (scheletro)
+    and a
+    jr z, .noAux
+    ld b, a
+    ld a, [wCType]
+    cp MT_SKEL
+    jr nz, .noAux
+    dec b
+    ld a, b
+    ld [wCAux], a
+.noAux
+    ld a, [wCTimer]             ; fermo (scheletro che lancia)
+    and a
+    jr z, .free
+    dec a
+    ld [wCTimer], a
+    jr .checks
+.free
+    ld a, [wCType]
+    cp MT_BAT
+    jr nz, .walker
     call MonMove
+    call AtTarget
+    jr nz, .checks
+    ld a, 1
+    ld [wCSpd], a
+    call BatTarget
+    jr .checks
+.walker
+    cp MT_SLIME
+    jr nz, .move
+    ld a, [wCSpd]
+    dec a
+    jr nz, .move                ; spinta: veloce
+    ld a, [wFrame]
+    and 2
+    jr nz, .arrived            ; meta' dei passi di un diavoletto
+.move
+    call MonMove
+.arrived
     ; arrivato alla destinazione?
     ld a, [wCX]
     ld b, a
@@ -303,7 +365,11 @@ UpdateMonster:
     ld [wCSpd], a
     ld a, [wCStun]
     and a
-    call z, MonChooseDir
+    jr nz, .checks
+    ld a, [wCType]
+    cp MT_SKEL
+    call z, SkelThrow           ; nc: ha lanciato (resta fermo)
+    call c, MonChooseDir
 .checks
     call MonSwordCheck
     ld a, [wCState]
@@ -580,6 +646,14 @@ MonSwordCheck:
     ld [hl], a
     jr .knock
 .slain
+    ld a, [wCType]
+    cp MT_SLIME
+    jr nz, .poof
+    ld a, [wCAux]
+    and a
+    jr nz, .poof
+    jp SlimeSplit
+.poof
     ld a, MS_POOF
     ld [wCState], a
     ld a, POOF_TIME
@@ -593,6 +667,9 @@ MonSwordCheck:
     ld [wCStun], a
     ld a, 2
     ld [wCSpd], a
+    ld a, [wCType]
+    cp MT_BAT
+    jp z, BatKnock
     ld a, [wCX]
     ld b, a
     ld a, [wCTX]
@@ -700,10 +777,24 @@ MonSpawn:
     ld [wCState], a
     ld a, 1
     ld [wCSpd], a
-    ld a, [wMonHP]
-    ld [wCHP], a
     xor a
     ld [wCHit], a
+    ld [wCAux], a
+    ld [wCTimer], a
+    call PickType
+    ld [wCType], a
+    ld b, a
+    ld a, [wMonHP]
+    ld c, a
+    ld a, b
+    cp MT_BAT                   ; i pipistrelli hanno meta' salute
+    jr nz, .hp
+    srl c
+    jr nz, .hp
+    inc c
+.hp
+    ld a, c
+    ld [wCHP], a
     ld a, 12                ; appena comparso resta fermo un attimo
     ld [wCStun], a
     call Rand
@@ -739,13 +830,29 @@ DrawMonster:
     ld [hl], a
     ret
 .anim
+    push hl
+    ld a, [wCType]
+    add a
+    ld hl, MonTileTab
+    call AddAToHL
     ld a, [wFrame]
-    and 8
-    rrca
-    rrca
-    rrca
-    add T_DEVIL
+    and [hl]                    ; bit del fotogramma
+    jr z, .f0
+    ld a, 1
+.f0
+    inc hl
+    add [hl]
     ld b, a
+    ld a, [wCType]              ; melma piccola: due tile piu' avanti
+    cp MT_SLIME
+    jr nz, .notSmall
+    ld a, [wCAux]
+    and a
+    jr z, .notSmall
+    inc b
+    inc b
+.notSmall
+    pop hl
 .tile
     ld a, [wCY]
     add 16
@@ -755,5 +862,18 @@ DrawMonster:
     ld [hl+], a
     ld a, b
     ld [hl+], a
-    ld [hl], OAMF_PRI
+    ld a, [wCType]
+    cp MT_BAT
+    ld a, OAMF_PRI              ; dietro alle chiome degli alberi
+    jr nz, .attr
+    xor a                       ; i pipistrelli volano sopra
+.attr
+    ld [hl], a
     ret
+
+; per tipo: bit di wFrame che alterna i fotogrammi, prima tile
+MonTileTab:
+    db 8, T_DEVIL
+    db 4, T_BAT
+    db 16, T_SLIME
+    db 8, T_SKEL

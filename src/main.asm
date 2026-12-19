@@ -15,6 +15,15 @@ INCLUDE "hardware.inc"
 SECTION "VBlank vector", ROM0[$40]
     jp VBlankHandler
 
+; Alla riga dell'HUD la palette torna quella del giorno, cosi' cuori e
+; scritte si leggono anche di notte (il VBlank rimette quella della fase).
+SECTION "STAT vector", ROM0[$48]
+    push af
+    ld a, HUD_BGP
+    ldh [rBGP], a
+    pop af
+    reti
+
 SECTION "Header", ROM0[$100]
     nop
     jp Start
@@ -28,6 +37,7 @@ DEF BUF_ROWS  EQU 18
 DEF MAZE_TW   EQU L2_W * 2 + 1   ; 19
 DEF MAZE_TH   EQU L2_H * 2 + 1   ; 17
 DEF HUD_ROW   EQU 17
+DEF HUD_BGP   EQU %11100001 ; = palette del giorno
 DEF GAME_SCX  EQU 252       ; -4 px: centra le 19 colonne nei 160 px
 DEF WALK_FRAMES EQU 8       ; camminata: 8 frame x 1 px = 1 tile
 DEF RUN_FRAMES  EQU 4       ; corsa (B tenuto): 4 frame x 2 px
@@ -46,6 +56,8 @@ INCLUDE "feature.asm"
 INCLUDE "daynight.asm"
 INCLUDE "items.asm"
 INCLUDE "lights.asm"
+INCLUDE "enemies.asm"
+INCLUDE "boss.asm"
 
 SECTION "Shadow OAM", WRAM0, ALIGN[8]
 wShadowOAM: ds 160
@@ -85,6 +97,7 @@ wNoSave:    ds 1
 SECTION "HRAM", HRAM
 hOAMDMA:    ds 8                ; = DMARoutine.end - DMARoutine
 hVBlank:    ds 1
+hBGP::      ds 1                ; palette del fondo della fase (sopra l'HUD)
 hJoyHeld:   ds 1
 hJoyPressed: ds 1
 
@@ -107,6 +120,8 @@ DMARoutine:
 
 VBlankHandler:
     push af
+    ldh a, [hBGP]
+    ldh [rBGP], a
     ld a, HIGH(wShadowOAM)
     call hOAMDMA
     ld a, 1
@@ -284,7 +299,11 @@ Start:
     xor a
     ldh [hJoyHeld], a
     ldh [hJoyPressed], a
-    ld a, IEF_VBLANK
+    ld a, HUD_ROW * 8
+    ldh [rLYC], a
+    ld a, STATF_LYC
+    ldh [rSTAT], a
+    ld a, IEF_VBLANK | IEF_STAT
     ldh [rIE], a
     xor a
     ldh [rIF], a
@@ -391,6 +410,8 @@ NewGame:
     ld [wMaxHP], a
     ld a, START_DMG
     ld [wSwordDmg], a
+    xor a
+    ld [wBosses], a
     call ClearChests
     ld a, 8                 ; tile (1,1)
     ld [wPX], a
@@ -494,6 +515,7 @@ GameLoop:
 .world
     call UpdateSword
     call UpdateMonsters
+    call UpdateBoss
     ld a, [wInvuln]
     and a
     jr z, .noInv
@@ -746,6 +768,8 @@ ExitNorth:
 ; Rigenera (se serve) la regione, poi la schermata, e la mostra.
 LoadScreen:
     call LCDOff
+    xor a
+    ld [wBossT], a          ; (l'HUD di RenderScreen non mostra la barra)
     ld a, [wPX]
     ld [wEntryPX], a
     ld a, [wPY]
@@ -785,6 +809,7 @@ LoadScreen:
     call RegionItem
     ld [wItem], a
 .noItem
+    call PrepareBoss
     call ComputePhase       ; (di notte c'e' un mostro in piu')
     call SetupMonsters
     call SaveGame
@@ -804,23 +829,7 @@ ShowGameScreen:
     xor a
     ldh [rSCY], a
     call HideSprites
-    ld a, [wItem]
-    and a
-    jr z, .noItem
-    cp ITEM_STAR
-    ld b, T_STAR
-    jr z, .tile
-    ld b, T_KEY
-.tile
-    ld hl, wShadowOAM + 8
-    ld a, ITEM_TY * 8 + 16
-    ld [hl+], a
-    ld a, ITEM_TX * 8 + 8 + 4
-    ld [hl+], a
-    ld a, b
-    ld [hl+], a
-    ld [hl], OAMF_PRI
-.noItem
+    call ShowItemSprite
     call UpdateBallSprite
     jp LCDOn
 
@@ -985,6 +994,7 @@ RenderScreen:
     dec b
     jr nz, .cellRow
 
+    call BossArena
     call FindFeatures
     call ApplyFeatures
     call ComputeBiomes
@@ -1124,6 +1134,7 @@ DrawHUD:
     dec c
     jr nz, .heart
     call DrawPotionsHUD
+    call DrawBossBar
     ld a, 1
     ld [wHudDirty], a
     ret

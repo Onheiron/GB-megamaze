@@ -10,7 +10,7 @@ make                      # rgbasm/rgblink/rgbfix nel PATH
 make RGBDS=/percorso/rgbds/   # oppure indicando la cartella di RGBDS
 ```
 
-Il risultato è `megamaze.gb`: 32 KB di ROM con un header **MBC1+RAM+BATTERY** (8 KB di RAM con batteria per il salvataggio). Si apre con qualsiasi emulatore (SameBoy, BGB, mGBA…), su una flash cart, o si scrive su una cartuccia MBC1 standard con RAM e batteria.
+Il risultato è `megamaze.gb`: 32 KB di ROM (banco fisso più il banco 1, che l'MBC1 mappa a `$4000` all'accensione: non serve mai cambiare banco) con un header **MBC1+RAM+BATTERY** (8 KB di RAM con batteria per il salvataggio). Si apre con qualsiasi emulatore (SameBoy, BGB, mGBA…), su una flash cart, o si scrive su una cartuccia MBC1 standard con RAM e batteria.
 
 ### Compatibilità con l'hardware vero
 
@@ -113,18 +113,40 @@ Per ogni stanza bastano i 9 semi delle celle attorno, scartando quelli che non p
 
 Grafica: i biomi occupano 40 tile (216..255): pavimento, pavimento con la chioma che sfora dal bioma sotto, muro, e muro sopra un muro dello stesso bioma. La tabella `TileClassTable` dice per ogni tile se è pavimento, muro o cancello. L'omino sta dietro ai colori 1-3 dello sfondo, quindi i pavimenti sono quasi tutti colore 0, con pochi dettagli piccoli, e l'omino resta visibile. Le tile sono generate da `tools/gen_biomes.py` in `src/biomes.inc`.
 
-### Diavoletti
+### Nemici
 
-Il livello della stanza decide numero, resistenza e forza dei diavoletti:
+Il livello della stanza decide numero, salute e forza dei nemici. La salute e il danno sono in mezzi cuori:
 
 | | formula | livello 1 | livello 50 | livello 100 |
 |---|---|---|---|---|
-| numero | 1 + (L≥30) + (L≥65), +1 nei castelli | 1 | 2 | 3 |
-| colpi per sconfiggerli | 1 + L/20 | 1 | 3 | 6 |
-| danno (mezzi cuori) | 1 + L/34 | 1 | 2 | 3 |
- Compaiono uno dopo l'altro lontano dal giocatore, e ricompaiono qualche secondo dopo essere stati sconfitti. Si muovono di tile in tile a un quarto della velocità dell'omino. A ogni incrocio inseguono il giocatore circa 6 volte su 10, altrimenti scelgono una direzione a caso, senza tornare indietro. Non attraversano i cancelli.
+| numero | 1 + (L≥30) + (L≥65), +1 nei castelli, +1 di notte (massimo 4) | 1 | 2 | 3 |
+| salute | (1 + L/20)·2 | 2 | 6 | 12 |
+| danno | 1 + L/34 | 1 | 2 | 3 |
 
-La spada colpisce la tile davanti all'omino. Il colpo stordisce il diavoletto e lo spinge verso la tile più lontana dal giocatore fra quella da cui arriva e quella verso cui va. Se è fermo, lo spinge di una tile intera nella direzione del colpo, così resta sempre allineato alla griglia e non finisce mai in un muro.
+Il tipo si sceglie quando il nemico compare, dal bioma della sua tile (`src/enemies.asm`):
+
+| Nemico | Dove | Comportamento |
+|---|---|---|
+| **Diavoletto** | ovunque | di tile in tile a un quarto della velocità dell'omino; a ogni incrocio insegue circa 6 volte su 10 |
+| **Pipistrello** | di notte ovunque (35%), vulcano | vola in diagonale verso un punto vicino all'omino, sopra muri e acqua; metà salute |
+| **Melma** | palude e funghi (50%), raro altrove | va a metà velocità; la grande, colpita a morte, si divide in due piccole |
+| **Scheletro** | rocce, cristalli, rovine e castelli, dal livello 8 | allineato con l'omino (stessa riga o colonna, entro 9 tile) si ferma e lancia un osso. L'osso vola sopra acqua e lava, si ferma sui muri, e la spada lo rompe |
+
+Compaiono uno dopo l'altro lontano dal giocatore, e ricompaiono qualche secondo dopo essere stati sconfitti. Di notte di diavoletti, melme e pipistrelli si vedono solo gli occhi.
+
+La spada colpisce la tile davanti all'omino. Il colpo stordisce il nemico e lo spinge verso la tile più lontana dal giocatore fra quella da cui arriva e quella verso cui va. Se è fermo, lo spinge di una tile intera nella direzione del colpo, così resta sempre allineato alla griglia e non finisce mai in un muro. Il pipistrello invece vola via di due tile.
+
+### Boss
+
+`src/boss.asm`. Stanno nella stanza centrale di tre castelli, al posto della chiave (o della stella), che compare quando il boss è sconfitto. Queste stanze sono sempre un'arena senza muri interni. Un boss è 16×16 (quattro sprite) e durante il combattimento l'HUD mostra una barra di 10 cuori al posto di livello e chiavi.
+
+| Boss | Castello | Salute | Danno | Come si combatte |
+|---|---|---|---|---|
+| **Re diavolo** | 10 | 20 | 2 | insegue; ogni ~3 secondi evoca un diavoletto |
+| **Cavaliere scheletro** | 50 | 40 | 3 | ha uno scudo davanti: se lo colpisci di fronte para. Si gira verso di te ogni ~¾ di secondo, quindi bisogna colpirlo di lato o alle spalle |
+| **Ombra** | 100 (con la stella) | 50 | 4 | la stanza è sempre buia, anche di giorno; si vede e si ferisce solo dove c'è luce (due fuochi, due lampioni, il cerchio dell'omino). Ogni ~3 secondi sparisce e ricompare lontano |
+
+Morendo nella stanza il boss ricomincia con la salute piena. I boss sconfitti sono bit salvati nella RAM della cartuccia.
 
 ### Grafica: alberi che si sovrappongono
 
@@ -154,6 +176,10 @@ Nelle radure, con poche prove casuali, si piantano alberi giganti 2×2, solo se 
 
 In circa una stanza su quattro c'è un forziere in un vicolo cieco, a volte chiuso da un masso nel passaggio. Contiene una pozione (massimo 9). Il forziere è solido e sta in fondo a un vicolo cieco, quindi non taglia mai la stanza. Lo stato dei forzieri aperti è un bit per stanza (1.250 byte) nella RAM della cartuccia.
 
+### Palette dell'HUD
+
+Un'interruzione LYC alla riga 136 (inizio dell'HUD) rimette la palette del giorno, e il VBlank rimette quella della fase. Così cuori e scritte restano leggibili di notte e nell'arena dell'Ombra.
+
 ### Pietre sacre
 
 In circa una stanza su 25 (fuori dai castelli) c'è una pietra sacra, in un vicolo cieco come i forzieri. Urtandola si prega, e si sceglie una benedizione:
@@ -174,7 +200,7 @@ Alla fine di `RenderScreen` si dipinge una mappa della luce fissa per la stanza,
 
 ### Salvataggio
 
-`src/save.asm`. Nella RAM della cartuccia ci sono la firma `MZ02`, una tabella di campi (seme del mondo, posizione, chiavi, cuori e cuori massimi, danno, strumenti, pozioni, orologio), un checksum e i bit di forzieri e pietre sacre. La firma è `MZ03`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme.
+`src/save.asm`. Nella RAM della cartuccia ci sono la firma `MZ02`, una tabella di campi (seme del mondo, posizione, chiavi, cuori e cuori massimi, danno, strumenti, pozioni, orologio, boss sconfitti), un checksum e i bit di forzieri e pietre sacre. La firma è `MZ04`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme.
 
 ### Algoritmo di Eller
 
@@ -192,12 +218,14 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 - `src/castle.asm`: castelli, riparazione della connettività, cancelli, chiavi
 - `src/level.asm`: livello di ogni stanza
 - `src/biome.asm`: campo dei biomi
-- `src/monsters.asm`: diavoletti, spada, cuori
+- `src/monsters.asm`: nemici (movimento, spada, comparsa), cuori
 - `src/gfx.asm`: tile (alberi, cancelli, omino, diavoletti), font e tile delle mappe e font invertito (generati a runtime)
 - `src/feature.asm`: laghi, lava, radure, ponti, alberi giganti
 - `src/daynight.asm`: orologio, palette, buio e luce, coda di scritture in VRAM
 - `src/items.asm`: strumenti, forzieri, massi, pozioni, pietre sacre, zaino
 - `src/lights.asm`: lampioni, fuochi, luce fissa di notte
+- `src/enemies.asm`: pipistrello, melma, scheletro, ossi; `tools/gen_enemies.py` genera `src/enemies.inc` (sprite di nemici e boss)
+- `src/boss.asm`: arena, Re diavolo, Cavaliere scheletro, Ombra
 - `src/save.asm`: salvataggio nella RAM della cartuccia
 - `tools/gen_gametiles.py`: genera `src/gametiles.inc` (forzieri, massi, ponti, acqua e lava con le rive, alberi giganti, icone)
 - `tools/verify.py`: verifica **l'intero mondo** chiamando direttamente le routine di generazione della ROM su tutte le 100 regioni e le 10.000 schermate (circa 10 secondi). Controlla forma e connettività dei castelli, che il mondo esterno sia un'unica componente, che i varchi coincidano fra schermate vicine e che i cancelli siano esattamente sul confine dei castelli. Controlla anche che i bordi coincidano fra stanze vicine (acqua compresa) e che ogni stanza sia connessa con laghi, ponti e forzieri. Confronta inoltre livelli e biomi di ogni stanza con un modello di riferimento in Python, e salva le mappe in `build/levels.png` (con il percorso dei castelli) e `build/biomes.png`. Controlla anche che l'ordine dei castelli sia un cammino fra regioni adiacenti che parte da (0,0).

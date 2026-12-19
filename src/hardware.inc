@@ -9,6 +9,7 @@ DEF rSTAT  EQU $FF41
 DEF rSCY   EQU $FF42
 DEF rSCX   EQU $FF43
 DEF rLY    EQU $FF44
+DEF rLYC   EQU $FF45
 DEF rDMA   EQU $FF46
 DEF rBGP   EQU $FF47
 DEF rOBP0  EQU $FF48
@@ -16,6 +17,8 @@ DEF rOBP1  EQU $FF49
 DEF rIE    EQU $FFFF
 
 DEF IEF_VBLANK EQU %00000001
+DEF IEF_STAT   EQU %00000010
+DEF STATF_LYC  EQU %01000000  ; interruzione quando LY = LYC
 
 ; LCD acceso, tile BG/OBJ condivisi a $8000, mappa BG a $9800, sprite 8x8 on, BG on
 ; LCD acceso, BG a $9800, tile BG in modo $8800 (0..127 a $9000, 128..255 a

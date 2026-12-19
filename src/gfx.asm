@@ -396,6 +396,11 @@ LoadGraphics:
     ld de, _VRAM + T_STAR * 16
     ld bc, SpriteGfx.end - SpriteGfx
     call Memcpy
+    ; nemici e boss: sprite 0..
+    ld hl, EnemyGfx
+    ld de, _VRAM
+    ld bc, EnemyGfx.end - EnemyGfx
+    call Memcpy
     ; tile alte (128..255), condivise: font invertito dell'HUD e biomi
     ld hl, BiomeTiles
     ld de, _VRAM + T_BFLOOR * 16

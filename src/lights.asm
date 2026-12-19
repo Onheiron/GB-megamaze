@@ -100,6 +100,16 @@ PlaceLights:
     dec [hl]
     jr nz, .lamp
 .fire
+    ; arena dell'Ombra: due fuochi da usare per vederla
+    call BossRoomType
+    cp 3
+    jr nz, .noArena
+    ld bc, (5 << 8) | 11
+    call TryFire
+    ld bc, (13 << 8) | 11
+    call TryFire
+    jr .paint
+.noArena
     ld a, [wHasClear]
     and a
     jr z, .paint

@@ -93,7 +93,7 @@ wHasLake:   ds 1
 wHasClear:  ds 1
 wTarget:    ds 2
 
-SECTION "Feature code", ROM0
+SECTION "Feature code", ROMX
 
 SqTable:
 FOR I, DISC_EXT + 3

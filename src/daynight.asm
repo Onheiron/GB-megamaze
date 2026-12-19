@@ -52,15 +52,22 @@ ComputePhase:
 
 SetDayPalette:
     ld a, [PalTab]
+    ldh [hBGP], a
     ldh [rBGP], a
     ret
 
 ; BGP secondo wPhase
 SetPalette:
+    ld a, [wDarkRoom]
+    and a
+    ld a, PH_NIGHT
+    jr nz, .p
     ld a, [wPhase]
+.p
     ld hl, PalTab
     call AddAToHL
     ld a, [hl]
+    ldh [hBGP], a
     ldh [rBGP], a
     ret
 
@@ -112,6 +119,18 @@ VQReset:
 
 ; Da chiamare a LCD spento, dopo aver copiato wBGBuf in VRAM: fase,
 ; palette e buio immediato se e' notte.
+; z se la stanza va mostrata buia (notte, o stanza sempre buia)
+IsDark:
+    ld a, [wDarkRoom]
+    and a
+    jr nz, .yes
+    ld a, [wPhase]
+    cp PH_NIGHT
+    ret
+.yes
+    xor a
+    ret
+
 ApplyPhaseNow:
     call ComputePhase
     call SetPalette
@@ -124,8 +143,7 @@ ApplyPhaseNow:
     ld [wLCX], a
     ld a, c
     ld [wLCY], a
-    ld a, [wPhase]
-    cp PH_NIGHT
+    call IsDark
     ret nz
     ld c, 0
 .row
@@ -169,6 +187,9 @@ TickClock:
     cp b
     ret z
     call SetPalette
+    ld a, [wDarkRoom]
+    and a
+    ret nz                      ; stanza sempre buia: non cambia nulla
     ; notte <-> non notte?
     ld a, [wTmp]
     cp PH_NIGHT
@@ -221,8 +242,7 @@ RepaintStep:
 ; L'omino inizia un passo verso (wNTX, wNTY): di notte si spostano le tile
 ; che cambiano fra il cerchio vecchio e quello nuovo.
 LightMove:
-    ld a, [wPhase]
-    cp PH_NIGHT
+    call IsDark
     ret nz
     ld a, [wLCX]
     ld [wOX], a
@@ -367,8 +387,7 @@ DClassP:
 
 ; b, c -> a = tile da mostrare
 DesiredTile:
-    ld a, [wPhase]
-    cp PH_NIGHT
+    call IsDark
     jr nz, ClassTile.buf
     call DClass
     ; fall-through
