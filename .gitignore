@@ -1,0 +1,4 @@
+build/
+*.gb
+*.sym
+*.map
