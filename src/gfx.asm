@@ -2,55 +2,130 @@
 ; gfx.asm - grafica: tile 2bpp di gioco e font 1bpp (indice tile = codice ASCII)
 ; =============================================================================
 
-DEF T_FLOOR EQU 0
-DEF T_WALL  EQU 1
-DEF T_GOAL  EQU 2
-DEF T_BALL  EQU 3
-DEF T_MARK  EQU 4
-DEF T_MAP   EQU 16      ; 16 tile "a muri sottili" per le mappe (16 + muri)
-DEF T_FONT  EQU 32      ; font da ASCII 32 (' ') a 90 ('Z')
+DEF T_FLOOR    EQU 0    ; pavimento (colore 0: lascia vedere gli sprite "dietro")
+DEF T_FLOOR_OV EQU 1    ; pavimento + cima della chioma dell'albero sotto
+DEF T_TREE     EQU 2    ; albero (muro). Da qui in su le tile sono solide
+DEF T_TREE_OV  EQU 3    ; albero + chioma dell'albero sotto davanti al tronco
+DEF T_BLACK    EQU 4    ; sfondo fuori dalla stanza
+DEF T_STAR     EQU 5    ; sprite traguardo
+DEF T_MARK     EQU 6    ; sprite marcatore mappa
+DEF T_MAN      EQU 8    ; sprite omino: 8..13 = giu', su, lato (ognuno: fermo, passo)
+DEF T_MAP      EQU 16   ; 16 tile "a muri sottili" per le mappe (16 + muri)
+DEF T_FONT     EQU 32   ; font da ASCII 32 (' ') a 90 ('Z')
+DEF FONT_INV   EQU 128  ; offset del font invertito (HUD): tile 160..218
+
+; L'albero e' pensato alto 10 px: la chioma sfora di 2 px nella tile sopra.
+; Le varianti _OV sono composte cosi': l'albero piu' in basso sta davanti.
+; RenderScreen sceglie la variante guardando la tile sottostante.
 
 SECTION "Graphics", ROM0
 
 TilesGfx:
     ; 0: pavimento
     ds 16, 0
-    ; 1: muro
-    dw `33333332
-    dw `32222221
-    dw `32211221
-    dw `32122121
-    dw `32122121
-    dw `32211221
-    dw `32222221
-    dw `21111111
-    ; 2: traguardo (stella)
+    ; 1: pavimento con la cima della chioma dell'albero sotto
+    dw `00000000
+    dw `00000000
+    dw `00000000
+    dw `00000000
+    dw `00000000
+    dw `00000000
+    dw `00333300
+    dw `03112230
+    ; 2: albero
+    dw `31122223
+    dw `31222223
+    dw `32222223
+    dw `03222330
+    dw `00333300
+    dw `00032000
+    dw `00032000
+    dw `00333300
+    ; 3: albero con davanti la chioma dell'albero sotto
+    dw `31122223
+    dw `31222223
+    dw `32222223
+    dw `03222330
+    dw `00333300
+    dw `00032000
+    dw `00333300
+    dw `03112230
+    ; 4: nero
+    ds 16, $FF
+    ; 5: traguardo (stella)
     dw `00033000
-    dw `00033000
-    dw `33333333
+    dw `00311300
+    dw `33311333
+    dw `31111113
+    dw `03111130
+    dw `03133130
+    dw `33300333
+    dw `00000000
+    ; 6: marcatore mappa
+    dw `00000000
+    dw `00000000
+    dw `00333300
+    dw `00311300
+    dw `00311300
+    dw `00333300
+    dw `00000000
+    dw `00000000
+    ; 7: non usata
+    ds 16, 0
+    ; 8: omino di fronte, fermo
+    dw `00333300
+    dw `03333330
+    dw `01311310
+    dw `00111100
+    dw `03333330
+    dw `13333331
+    dw `00200200
+    dw `03300330
+    ; 9: omino di fronte, passo (specchiato = l'altro piede)
+    dw `00333300
+    dw `03333330
+    dw `01311310
+    dw `00111100
+    dw `03333330
+    dw `03333331
+    dw `00200200
+    dw `00000330
+    ; 10: omino di spalle, fermo
+    dw `00333300
+    dw `03333330
     dw `03333330
     dw `00333300
+    dw `03333330
+    dw `13333331
+    dw `00200200
     dw `03300330
-    dw `33000033
-    dw `00000000
-    ; 3: pallina
+    ; 11: omino di spalle, passo
     dw `00333300
-    dw `03311230
-    dw `33122223
-    dw `33222223
-    dw `33222223
-    dw `33222233
-    dw `03322330
+    dw `03333330
+    dw `03333330
     dw `00333300
-    ; 4: marcatore mappa
-    dw `00000000
-    dw `00000000
+    dw `03333330
+    dw `03333331
+    dw `00200200
+    dw `00000330
+    ; 12: omino di lato (verso destra), fermo
     dw `00333300
-    dw `00322300
-    dw `00322300
+    dw `03333330
+    dw `00331310
+    dw `00011100
     dw `00333300
-    dw `00000000
-    dw `00000000
+    dw `00331300
+    dw `00022000
+    dw `00033300
+    ; 13: omino di lato, passo
+    dw `00333300
+    dw `03333330
+    dw `00331310
+    dw `00011100
+    dw `00333300
+    dw `03333310
+    dw `00200200
+    dw `03000033
 .end
 
 Font:
@@ -205,4 +280,21 @@ LoadGraphics:
     ld hl, Font
     ld de, _VRAM + T_FONT * 16
     ld bc, Font.end - Font
-    jp Copy1bpp
+    call Copy1bpp
+    ld hl, Font
+    ld de, _VRAM + (T_FONT + FONT_INV) * 16
+    ld bc, Font.end - Font
+    ; fall-through: font invertito (testo chiaro su nero) per l'HUD
+
+Copy1bppInv:                ; come Copy1bpp ma con i colori invertiti
+    ld a, [hl+]
+    cpl
+    ld [de], a
+    inc de
+    ld [de], a
+    inc de
+    dec bc
+    ld a, b
+    or c
+    jr nz, Copy1bppInv
+    ret

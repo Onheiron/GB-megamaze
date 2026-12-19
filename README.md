@@ -1,7 +1,7 @@
 # MEGAMAZE
 
 Gioco per Game Boy (DMG, il primo modello) scritto in assembly SM83 con [RGBDS](https://rgbds.gbdev.io).
-Muovi una pallina con la croce direzionale dentro un labirinto gerarchico generato con l'algoritmo di Eller.
+Muovi un omino con la croce direzionale dentro un labirinto gerarchico generato con l'algoritmo di Eller.
 
 ## Compilare
 
@@ -16,7 +16,7 @@ Il risultato è `megamaze.gb` (32 KB, senza MBC), da aprire con qualsiasi emulat
 
 | Tasto | Azione |
 |---|---|
-| Croce | muove la pallina (tenere premuto per scorrere) |
+| Croce | muove l'omino (tenere premuto per camminare) |
 | START | mappa della regione → mappa del mondo → di nuovo il gioco |
 
 Si parte in alto a sinistra del mondo; il traguardo (stella) è nell'ultima cella della schermata in basso a destra della regione in basso a destra.
@@ -55,6 +55,14 @@ La stessa regola vale a ogni livello:
 
 Poiché ogni labirinto di Eller è *perfetto* (un albero di copertura), da ogni apertura si raggiungono tutte le altre. Ne segue che l'intero mondo è connesso e che il traguardo è sempre raggiungibile.
 
+### Grafica: alberi che si sovrappongono
+
+Le tile di sfondo del Game Boy non possono sovrapporsi, quindi l'effetto di profondità si ottiene con varianti di tile. L'albero è pensato alto 10 px, e la chioma sfora di 2 px nella tile sopra. Dopo aver disegnato il labirinto, `RenderScreen` guarda per ogni tile quella sottostante: se è un albero usa la variante con la cima della chioma in basso. Per il pavimento la variante è `T_FLOOR_OV`. Per un altro albero è `T_TREE_OV`, dove la chioma di quello sotto copre il tronco di quello sopra, e così le colonne verticali si incastrano. L'albero più in basso sta sempre davanti.
+
+L'omino (e la stella del traguardo) usano il bit di priorità OAM: stanno dietro ai colori 1-3 dello sfondo e davanti al colore 0. Il pavimento è colore 0, che la palette mostra come grigio chiaro. Quando l'omino passa sopra un albero, la chioma che sfora gli copre le gambe.
+
+L'omino ha 6 tile: di fronte, di spalle e di lato, ognuna in posa ferma e in passo. Il verso sinistro e il piede alternato si ottengono specchiando lo sprite. Fuori dalla stanza lo sfondo è nero, e l'HUD usa un font invertito generato a runtime.
+
 ### Algoritmo di Eller
 
 `GenEller` costruisce il labirinto una riga alla volta e tiene in memoria solo un identificatore di insieme per colonna (10 byte):
@@ -68,7 +76,7 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 
 - `src/main.asm`: avvio, loop di gioco, movimento, transizioni, mappe, schermate titolo e vittoria
 - `src/maze.asm`: PRNG, hash dei semi, Eller, aperture, generazione dei tre livelli
-- `src/gfx.asm`: tile, font e tile delle mappe (generate a runtime)
+- `src/gfx.asm`: tile (alberi, omino), font e tile delle mappe e font invertito (generati a runtime)
 - `tools/explore.py`: test automatico con [PyBoy](https://github.com/Baekalfen/PyBoy). Gioca da solo attraversando le aperture e controlla che ogni varco corrisponda a un lato aperto del livello superiore, che i varchi combacino fra schermate vicine e che ogni schermata sia connessa.
 
 ```bash

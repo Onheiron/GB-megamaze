@@ -44,6 +44,9 @@ wSteps:     ds 1
 wNTX:       ds 1
 wNTY:       ds 1
 wTmp:       ds 1
+wFacing:    ds 1            ; 0 giu', 1 su, 2 destra, 3 sinistra
+wWalkPhase: ds 1            ; alterna il piede a ogni passo
+wFontOfs:   ds 1            ; 0 = font normale, FONT_INV = font invertito
 wFrame:     ds 1
 wCounter:   ds 2
 wMarkY:     ds 1
@@ -115,18 +118,22 @@ PrintStr:                   ; hl = stringa terminata da 0, de = destinazione
     ld a, [hl+]
     and a
     ret z
-    ld [de], a
-    inc de
+    call PutChar
     jr PrintStr
 
 PutDigit:                   ; a = 0..9 -> [de++]
     add "0"
-    ld [de], a
-    inc de
-    ret
+    jr PutChar
 
 PutComma:
     ld a, ","
+    ; fall-through
+
+PutChar:                    ; a = carattere -> [de++], col font scelto da wFontOfs
+    push hl
+    ld hl, wFontOfs
+    add [hl]
+    pop hl
     ld [de], a
     inc de
     ret
@@ -233,8 +240,11 @@ Start:
     call Memcpy
 
     call LoadGraphics
-    ld a, %11100100
+    ; BG: colore 0 = grigio chiaro (prato), 1 = bianco, 2 = grigio scuro, 3 = nero
+    ld a, %11100001
     ldh [rBGP], a
+    ; OBJ: 1 = bianco, 2 = grigio scuro, 3 = nero
+    ld a, %11100000
     ldh [rOBP0], a
     ldh [rOBP1], a
     xor a
@@ -300,6 +310,8 @@ NewGame:
     ld [wScrX], a
     ld [wScrY], a
     ld [wSteps], a
+    ld [wFacing], a
+    ld [wWalkPhase], a
     ld a, $FF
     ld [wLoadedRegX], a
     ld [wLoadedRegY], a
@@ -365,6 +377,23 @@ HandleInput:
 
 ; b = dx, c = dy (-1/0/+1)
 TryMove:
+    ; orientamento dell'omino (anche se poi la mossa e' bloccata)
+    ld a, b
+    ld e, 2
+    cp 1
+    jr z, .face
+    ld e, 3
+    cp $FF
+    jr z, .face
+    ld a, c
+    ld e, 1
+    cp $FF
+    jr z, .face
+    ld e, 0
+.face
+    ld a, e
+    ld [wFacing], a
+
     ld a, [wPX]
     srl a
     srl a
@@ -389,8 +418,11 @@ TryMove:
     cp MAZE_TH
     jp z, ExitSouth
     call TileAtNT
-    cp T_WALL
-    ret z
+    cp T_TREE               ; T_TREE e successive sono solide
+    ret nc
+    ld a, [wWalkPhase]
+    xor 1
+    ld [wWalkPhase], a
     ld a, b
     add a
     ld [wDX], a
@@ -422,21 +454,28 @@ TileAtNT:
     ld a, [hl]
     ret
 
+DEF GOAL_TX EQU MAZE_TW - 2   ; ultima cella del labirinto della schermata
+DEF GOAL_TY EQU MAZE_TH - 2
+
 CheckGoal:
+    call IsGoalScreen
+    ret nz
     ld a, [wPX]
-    srl a
-    srl a
-    srl a
-    ld [wNTX], a
+    cp GOAL_TX * 8
+    ret nz
     ld a, [wPY]
-    srl a
-    srl a
-    srl a
-    ld [wNTY], a
-    call TileAtNT
-    cp T_GOAL
+    cp GOAL_TY * 8
     ret nz
     jp Win
+
+; z se la schermata corrente e' l'ultima del mondo (globale 99,99)
+IsGoalScreen:
+    ld a, [wGX]
+    cp L0_W * L1_W - 1
+    ret nz
+    ld a, [wGY]
+    cp L0_H * L1_H - 1
+    ret
 
 ; --- Uscite: aggiorna coordinate (con passaggio di regione) e ricarica -----
 ExitEast:
@@ -531,10 +570,55 @@ ShowGameScreen:
     xor a
     ldh [rSCY], a
     call HideSprites
+    call IsGoalScreen
+    jr nz, .noGoal
+    ld hl, wShadowOAM + 4
+    ld a, GOAL_TY * 8 + 16
+    ld [hl+], a
+    ld a, GOAL_TX * 8 + 8 + 4
+    ld [hl+], a
+    ld a, T_STAR
+    ld [hl+], a
+    ld [hl], OAMF_PRI
+.noGoal
     call UpdateBallSprite
     jp LCDOn
 
+DEF OAMF_PRI   EQU $80      ; sprite dietro ai colori 1-3 dello sfondo
+DEF OAMF_XFLIP EQU $20
+
+; Sprite 0 = omino. Posa "passo" a meta' movimento, poi "fermo".
 UpdateBallSprite:
+    ld a, [wSteps]
+    cp 2
+    ld d, 0                 ; d = 0 fermo, 1 passo
+    jr c, .pose
+    inc d
+.pose
+    ld e, 0                 ; e = attributi
+    ld a, [wFacing]
+    cp 3
+    jr nz, .notLeft
+    ld e, OAMF_XFLIP        ; sinistra = destra specchiata
+    ld a, 2
+.notLeft
+    ld b, a
+    add a
+    add d
+    add T_MAN
+    ld c, a                 ; c = tile
+    ; di fronte/di spalle: il passo alterna il piede specchiando
+    ld a, b
+    cp 2
+    jr nc, .attr
+    ld a, d
+    and a
+    jr z, .attr
+    ld a, [wWalkPhase]
+    and a
+    jr z, .attr
+    ld e, OAMF_XFLIP
+.attr
     ld hl, wShadowOAM
     ld a, [wPY]
     add 16
@@ -542,9 +626,10 @@ UpdateBallSprite:
     ld a, [wPX]
     add 8 + 4
     ld [hl+], a
-    ld a, T_BALL
+    ld a, c
     ld [hl+], a
-    xor a
+    ld a, e
+    or OAMF_PRI             ; le chiome degli alberi sotto coprono l'omino
     ld [hl], a
     ret
 
@@ -554,7 +639,7 @@ UpdateBallSprite:
 RenderScreen:
     ld hl, wBGBuf
     ld bc, BUF_W * BUF_ROWS
-    xor a
+    ld a, T_BLACK           ; tutto cio' che sta fuori dalla stanza e' nero
     call Memset
     ; area del labirinto piena di muri
     ld hl, wBGBuf
@@ -563,7 +648,7 @@ RenderScreen:
     push hl
     ld c, MAZE_TW
 .wallCol
-    ld [hl], T_WALL
+    ld [hl], T_TREE
     inc hl
     dec c
     jr nz, .wallCol
@@ -634,18 +719,36 @@ RenderScreen:
     dec b
     jr nz, .cellRow
 
-    ; traguardo nell'ultima cella dell'ultima schermata del mondo
-    ld a, [wGX]
-    cp L0_W * L1_W - 1
-    jr nz, .noGoal
-    ld a, [wGY]
-    cp L0_H * L1_H - 1
-    jr nz, .noGoal
-    ld a, T_GOAL
-    ld [wBGBuf + (MAZE_TH - 2) * BUF_W + (MAZE_TW - 2)], a
-.noGoal
+    ; Varianti con sovrapposizione: se sotto c'e' un albero, la sua chioma
+    ; sfora in questa tile (pavimento -> T_FLOOR_OV, albero -> T_TREE_OV).
+    ; Si procede dall'alto, quindi la riga sotto e' ancora "grezza".
+    ld hl, wBGBuf
+    ld b, MAZE_TH
+.ovRow
+    push hl
+    ld c, MAZE_TW
+.ovCol
+    push hl
+    ld de, BUF_W
+    add hl, de
+    ld a, [hl]
+    pop hl
+    cp T_TREE
+    jr nz, .ovNext
+    inc [hl]                ; T_FLOOR+1 = T_FLOOR_OV, T_TREE+1 = T_TREE_OV
+.ovNext
+    inc hl
+    dec c
+    jr nz, .ovCol
+    pop hl
+    ld de, BUF_W
+    add hl, de
+    dec b
+    jr nz, .ovRow
 
     ; HUD
+    ld a, FONT_INV
+    ld [wFontOfs], a
     ld de, wBGBuf + HUD_ROW * BUF_W + 1
     ld hl, strReg
     call PrintStr
@@ -660,7 +763,10 @@ RenderScreen:
     call PutDigit
     call PutComma
     ld a, [wScrY]
-    jp PutDigit
+    call PutDigit
+    xor a
+    ld [wFontOfs], a
+    ret
 
 ; -----------------------------------------------------------------------------
 ; Mappe (START): regione -> mondo -> gioco
@@ -776,7 +882,7 @@ ShowRegionMap:
     ld hl, wShadowOAM + 8
     ld b, L1_H - 1
     ld c, L1_W - 1
-    ld a, T_GOAL
+    ld a, T_STAR
     call PlaceMapSprite
 .noFlag
     ld a, [wShadowOAM + 4]
@@ -800,7 +906,7 @@ ShowWorldMap:
     ld hl, wShadowOAM + 8
     ld b, L0_H - 1
     ld c, L0_W - 1
-    ld a, T_GOAL
+    ld a, T_STAR
     call PlaceMapSprite
     ld a, [wShadowOAM + 4]
     ld [wMarkY], a
