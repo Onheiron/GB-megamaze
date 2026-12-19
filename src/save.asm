@@ -1,0 +1,269 @@
+; =============================================================================
+; save.asm - salvataggio nella RAM a batteria della cartuccia (MBC1, 8 KB)
+; =============================================================================
+;
+; Il mondo si rigenera dal seme, quindi si salva pochissimo:
+;   $A000  "MZ02"                       firma (cambia se cambia il formato)
+;   $A004  campi di SaveFields, in ordine
+;   $A0FF  checksum dei campi
+;   $A100  1250 byte: un bit per stanza (forziere aperto)
+;
+; La RAM della cartuccia si abilita solo per il tempo dell'accesso, come
+; vuole l'MBC1: cosi' un reset o lo spegnimento a meta' gioco non la sporca.
+
+DEF SAVE_MAGIC   EQU _SRAM
+DEF SAVE_DATA    EQU _SRAM + 4
+DEF SAVE_SUM     EQU _SRAM + $FF
+DEF SAVE_CHESTS  EQU _SRAM + $100
+DEF CHEST_BYTES  EQU (L0_W * L1_W * L0_H * L1_H) / 8   ; 1250
+
+SECTION "Save code", ROM0
+
+; (indirizzo, numero di byte) di ogni campo salvato; 0 = fine
+SaveFields:
+    dw wWorldSeed
+    db 2
+    dw wRegX
+    db 1
+    dw wRegY
+    db 1
+    dw wScrX
+    db 1
+    dw wScrY
+    db 1
+    dw wEntryPX
+    db 1
+    dw wEntryPY
+    db 1
+    dw wKeys
+    db 1
+    dw wHearts
+    db 1
+    dw wTools
+    db 1
+    dw wPotions
+    db 1
+    dw wBItem
+    db 1
+    dw wClock
+    db 2
+    dw 0
+
+SaveMagic:
+    db "MZ02"
+
+RamOn:
+    ld a, CART_RAM_ON
+    ld [rRAMG], a
+    ret
+
+RamOff:
+    ld a, CART_RAM_OFF
+    ld [rRAMG], a
+    ret
+
+; Scrive lo stato. Preserva bc, de, hl.
+SaveGame:
+    push bc
+    push de
+    push hl
+    call RamOn
+    ld hl, SaveMagic
+    ld de, SAVE_MAGIC
+    ld bc, 4
+    call Memcpy
+    ld de, SAVE_DATA
+    ld hl, SaveFields
+.field
+    call NextField          ; hl' = campo, b = byte; z = fine
+    jr z, .done
+    push hl
+    ld a, [wSvPtr]
+    ld l, a
+    ld a, [wSvPtr+1]
+    ld h, a
+.c
+    ld a, [hl+]
+    ld [de], a
+    inc de
+    dec b
+    jr nz, .c
+    pop hl
+    jr .field
+.done
+    call SumFields
+    ld [SAVE_SUM], a
+    call RamOff
+    pop hl
+    pop de
+    pop bc
+    ret
+
+; Ripristina lo stato salvato (va verificato prima con CheckSave)
+LoadGame:
+    call RamOn
+    ld de, SAVE_DATA
+    ld hl, SaveFields
+.field
+    call NextField
+    jr z, .done
+    push hl
+    ld a, [wSvPtr]
+    ld l, a
+    ld a, [wSvPtr+1]
+    ld h, a
+.c
+    ld a, [de]
+    inc de
+    ld [hl+], a
+    dec b
+    jr nz, .c
+    pop hl
+    jr .field
+.done
+    jp RamOff
+
+; hl = voce della tabella -> wSvPtr = indirizzo del campo, b = byte,
+; hl = voce successiva; z se la tabella e' finita
+NextField:
+    ld a, [hl+]
+    ld [wSvPtr], a
+    ld b, a
+    ld a, [hl+]
+    ld [wSvPtr+1], a
+    or b
+    ret z
+    ld a, [hl+]
+    ld b, a
+    ret                     ; nz: b > 0
+
+; a = checksum dei dati in SRAM (RAM gia' abilitata)
+SumFields:
+    ld hl, SaveFields
+    ld c, 0                 ; lunghezza totale
+.len
+    call NextField
+    jr z, .sum
+    ld a, c
+    add b
+    ld c, a
+    jr .len
+.sum
+    ld hl, SAVE_DATA
+    ld b, $5A
+.s
+    ld a, b
+    rlca
+    add [hl]
+    ld b, a
+    inc hl
+    dec c
+    jr nz, .s
+    ld a, b
+    ret
+
+; nc se c'e' un salvataggio valido
+CheckSave:
+    call RamOn
+    ld hl, SaveMagic
+    ld de, SAVE_MAGIC
+    ld b, 4
+.m
+    ld a, [de]
+    cp [hl]
+    jr nz, .bad
+    inc hl
+    inc de
+    dec b
+    jr nz, .m
+    call SumFields
+    ld b, a
+    ld a, [SAVE_SUM]
+    cp b
+    jr nz, .bad
+    call RamOff
+    and a
+    ret
+.bad
+    call RamOff
+    scf
+    ret
+
+; Nuova partita: nessun forziere aperto
+ClearChests:
+    call RamOn
+    ld hl, SAVE_CHESTS
+    ld bc, CHEST_BYTES
+    xor a
+    call Memset
+    jp RamOff
+
+; Bit della stanza corrente nel registro dei forzieri:
+; hl = byte in SRAM, a = maschera. Stanza = gy * 100 + gx.
+ChestBit:
+    ld a, [wGY]
+    ld l, a
+    ld h, 0
+    ld b, h
+    ld c, l
+    add hl, hl              ; *2
+    add hl, hl              ; *4
+    add hl, bc              ; *5
+    add hl, hl              ; *10
+    add hl, hl
+    add hl, bc
+    add hl, bc
+    add hl, bc
+    add hl, bc
+    add hl, bc              ; *25
+    add hl, hl
+    add hl, hl              ; *100
+    ld a, [wGX]
+    ld c, a
+    add hl, bc
+    ld a, l
+    and 7
+    ld b, a
+    srl h
+    rr l
+    srl h
+    rr l
+    srl h
+    rr l
+    ld de, SAVE_CHESTS
+    add hl, de
+    ld a, 1
+    inc b
+.sh
+    dec b
+    ret z
+    add a
+    jr .sh
+
+; nz se il forziere della stanza corrente e' gia' stato aperto
+IsChestOpened:
+    call ChestBit
+    ld b, a
+    call RamOn
+    ld a, [hl]
+    and b
+    push af
+    call RamOff
+    pop af
+    ret
+
+MarkChestOpened:
+    call ChestBit
+    ld b, a
+    call RamOn
+    ld a, [hl]
+    or b
+    ld [hl], a
+    jp RamOff
+
+SECTION "Save vars", WRAM0
+wSvPtr:   ds 2
+wTools::  ds 1      ; strumenti posseduti (bit TOOLB_*)
+wPotions:: ds 1     ; pozioni nello zaino
+wBItem::  ds 1      ; oggetto assegnato a B (ITEM_B_*)
+wClock::  ds 2      ; ora del giorno (vedi daynight.asm)

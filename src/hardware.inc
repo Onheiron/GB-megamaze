@@ -18,10 +18,17 @@ DEF rIE    EQU $FFFF
 DEF IEF_VBLANK EQU %00000001
 
 ; LCD acceso, tile BG/OBJ condivisi a $8000, mappa BG a $9800, sprite 8x8 on, BG on
-DEF LCDC_ON EQU %10010011
+; LCD acceso, BG a $9800, tile BG in modo $8800 (0..127 a $9000, 128..255 a
+; $8800, condivise con gli sprite), sprite 8x8 accesi, BG acceso
+DEF LCDC_ON EQU %10000011
 
 DEF _VRAM    EQU $8000
 DEF _SCRN0   EQU $9800
+DEF _BGLO    EQU $9000      ; tile BG 0..127
+DEF _SRAM    EQU $A000
+DEF rRAMG    EQU $0000      ; MBC1: $0A abilita la RAM della cartuccia
+DEF CART_RAM_ON  EQU $0A
+DEF CART_RAM_OFF EQU $00
 
 ; Bit del joypad (dopo ReadJoypad)
 DEF PADB_A      EQU 0
@@ -32,3 +39,11 @@ DEF PADB_RIGHT  EQU 4
 DEF PADB_LEFT   EQU 5
 DEF PADB_UP     EQU 6
 DEF PADB_DOWN   EQU 7
+DEF PADF_A      EQU 1 << PADB_A
+DEF PADF_B      EQU 1 << PADB_B
+DEF PADF_SELECT EQU 1 << PADB_SELECT
+DEF PADF_START  EQU 1 << PADB_START
+DEF PADF_RIGHT  EQU 1 << PADB_RIGHT
+DEF PADF_LEFT   EQU 1 << PADB_LEFT
+DEF PADF_UP     EQU 1 << PADB_UP
+DEF PADF_DOWN   EQU 1 << PADB_DOWN

@@ -16,6 +16,7 @@ Salva anche le mappe del mondo intero (livelli e biomi) in build/.
 
 uso: python3 tools/verify.py [seed]   (dopo `make`)
 """
+import io
 import os, sys
 from pyboy import PyBoy
 
@@ -27,7 +28,7 @@ for line in open(os.path.join(ROOT, 'megamaze.sym')):
     a, n = line.split()
     sym[n] = int(a.split(':')[1], 16)
 
-pb = PyBoy(os.path.join(ROOT, 'megamaze.gb'), window='null', sound_emulated=False)
+pb = PyBoy(os.path.join(ROOT, 'megamaze.gb'), window='null', sound_emulated=False, ram_file=io.BytesIO(bytes(8192)))
 M = pb.memory
 seed = int(sys.argv[1]) if len(sys.argv) > 1 else 1
 pb.tick(200 + seed, False)

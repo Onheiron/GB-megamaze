@@ -14,7 +14,7 @@ build/main.o: src/*.asm src/*.inc
 
 $(ROM): build/main.o
 	$(LINK) -n $(ROM:.gb=.sym) -m $(ROM:.gb=.map) -o $@ $<
-	$(FIX) -v -p 0xFF -t MEGAMAZE $@
+	$(FIX) -v -p 0xFF -m MBC1+RAM+BATTERY -r 2 -t MEGAMAZE $@
 
 clean:
 	rm -rf build $(ROM) $(ROM:.gb=.sym) $(ROM:.gb=.map)

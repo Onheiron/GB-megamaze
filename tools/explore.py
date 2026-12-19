@@ -4,6 +4,7 @@ aperture combacino fra schermate vicine e che ogni schermata sia connessa.
 
 uso: python3 tools/explore.py [seed] [attraversamenti]   (dopo `make`)
 """
+import io
 import os, random, sys
 from collections import deque
 from pyboy import PyBoy
@@ -12,7 +13,7 @@ sym={}
 for line in open(os.path.join(ROOT,'megamaze.sym')):
     if line.startswith(';') or not line.strip(): continue
     a,n=line.split(); sym[n]=int(a.split(':')[1],16)
-pb=PyBoy(os.path.join(ROOT,'megamaze.gb'),window='null',sound_emulated=False)
+pb=PyBoy(os.path.join(ROOT,'megamaze.gb'),window='null',sound_emulated=False, ram_file=io.BytesIO(bytes(8192)))
 M=pb.memory
 pb.tick(300,False)
 pb.button('start'); pb.tick(5,False)

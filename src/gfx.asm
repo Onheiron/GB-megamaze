@@ -10,6 +10,7 @@ DEF T_BLACK     EQU 6   ; sfondo fuori dalla stanza
 DEF T_HEART     EQU 7   ; cuore pieno (HUD)
 DEF T_HEART_E   EQU 8   ; cuore vuoto (HUD)
 DEF T_HEART_H   EQU 9   ; mezzo cuore (HUD)
+DEF T_GAME      EQU 10  ; prima tile del set di gioco (10..127, src/gametiles)
 DEF T_MAP       EQU 16  ; 16 tile "a muri sottili" per le mappe (16 + muri)
 DEF T_FONT      EQU 32  ; font da ASCII 32 (' ') a 90 ('Z')
 DEF T_STAR      EQU 96  ; --- sprite ---
@@ -266,8 +267,12 @@ Font:
     db %00111100, %01100110, %01100110, %00111110, %00000110, %00001100, %00111000, %00000000
     ; 58 ':'
     db %00000000, %00011000, %00011000, %00000000, %00011000, %00011000, %00000000, %00000000
-    ; 59..64 non usati
-    ds 8 * 6, 0
+    ; 59..61 non usati
+    ds 8 * 3, 0
+    ; 62 '>'
+    db %01100000, %00110000, %00011000, %00001100, %00011000, %00110000, %01100000, %00000000
+    ; 63, 64 non usati
+    ds 8 * 2, 0
     ; 65 'A'
     db %00011000, %00111100, %01100110, %01100110, %01111110, %01100110, %01100110, %00000000
     ; 'B'
@@ -376,24 +381,17 @@ GenMapTiles:
     ret
 
 LoadGraphics:
+    ; tile BG di base (0..9), comuni ai due set
     ld hl, BGTilesGfx
-    ld de, _VRAM
+    ld de, _BGLO
     ld bc, BGTilesGfx.end - BGTilesGfx
     call Memcpy
+    ; sprite: regione $8000-$87FF, separata dalle tile BG basse
     ld hl, SpriteGfx
     ld de, _VRAM + T_STAR * 16
     ld bc, SpriteGfx.end - SpriteGfx
     call Memcpy
-    ld de, _VRAM + T_MAP * 16
-    xor a
-    call GenMapTiles
-    ld de, _VRAM + T_MAPC * 16
-    ld a, $FF               ; stanze di castello: interno bianco
-    call GenMapTiles
-    ld hl, Font
-    ld de, _VRAM + T_FONT * 16
-    ld bc, Font.end - Font
-    call Copy1bpp
+    ; tile alte (128..255), condivise: font invertito dell'HUD e biomi
     ld hl, BiomeTiles
     ld de, _VRAM + T_BFLOOR * 16
     ld bc, BiomeTiles.end - BiomeTiles
@@ -401,7 +399,29 @@ LoadGraphics:
     ld hl, Font
     ld de, _VRAM + (T_FONT + FONT_INV) * 16
     ld bc, (FONT_INV_END - " " + 1) * 8
-    ; fall-through: font invertito (testo chiaro su nero) per l'HUD
+    call Copy1bppInv
+    jp LoadTextTiles
+
+; Set "testo" nelle tile BG 10..127: tile delle mappe e font. Per titolo,
+; mappe, vittoria. Da chiamare a LCD spento.
+LoadTextTiles:
+    ld de, _BGLO + T_MAP * 16
+    xor a
+    call GenMapTiles
+    ld de, _BGLO + T_MAPC * 16
+    ld a, $FF               ; stanze di castello: interno bianco
+    call GenMapTiles
+    ld hl, Font
+    ld de, _BGLO + T_FONT * 16
+    ld bc, Font.end - Font
+    jp Copy1bpp
+
+; Set "gioco" nelle tile BG 10..127 (acqua, ponti, forzieri...). LCD spento.
+LoadGameTiles:
+    ld hl, GameTilesGfx
+    ld de, _BGLO + T_GAME * 16
+    ld bc, GameTilesGfx.end - GameTilesGfx
+    jp Memcpy
 
 Copy1bppInv:                ; come Copy1bpp ma con i colori invertiti
     ld a, [hl+]
@@ -417,6 +437,12 @@ Copy1bppInv:                ; come Copy1bpp ma con i colori invertiti
     ret
 
 INCLUDE "biomes.inc"
+
+SECTION "Game tiles", ROM0
+GameTilesGfx:
+    ds 16, 0                ; (segnaposto)
+.end
+    ASSERT GameTilesGfx.end > GameTilesGfx   ; Memcpy con bc = 0 copierebbe 64 KB
 
 ; Classe di ogni tile (indice = tile)
 SECTION "Tile classes", ROM0, ALIGN[8]

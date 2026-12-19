@@ -41,6 +41,7 @@ INCLUDE "castle.asm"
 INCLUDE "level.asm"
 INCLUDE "biome.asm"
 INCLUDE "monsters.asm"
+INCLUDE "save.asm"
 
 SECTION "Shadow OAM", WRAM0, ALIGN[8]
 wShadowOAM: ds 160
@@ -74,6 +75,8 @@ wTmp3:      ds 1
 wCvBelow:   ds 1
 wCvB:       ds 1
 wCvBB:      ds 1
+wMenu:      ds 1
+wNoSave:    ds 1
 
 SECTION "HRAM", HRAM
 hOAMDMA:    ds 8                ; = DMARoutine.end - DMARoutine
@@ -292,6 +295,7 @@ Start:
 Title:
     ld sp, $E000
     call LCDOff
+    call LoadTextTiles
     call ClearBGMap
     call HideSprites
     xor a
@@ -303,9 +307,27 @@ Title:
     ld hl, strSub1
     ld de, _SCRN0 + 7 * 32 + 3
     call PrintStr
+    xor a
+    ld [wMenu], a
+    call CheckSave
+    ld a, 0
+    rla
+    ld [wNoSave], a         ; 1 = nessun salvataggio
+    and a
+    jr z, .menu
     ld hl, strStart
     ld de, _SCRN0 + 12 * 32 + 4
     call PrintStr
+    jr .shown
+.menu
+    ld hl, strContinue
+    ld de, _SCRN0 + 11 * 32 + 6
+    call PrintStr
+    ld hl, strNewGame
+    ld de, _SCRN0 + 13 * 32 + 6
+    call PrintStr
+    call DrawCursor
+.shown
     call LCDOn
 .wait
     call WaitVBlank
@@ -317,8 +339,28 @@ Title:
 .noCarry
     call ReadJoypad
     ldh a, [hJoyPressed]
-    bit PADB_START, a
+    and PADF_UP | PADF_DOWN | PADF_SELECT
+    jr z, .noMove
+    ld a, [wNoSave]
+    and a
+    jr nz, .noMove
+    ld a, [wMenu]
+    xor 1
+    ld [wMenu], a
+    call DrawCursor         ; siamo nel VBlank
+.noMove
+    ldh a, [hJoyPressed]
+    and PADF_START | PADF_A
     jr z, .wait
+    ld a, [wNoSave]
+    and a
+    jr nz, NewGame
+    ld a, [wMenu]
+    and a
+    jr z, ContinueGame
+    ; fall-through: nuova partita
+
+NewGame:
     ; seme del mondo: tempo di attesa del giocatore + DIV
     ldh a, [rDIV]
     ld b, a
@@ -328,35 +370,71 @@ Title:
     ld a, [wCounter+1]
     add b
     ld [wWorldSeed+1], a
-    ; fall-through
-
-NewGame:
     call LCDOff
-    call GenWorld
-    call BuildCastleOrder
-    call BuildCastleTable
+    call StartWorld
     xor a
     ld [wRegX], a
     ld [wRegY], a
     ld [wScrX], a
     ld [wScrY], a
-    ld [wSteps], a
-    ld [wFacing], a
-    ld [wWalkPhase], a
     ld [wKeys], a
-    ld [wInvuln], a
-    ld [wDead], a
-    ld [wSword], a
+    ld [wTools], a
+    ld [wPotions], a
+    ld [wBItem], a
+    ld [wClock], a
+    ld [wClock+1], a
     ld a, MAX_HP
     ld [wHearts], a
-    ld a, $FF
-    ld [wLoadedRegX], a
-    ld [wLoadedRegY], a
+    call ClearChests
     ld a, 8                 ; tile (1,1)
     ld [wPX], a
     ld [wPY], a
-    call LoadScreen
+    jr EnterGame
+
+ContinueGame:
+    call LCDOff
+    call LoadGame
+    call StartWorld
+    ld a, [wEntryPX]
+    ld [wPX], a
+    ld a, [wEntryPY]
+    ld [wPY], a
     ; fall-through
+
+EnterGame:
+    xor a
+    ld [wSteps], a
+    ld [wFacing], a
+    ld [wWalkPhase], a
+    ld [wInvuln], a
+    ld [wDead], a
+    ld [wSword], a
+    ld a, $FF
+    ld [wLoadedRegX], a
+    ld [wLoadedRegY], a
+    call LoadScreen
+    jr GameLoop
+
+; Mondo dal seme: labirinto di livello 0, ordine e centri dei castelli
+StartWorld:
+    call GenWorld
+    call BuildCastleOrder
+    jp BuildCastleTable
+
+; ">" davanti alla voce scelta del menu del titolo
+DrawCursor:
+    ld a, [wMenu]
+    and a
+    ld a, ">"
+    ld b, " "
+    jr z, .s
+    ld b, a
+    ld a, " "
+.s
+    ld [_SCRN0 + 11 * 32 + 4], a
+    ld a, b
+    ld [_SCRN0 + 13 * 32 + 4], a
+    ret
 
 ; -----------------------------------------------------------------------------
 ; Loop di gioco
@@ -678,11 +756,13 @@ LoadScreen:
     ld [wItem], a
 .noItem
     call SetupMonsters
+    call SaveGame
     ; fall-through
 
 ; Copia il buffer della schermata in VRAM e riaccende l'LCD.
 ShowGameScreen:
     call LCDOff
+    call LoadGameTiles
     ld hl, wBGBuf
     ld de, _SCRN0
     ld bc, BUF_W * BUF_ROWS
@@ -1228,6 +1308,7 @@ BlinkLoop:
 MapScreenCommon:
     push hl
     call LCDOff
+    call LoadTextTiles
     call ClearBGMap
     call HideSprites
     xor a
@@ -1357,6 +1438,7 @@ ShowWorldMap:
 ; -----------------------------------------------------------------------------
 Win:
     call LCDOff
+    call LoadTextTiles
     call ClearBGMap
     call HideSprites
     xor a
@@ -1376,6 +1458,8 @@ Win:
 strTitle:  db "MEGAMAZE", 0
 strSub1:   db "100X100 SCREENS", 0
 strStart:  db "PRESS START", 0
+strContinue: db "CONTINUE", 0
+strNewGame:  db "NEW GAME", 0
 strLv:     db "LV", 0
 strKeys:   db "  K", 0
 strCastle: db "CASTLE ", 0
