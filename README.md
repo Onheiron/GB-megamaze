@@ -56,7 +56,7 @@ La stessa regola vale a ogni livello:
 - livello 0 → 1: un lato aperto fra due regioni diventa un'apertura fra due schermate di confine;
 - livello 1 → 2: un lato aperto fra due schermate (anche di regioni diverse, in coordinate globali 0..99) diventa un varco nel muro di bordo.
 
-Poiché ogni labirinto di Eller è *perfetto* (un albero di copertura), da ogni apertura si raggiungono tutte le altre. Ne segue che l'intero mondo è connesso e che il traguardo è sempre raggiungibile.
+Poiché ogni labirinto di Eller è *perfetto* (un albero di copertura), da ogni apertura si raggiungono tutte le altre. Ne segue che l'intero mondo è connesso. I castelli rompono questa proprietà, e la sezione "Castelli" spiega come la si ripristina.
 
 ### Castelli
 
