@@ -200,7 +200,7 @@ Alla fine di `RenderScreen` si dipinge una mappa della luce fissa per la stanza,
 
 ### Salvataggio
 
-`src/save.asm`. Nella RAM della cartuccia ci sono la firma `MZ02`, una tabella di campi (seme del mondo, posizione, chiavi, cuori e cuori massimi, danno, strumenti, pozioni, orologio, boss sconfitti), un checksum e i bit di forzieri e pietre sacre. La firma è `MZ04`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme.
+`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori e cuori massimi, danno, strumenti, pozioni, orologio, boss sconfitti), un checksum e i bit di forzieri e pietre sacre. La firma è `MZ04`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme.
 
 ### Algoritmo di Eller
 
