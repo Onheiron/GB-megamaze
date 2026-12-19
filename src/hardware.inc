@@ -45,6 +45,7 @@ DEF _VRAM    EQU $8000
 DEF _SCRN0   EQU $9800
 DEF _BGLO    EQU $9000      ; tile BG 0..127
 DEF _SRAM    EQU $A000
+DEF rROMB0 EQU $2000     ; MBC1: banco ROM in $4000-$7FFF
 DEF rRAMG    EQU $0000      ; MBC1: $0A abilita la RAM della cartuccia
 DEF CART_RAM_ON  EQU $0A
 DEF CART_RAM_OFF EQU $00

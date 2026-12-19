@@ -3,8 +3,10 @@
 ;
 ; Il motore gira sull'interruzione del timer (64 Hz), non sul VBlank: cosi'
 ; la musica continua anche a LCD spento, mentre si genera una stanza.
-; I dati (brani, effetti, tabelle) stanno nel banco 1, come il resto del
-; gioco: la ROM e' di 32 KB e non si cambia mai banco.
+; I dati (brani, effetti, tabelle) stanno nel banco 2. Il resto del gioco
+; tiene sempre mappato il banco 1: solo questa interruzione passa al banco 2
+; per leggere la musica e rimette il banco 1 prima di uscire. Nessun altro
+; codice cambia banco, quindi non serve ricordare quello di prima.
 ;
 ; Per non rubare tempo al VBlank (quando il gioco scrive in VRAM), un tick
 ; che cade fra la riga 120 e la fine del VBlank viene rimandato al successivo.
@@ -191,6 +193,8 @@ SoundISR:
     push bc
     push de
     push hl
+    ld a, BANK("Music data")
+    ld [rROMB0], a
     ei
 .tick
     call SoundTick
@@ -209,6 +213,8 @@ SoundISR:
     dec [hl]
     jr .tick
 .done
+    ld a, 1                 ; il banco del gioco
+    ld [rROMB0], a
     pop hl
     pop de
     pop bc
