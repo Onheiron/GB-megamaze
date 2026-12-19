@@ -30,6 +30,14 @@ DEF MAZE_TH   EQU L2_H * 2 + 1   ; 17
 DEF HUD_ROW   EQU 17
 DEF GAME_SCX  EQU 252       ; -4 px: centra le 19 colonne nei 160 px
 DEF STEP_FRAMES EQU 4       ; 4 frame x 2 px = 1 tile
+DEF OAMF_PRI   EQU $80      ; sprite dietro ai colori 1-3 dello sfondo
+DEF OAMF_XFLIP EQU $20
+DEF ITEM_TX    EQU L2_W     ; oggetto (chiave/stella) nella cella centrale (4,3)
+DEF ITEM_TY    EQU L2_H - 1
+; sprite OAM: 0 omino, 1 spada, 2 oggetto, 3.. mostri
+
+INCLUDE "castle.asm"
+INCLUDE "monsters.asm"
 
 SECTION "Shadow OAM", WRAM0, ALIGN[8]
 wShadowOAM: ds 160
@@ -50,6 +58,13 @@ wFontOfs:   ds 1            ; 0 = font normale, FONT_INV = font invertito
 wFrame:     ds 1
 wCounter:   ds 2
 wMarkY:     ds 1
+wItem:      ds 1            ; oggetto nella schermata (ITEM_*)
+wHudDirty:  ds 1
+wEntryPX:   ds 1            ; dove si rinasce se si perdono tutti i cuori
+wEntryPY:   ds 1
+wMeMask:    ds 1
+wGateBits:  ds 1
+wGateTile:  ds 1
 
 SECTION "HRAM", HRAM
 hOAMDMA:    ds 8                ; = DMARoutine.end - DMARoutine
@@ -58,6 +73,11 @@ hJoyHeld:   ds 1
 hJoyPressed: ds 1
 
 SECTION "Main", ROM0
+
+; Il test tools/verify.py chiama le routine di generazione con questo
+; indirizzo come ritorno, per verificare l'intero mondo.
+DebugTrap::
+    jr DebugTrap
 
 DMARoutine:
     ldh [rDMA], a
@@ -312,6 +332,12 @@ NewGame:
     ld [wSteps], a
     ld [wFacing], a
     ld [wWalkPhase], a
+    ld [wKeys], a
+    ld [wInvuln], a
+    ld [wDead], a
+    ld [wSword], a
+    ld a, MAX_HEARTS
+    ld [wHearts], a
     ld a, $FF
     ld [wLoadedRegX], a
     ld [wLoadedRegY], a
@@ -326,18 +352,27 @@ NewGame:
 ; -----------------------------------------------------------------------------
 GameLoop:
     call WaitVBlank
+    call FlushHUD           ; subito, finche' siamo nel VBlank
+    ld hl, wFrame
+    inc [hl]
     call ReadJoypad
     ldh a, [hJoyPressed]
     bit PADB_START, a
     jp nz, ShowRegionMap
+    bit PADB_A, a
+    call nz, StartSword
 
+    ; durante il fendente l'omino non inizia nuovi passi
+    ld a, [wSword]
+    and a
+    jr nz, .move
     ld a, [wSteps]
     and a
     call z, HandleInput
-
+.move
     ld a, [wSteps]
     and a
-    jr z, .draw
+    jr z, .world
     dec a
     ld [wSteps], a
     ld a, [wDX]
@@ -352,10 +387,56 @@ GameLoop:
     ld [wPY], a
     ld a, [wSteps]
     and a
-    call z, CheckGoal
-.draw
+    call z, CheckItem
+.world
+    call UpdateSword
+    call UpdateMonsters
+    ld a, [wInvuln]
+    and a
+    jr z, .noInv
+    dec a
+    ld [wInvuln], a
+.noInv
+    ld a, [wDead]
+    and a
+    jr nz, .respawn
     call UpdateBallSprite
     jr GameLoop
+
+.respawn
+    ; cuori finiti: si ricomincia dall'ingresso della schermata
+    xor a
+    ld [wDead], a
+    ld [wSteps], a
+    ld [wSword], a
+    ld a, MAX_HEARTS
+    ld [wHearts], a
+    ld a, INVULN_TIME
+    ld [wInvuln], a
+    ld a, [wEntryPX]
+    ld [wPX], a
+    ld a, [wEntryPY]
+    ld [wPY], a
+    call LoadScreen
+    jp GameLoop
+
+; Copia la riga dell'HUD in VRAM se e' cambiata (va chiamata nel VBlank)
+FlushHUD:
+    ld a, [wHudDirty]
+    and a
+    ret z
+    xor a
+    ld [wHudDirty], a
+    ld hl, wBGBuf + HUD_ROW * BUF_W
+    ld de, _SCRN0 + HUD_ROW * 32
+    ld c, 20
+.c
+    ld a, [hl+]
+    ld [de], a
+    inc de
+    dec c
+    jr nz, .c
+    ret
 
 HandleInput:
     ldh a, [hJoyHeld]
@@ -454,28 +535,28 @@ TileAtNT:
     ld a, [hl]
     ret
 
-DEF GOAL_TX EQU MAZE_TW - 2   ; ultima cella del labirinto della schermata
-DEF GOAL_TY EQU MAZE_TH - 2
-
-CheckGoal:
-    call IsGoalScreen
-    ret nz
+; Raccoglie l'oggetto quando l'omino arriva sulla sua tile
+CheckItem:
+    ld a, [wItem]
+    and a
+    ret z
     ld a, [wPX]
-    cp GOAL_TX * 8
+    cp ITEM_TX * 8
     ret nz
     ld a, [wPY]
-    cp GOAL_TY * 8
+    cp ITEM_TY * 8
     ret nz
-    jp Win
-
-; z se la schermata corrente e' l'ultima del mondo (globale 99,99)
-IsGoalScreen:
-    ld a, [wGX]
-    cp L0_W * L1_W - 1
-    ret nz
-    ld a, [wGY]
-    cp L0_H * L1_H - 1
-    ret
+    ld a, [wItem]
+    cp ITEM_STAR
+    jp z, Win
+    ; chiave: apre il castello successivo
+    call CastleIndex
+    inc a
+    ld [wKeys], a
+    xor a
+    ld [wItem], a
+    ld [wShadowOAM + 8], a
+    jp DrawHUD
 
 ; --- Uscite: aggiorna coordinate (con passaggio di regione) e ricarica -----
 ExitEast:
@@ -537,6 +618,10 @@ ExitNorth:
 ; Rigenera (se serve) la regione, poi la schermata, e la mostra.
 LoadScreen:
     call LCDOff
+    ld a, [wPX]
+    ld [wEntryPX], a
+    ld a, [wPY]
+    ld [wEntryPY], a
     ld a, [wLoadedRegX]
     ld b, a
     ld a, [wRegX]
@@ -556,6 +641,25 @@ LoadScreen:
 .skip
     call GenScreen
     call RenderScreen
+    ; oggetto e mostri
+    xor a
+    ld [wItem], a
+    ld a, [wCastleCX]
+    ld b, a
+    ld a, [wScrX]
+    cp b
+    jr nz, .noItem
+    ld a, [wCastleCY]
+    ld b, a
+    ld a, [wScrY]
+    cp b
+    jr nz, .noItem
+    call RegionItem
+    ld [wItem], a
+.noItem
+    call CurCellMask
+    add MON_N - 1           ; 2 mostri, 3 nelle stanze di castello
+    call InitMonsters
     ; fall-through
 
 ; Copia il buffer della schermata in VRAM e riaccende l'LCD.
@@ -570,22 +674,42 @@ ShowGameScreen:
     xor a
     ldh [rSCY], a
     call HideSprites
-    call IsGoalScreen
-    jr nz, .noGoal
-    ld hl, wShadowOAM + 4
-    ld a, GOAL_TY * 8 + 16
+    ld a, [wItem]
+    and a
+    jr z, .noItem
+    cp ITEM_STAR
+    ld b, T_STAR
+    jr z, .tile
+    ld b, T_KEY
+.tile
+    ld hl, wShadowOAM + 8
+    ld a, ITEM_TY * 8 + 16
     ld [hl+], a
-    ld a, GOAL_TX * 8 + 8 + 4
+    ld a, ITEM_TX * 8 + 8 + 4
     ld [hl+], a
-    ld a, T_STAR
+    ld a, b
     ld [hl+], a
     ld [hl], OAMF_PRI
-.noGoal
+.noItem
     call UpdateBallSprite
     jp LCDOn
 
-DEF OAMF_PRI   EQU $80      ; sprite dietro ai colori 1-3 dello sfondo
-DEF OAMF_XFLIP EQU $20
+; a = 1 se la schermata corrente e' una stanza di castello
+CurCellMask:
+    call CurCellIndex
+    ld hl, wCMask
+    call AddAToHL
+    ld a, [hl]
+    ret
+
+; a = indice della schermata corrente nella regione
+CurCellIndex:
+    ld a, [wScrY]
+    call Mul10
+    ld b, a
+    ld a, [wScrX]
+    add b
+    ret
 
 ; Sprite 0 = omino. Posa "passo" a meta' movimento, poi "fermo".
 UpdateBallSprite:
@@ -631,6 +755,15 @@ UpdateBallSprite:
     ld a, e
     or OAMF_PRI             ; le chiome degli alberi sotto coprono l'omino
     ld [hl], a
+    ; lampeggia mentre e' invulnerabile
+    ld a, [wInvuln]
+    and a
+    ret z
+    ld a, [wFrame]
+    and 4
+    ret z
+    xor a
+    ld [wShadowOAM], a
     ret
 
 ; -----------------------------------------------------------------------------
@@ -746,26 +879,187 @@ RenderScreen:
     dec b
     jr nz, .ovRow
 
-    ; HUD
+    call PlaceGates
+    ; fall-through
+
+; Riga di stato: "R0,0 S0,0  K00 cuori"
+DrawHUD:
+    ld hl, wBGBuf + HUD_ROW * BUF_W
+    ld bc, 20
+    ld a, T_BLACK
+    call Memset
     ld a, FONT_INV
     ld [wFontOfs], a
     ld de, wBGBuf + HUD_ROW * BUF_W + 1
-    ld hl, strReg
-    call PrintStr
+    ld a, "R"
+    call PutChar
     ld a, [wRegX]
     call PutDigit
     call PutComma
     ld a, [wRegY]
     call PutDigit
-    ld hl, strScr
-    call PrintStr
+    ld a, " "
+    call PutChar
+    ld a, "S"
+    call PutChar
     ld a, [wScrX]
     call PutDigit
     call PutComma
     ld a, [wScrY]
     call PutDigit
+    ld hl, strKeys
+    call PrintStr
+    ld a, [wKeys]
+    call PutNum2
     xor a
     ld [wFontOfs], a
+    inc de
+    ld a, [wHearts]
+    ld b, a
+    ld c, MAX_HEARTS
+.heart
+    ld a, b
+    and a
+    ld a, T_HEART
+    jr nz, .full
+    ld a, T_HEART_E
+.full
+    ld [de], a
+    inc de
+    ld a, b
+    and a
+    jr z, .empty
+    dec b
+.empty
+    dec c
+    jr nz, .heart
+    ld a, 1
+    ld [wHudDirty], a
+    ret
+
+; a = 0..99 -> due cifre
+PutNum2:
+    ld b, 0
+.tens
+    cp 10
+    jr c, .units
+    sub 10
+    inc b
+    jr .tens
+.units
+    push af
+    ld a, b
+    call PutDigit
+    pop af
+    jp PutDigit
+
+; Cancelli: sui lati aperti fra una stanza di castello e una esterna.
+; Il varco sul bordo (unica tile non-albero di quel lato) diventa un cancello,
+; chiuso se il giocatore non ha la chiave di quel castello.
+PlaceGates:
+    call CurCellIndex
+    ld c, a
+    ld hl, wCMask
+    call AddAToHL
+    ld a, [hl]
+    ld [wMeMask], a
+    ld hl, wL1
+    ld a, c
+    call AddAToHL
+    ld a, [hl]
+    ld [wGateBits], a
+    push bc
+    call IsCastleClosed
+    pop bc
+    ld a, T_GATE
+    jr c, .closed
+    ld a, T_GATE_OPEN
+.closed
+    ld [wGateTile], a
+    ; N
+    ld a, [wGateBits]
+    bit 0, a
+    jr z, .noN
+    ld a, [wScrY]
+    and a
+    jr z, .noN
+    ld a, c
+    sub L1_W
+    call MaskDiffers
+    jr z, .noN
+    ld hl, wBGBuf
+    ld de, 1
+    ld b, MAZE_TW
+    call GateOnLine
+.noN
+    ; S
+    ld a, [wGateBits]
+    bit 2, a
+    jr z, .noS
+    ld a, [wScrY]
+    cp L1_H - 1
+    jr z, .noS
+    ld a, c
+    add L1_W
+    call MaskDiffers
+    jr z, .noS
+    ld hl, wBGBuf + (MAZE_TH - 1) * BUF_W
+    ld de, 1
+    ld b, MAZE_TW
+    call GateOnLine
+.noS
+    ; W
+    ld a, [wGateBits]
+    bit 3, a
+    jr z, .noW
+    ld a, [wScrX]
+    and a
+    jr z, .noW
+    ld a, c
+    dec a
+    call MaskDiffers
+    jr z, .noW
+    ld hl, wBGBuf
+    ld de, BUF_W
+    ld b, MAZE_TH
+    call GateOnLine
+.noW
+    ; E
+    ld a, [wGateBits]
+    bit 1, a
+    ret z
+    ld a, [wScrX]
+    cp L1_W - 1
+    ret z
+    ld a, c
+    inc a
+    call MaskDiffers
+    ret z
+    ld hl, wBGBuf + MAZE_TW - 1
+    ld de, BUF_W
+    ld b, MAZE_TH
+    ; fall-through
+
+; hl = inizio del lato, de = passo, b = lunghezza
+GateOnLine:
+    ld a, [hl]
+    cp T_TREE
+    jr nc, .next
+    ld a, [wGateTile]
+    ld [hl], a
+    ret
+.next
+    add hl, de
+    dec b
+    jr nz, GateOnLine
+    ret
+
+; a = indice della cella vicina -> nz se la sua maschera e' diversa
+MaskDiffers:
+    ld hl, wCMask
+    call AddAToHL
+    ld a, [wMeMask]
+    cp [hl]
     ret
 
 ; -----------------------------------------------------------------------------
@@ -865,6 +1159,43 @@ ShowRegionMap:
     call PutDigit
     ld hl, wL1
     call DrawMap10
+    ; stanze di castello in bianco
+    ld hl, wCMask
+    ld de, _SCRN0 + MAP_ROW * 32 + MAP_COL
+    ld b, L1_H
+.cr
+    ld c, L1_W
+.cc
+    ld a, [hl+]
+    and a
+    jr z, .cn
+    ld a, [de]
+    add T_MAPC - T_MAP
+    ld [de], a
+.cn
+    inc de
+    dec c
+    jr nz, .cc
+    ld a, e
+    add 32 - L1_W
+    ld e, a
+    jr nc, .cnc
+    inc d
+.cnc
+    dec b
+    jr nz, .cr
+    ; "CASTLE nn OPEN/LOCKED"
+    ld hl, strCastle
+    ld de, _SCRN0 + 15 * 32 + 2
+    call PrintStr
+    call CastleIndex
+    call PutNum2
+    call IsCastleClosed
+    ld hl, strOpen
+    jr nc, .st
+    ld hl, strLocked
+.st
+    call PrintStr
     ld hl, wShadowOAM + 4
     ld a, [wScrY]
     ld b, a
@@ -872,17 +1203,22 @@ ShowRegionMap:
     ld c, a
     ld a, T_MARK
     call PlaceMapSprite
-    ; traguardo visibile se siamo nella regione (9,9)
-    ld a, [wRegX]
-    cp L0_W - 1
-    jr nz, .noFlag
-    ld a, [wRegY]
-    cp L0_H - 1
-    jr nz, .noFlag
-    ld hl, wShadowOAM + 8
-    ld b, L1_H - 1
-    ld c, L1_W - 1
+    ; chiave o stella ancora da prendere nel centro del castello
+    call RegionItem
+    and a
+    jr z, .noFlag
+    cp ITEM_STAR
     ld a, T_STAR
+    jr z, .flag
+    ld a, T_KEY
+.flag
+    push af
+    ld a, [wCastleCY]
+    ld b, a
+    ld a, [wCastleCX]
+    ld c, a
+    pop af
+    ld hl, wShadowOAM + 8
     call PlaceMapSprite
 .noFlag
     ld a, [wShadowOAM + 4]
@@ -903,9 +1239,18 @@ ShowWorldMap:
     ld c, a
     ld a, T_MARK
     call PlaceMapSprite
+    ; regione del castello da aprire (chiave) e dell'ultimo (stella)
+    ld a, [wKeys]
+    cp LAST_CASTLE
+    jr nc, .noKey
+    call CastleRegion
+    ld hl, wShadowOAM + 12
+    ld a, T_KEY
+    call PlaceMapSprite
+.noKey
+    ld a, LAST_CASTLE
+    call CastleRegion
     ld hl, wShadowOAM + 8
-    ld b, L0_H - 1
-    ld c, L0_W - 1
     ld a, T_STAR
     call PlaceMapSprite
     ld a, [wShadowOAM + 4]
@@ -939,8 +1284,10 @@ Win:
 strTitle:  db "MEGAMAZE", 0
 strSub1:   db "100X100 SCREENS", 0
 strStart:  db "PRESS START", 0
-strReg:    db "REG ", 0
-strScr:    db "   SCR ", 0
+strKeys:   db "  K", 0
+strCastle: db "CASTLE ", 0
+strOpen:   db " OPEN", 0
+strLocked: db " LOCKED", 0
 strRegion: db "REGION ", 0
 strWorld:  db "WORLD", 0
 strHint:   db "START: NEXT", 0

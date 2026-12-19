@@ -579,7 +579,8 @@ GenRegion:
     ld [wETagE], a
     ld a, TAG_E1S
     ld [wETagS], a
-    jp OpenBorders
+    call OpenBorders
+    jp GenCastle            ; castello + aperture alternative (castle.asm)
 
 ; =============================================================================
 ; Livello 2: la schermata (wScrX, wScrY) della regione corrente

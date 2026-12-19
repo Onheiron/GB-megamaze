@@ -2,25 +2,38 @@
 ; gfx.asm - grafica: tile 2bpp di gioco e font 1bpp (indice tile = codice ASCII)
 ; =============================================================================
 
-DEF T_FLOOR    EQU 0    ; pavimento (colore 0: lascia vedere gli sprite "dietro")
-DEF T_FLOOR_OV EQU 1    ; pavimento + cima della chioma dell'albero sotto
-DEF T_TREE     EQU 2    ; albero (muro). Da qui in su le tile sono solide
-DEF T_TREE_OV  EQU 3    ; albero + chioma dell'albero sotto davanti al tronco
-DEF T_BLACK    EQU 4    ; sfondo fuori dalla stanza
-DEF T_STAR     EQU 5    ; sprite traguardo
-DEF T_MARK     EQU 6    ; sprite marcatore mappa
-DEF T_MAN      EQU 8    ; sprite omino: 8..13 = giu', su, lato (ognuno: fermo, passo)
-DEF T_MAP      EQU 16   ; 16 tile "a muri sottili" per le mappe (16 + muri)
-DEF T_FONT     EQU 32   ; font da ASCII 32 (' ') a 90 ('Z')
-DEF FONT_INV   EQU 128  ; offset del font invertito (HUD): tile 160..218
+DEF T_FLOOR     EQU 0   ; pavimento (colore 0: lascia vedere gli sprite "dietro")
+DEF T_FLOOR_OV  EQU 1   ; pavimento + cima della chioma dell'albero sotto
+DEF T_GATE_OPEN EQU 2   ; cancello aperto (calpestabile)
+DEF T_TREE      EQU 3   ; albero. Da qui in su le tile sono solide
+DEF T_TREE_OV   EQU 4   ; albero + chioma dell'albero sotto davanti al tronco
+DEF T_GATE      EQU 5   ; cancello chiuso
+DEF T_BLACK     EQU 6   ; sfondo fuori dalla stanza
+DEF T_HEART     EQU 7   ; cuore pieno (HUD)
+DEF T_HEART_E   EQU 8   ; cuore vuoto (HUD)
+DEF T_MAP       EQU 16  ; 16 tile "a muri sottili" per le mappe (16 + muri)
+DEF T_FONT      EQU 32  ; font da ASCII 32 (' ') a 90 ('Z')
+DEF T_STAR      EQU 96  ; --- sprite ---
+DEF T_MARK      EQU 97
+DEF T_KEY       EQU 98
+DEF T_SWORD_H   EQU 99  ; spada verso destra (specchiata: sinistra)
+DEF T_SWORD_V   EQU 100 ; spada verso l'alto (capovolta: basso)
+DEF T_DEVIL     EQU 101 ; diavoletto: 101, 102 = due fotogrammi
+DEF T_POOF      EQU 103 ; nuvoletta quando muore
+DEF T_MAN       EQU 104 ; omino: 104..109 = giu', su, lato (ognuno: fermo, passo)
+DEF T_MAPC      EQU 112 ; tile mappa delle stanze di castello (112 + muri)
+DEF FONT_INV    EQU 128 ; offset del font invertito (HUD): tile 160..218
 
 ; L'albero e' pensato alto 10 px: la chioma sfora di 2 px nella tile sopra.
 ; Le varianti _OV sono composte cosi': l'albero piu' in basso sta davanti.
 ; RenderScreen sceglie la variante guardando la tile sottostante.
 
+SECTION "Graphics vars", WRAM0
+wMapFill: ds 1
+
 SECTION "Graphics", ROM0
 
-TilesGfx:
+BGTilesGfx:
     ; 0: pavimento
     ds 16, 0
     ; 1: pavimento con la cima della chioma dell'albero sotto
@@ -32,7 +45,16 @@ TilesGfx:
     dw `00000000
     dw `00333300
     dw `03112230
-    ; 2: albero
+    ; 2: cancello aperto (grata alzata)
+    dw `33333333
+    dw `32323232
+    dw `03030303
+    dw `00000000
+    dw `00000000
+    dw `00000000
+    dw `00000000
+    dw `00000000
+    ; 3: albero
     dw `31122223
     dw `31222223
     dw `32222223
@@ -41,7 +63,7 @@ TilesGfx:
     dw `00032000
     dw `00032000
     dw `00333300
-    ; 3: albero con davanti la chioma dell'albero sotto
+    ; 4: albero con davanti la chioma dell'albero sotto
     dw `31122223
     dw `31222223
     dw `32222223
@@ -50,9 +72,39 @@ TilesGfx:
     dw `00032000
     dw `00333300
     dw `03112230
-    ; 4: nero
+    ; 5: cancello chiuso
+    dw `33333333
+    dw `32323232
+    dw `32323232
+    dw `33333333
+    dw `32313232
+    dw `32333232
+    dw `33333333
+    dw `32323232
+    ; 6: nero
     ds 16, $FF
-    ; 5: traguardo (stella)
+    ; 7: cuore pieno (su nero)
+    dw `33333333
+    dw `33113113
+    dw `31111111
+    dw `31111111
+    dw `33111113
+    dw `33311133
+    dw `33331333
+    dw `33333333
+    ; 8: cuore vuoto
+    dw `33333333
+    dw `33223223
+    dw `32222222
+    dw `32222222
+    dw `33222223
+    dw `33322233
+    dw `33332333
+    dw `33333333
+.end
+
+SpriteGfx:
+    ; 96: traguardo (stella)
     dw `00033000
     dw `00311300
     dw `33311333
@@ -61,7 +113,7 @@ TilesGfx:
     dw `03133130
     dw `33300333
     dw `00000000
-    ; 6: marcatore mappa
+    ; 97: marcatore mappa
     dw `00000000
     dw `00000000
     dw `00333300
@@ -70,9 +122,61 @@ TilesGfx:
     dw `00333300
     dw `00000000
     dw `00000000
-    ; 7: non usata
-    ds 16, 0
-    ; 8: omino di fronte, fermo
+    ; 98: chiave
+    dw `00000000
+    dw `03330000
+    dw `31113333
+    dw `31313111
+    dw `31113333
+    dw `03330313
+    dw `00000303
+    dw `00000000
+    ; 99: spada orizzontale
+    dw `00000000
+    dw `00000000
+    dw `30333330
+    dw `33111113
+    dw `30333330
+    dw `00000000
+    dw `00000000
+    dw `00000000
+    ; 100: spada verticale
+    dw `00030000
+    dw `00313000
+    dw `00313000
+    dw `00313000
+    dw `00313000
+    dw `03333300
+    dw `00030000
+    dw `00000000
+    ; 101: diavoletto A
+    dw `03000030
+    dw `03300330
+    dw `03333330
+    dw `33133133
+    dw `33333333
+    dw `03311330
+    dw `00333300
+    dw `03300330
+    ; 102: diavoletto B (schiacciato)
+    dw `00000000
+    dw `03000030
+    dw `03300330
+    dw `33333333
+    dw `33133133
+    dw `33311333
+    dw `03333330
+    dw `33000033
+    ; 103: nuvoletta
+    dw `10000001
+    dw `01011010
+    dw `00122100
+    dw `01200210
+    dw `01200210
+    dw `00122100
+    dw `01011010
+    dw `10000001
+    ; 104: omino di fronte, fermo
     dw `00333300
     dw `03333330
     dw `01311310
@@ -81,7 +185,7 @@ TilesGfx:
     dw `13333331
     dw `00200200
     dw `03300330
-    ; 9: omino di fronte, passo (specchiato = l'altro piede)
+    ; 105: omino di fronte, passo (specchiato = l'altro piede)
     dw `00333300
     dw `03333330
     dw `01311310
@@ -90,7 +194,7 @@ TilesGfx:
     dw `03333331
     dw `00200200
     dw `00000330
-    ; 10: omino di spalle, fermo
+    ; 106: omino di spalle, fermo
     dw `00333300
     dw `03333330
     dw `03333330
@@ -99,7 +203,7 @@ TilesGfx:
     dw `13333331
     dw `00200200
     dw `03300330
-    ; 11: omino di spalle, passo
+    ; 107: omino di spalle, passo
     dw `00333300
     dw `03333330
     dw `03333330
@@ -108,7 +212,7 @@ TilesGfx:
     dw `03333331
     dw `00200200
     dw `00000330
-    ; 12: omino di lato (verso destra), fermo
+    ; 108: omino di lato (verso destra), fermo
     dw `00333300
     dw `03333330
     dw `00331310
@@ -117,7 +221,7 @@ TilesGfx:
     dw `00331300
     dw `00022000
     dw `00033300
-    ; 13: omino di lato, passo
+    ; 109: omino di lato, passo
     dw `00333300
     dw `03333330
     dw `00331310
@@ -221,10 +325,11 @@ Font:
     db %01111110, %00000110, %00001100, %00011000, %00110000, %01100000, %01111110, %00000000
 .end
 
-; Genera a runtime le 16 tile delle mappe: indice = 16 + maschera dei MURI
+; Genera a runtime le tile delle mappe: indice = base + maschera dei MURI
 ; (bit0 N, bit1 E, bit2 S, bit3 W), disegnati come linee sui bordi.
+; de = destinazione, a = piano basso dell'interno ($00 = vuoto, $FF = bianco)
 GenMapTiles:
-    ld de, _VRAM + T_MAP * 16
+    ld [wMapFill], a
     ld c, 0
 .tile
     ld b, 0
@@ -256,9 +361,11 @@ GenMapTiles:
     or $01
     ld h, a
 .noE
-    ld a, h
+    ld a, [wMapFill]
+    or h
     ld [de], a
     inc de
+    ld a, h
     ld [de], a
     inc de
     inc b
@@ -272,10 +379,19 @@ GenMapTiles:
     ret
 
 LoadGraphics:
-    ld hl, TilesGfx
+    ld hl, BGTilesGfx
     ld de, _VRAM
-    ld bc, TilesGfx.end - TilesGfx
+    ld bc, BGTilesGfx.end - BGTilesGfx
     call Memcpy
+    ld hl, SpriteGfx
+    ld de, _VRAM + T_STAR * 16
+    ld bc, SpriteGfx.end - SpriteGfx
+    call Memcpy
+    ld de, _VRAM + T_MAP * 16
+    xor a
+    call GenMapTiles
+    ld de, _VRAM + T_MAPC * 16
+    ld a, $FF               ; stanze di castello: interno bianco
     call GenMapTiles
     ld hl, Font
     ld de, _VRAM + T_FONT * 16
