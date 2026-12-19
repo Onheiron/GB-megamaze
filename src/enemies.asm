@@ -372,7 +372,7 @@ UpdateProj:
     ld a, b
     add 8 + 4
     ld [hl+], a
-    ld a, T_BONE
+    ld a, [wProjTile]
     ld [hl+], a
     ld a, [wFrame]
     and %00001100

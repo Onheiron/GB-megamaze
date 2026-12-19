@@ -436,6 +436,7 @@ NewGame:
     ld [wSwordDmg], a
     xor a
     ld [wBosses], a
+    ld [wBosses+1], a
     call ClearChests
     ld a, 8                 ; tile (1,1)
     ld [wPX], a

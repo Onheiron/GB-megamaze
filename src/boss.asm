@@ -1,15 +1,22 @@
 ; =============================================================================
 ; Boss
 ;
-; Stanno nella stanza centrale di tre castelli, al posto della chiave (o della
-; stella): la chiave compare quando il boss e' sconfitto. La stanza e' sempre
-; un'arena senza muri interni. Un boss e' 16x16 (quattro sprite).
-;   1 Re diavolo       castello 10  insegue; ogni tanto evoca un diavoletto
-;   2 Cavaliere        castello 50  ha uno scudo davanti: colpito di fronte
-;                                   para; si gira verso il giocatore ogni tanto
-;   3 Ombra            castello 100 la stanza e' sempre buia; si vede e si
-;                                   ferisce solo dove c'e' luce; ogni tanto
-;                                   sparisce e ricompare altrove
+; Stanno nella stanza centrale dei castelli 1..9, al posto dell'oggetto (o
+; della stella): l'oggetto compare quando il boss e' sconfitto. La stanza e'
+; sempre un'arena senza muri interni. Un boss e' 16x16 (quattro sprite); la
+; sua grafica (due fotogrammi e il proiettile) si carica entrando.
+; Il boss ha il tema del terreno del suo castello; salute e forza crescono
+; con il castello (salute 14 + 6k mezzi cuori, forza 1 + k/3).
+;   acqua     kraken      si immerge e riemerge vicino; spara bolle
+;   lava      demone      evoca diavoletti; palle di fuoco
+;   ghiaccio  golem       lento, ma scatta come su una lastra di ghiaccio
+;   voragine  arpia       vola veloce, picchiate; piume
+;   sabbia    verme       si insabbia e sbuca accanto al giocatore
+;   fulmini   cavaliere   scudo davanti (di fronte para); scintille
+;   ombra     ombra       stanza buia: si vede e si ferisce solo nella
+;                         luce; sparisce e ricompare lontano
+;   rovi      albero      lentissimo, spara semi spesso
+;   palude    rospo       salta; evoca melme; sconfitto si divide
 ; I boss sconfitti sono bit di wBosses (salvato). Morendo nella stanza il
 ; boss ricomincia con la salute piena.
 ;
@@ -30,9 +37,16 @@ DEF BOSS_INV    EQU 24
 DEF BOSS_DIE    EQU 40
 DEF BOSS_MAXX   EQU (MAZE_TW - 3) * 8   ; 128: resta nelle tile 1..17
 DEF BOSS_MAXY   EQU (MAZE_TH - 3) * 8   ; 112
-DEF BOSS1_CASTLE EQU 2          ; castelli dei tre boss (indici)
-DEF BOSS2_CASTLE EQU 5
-DEF BT_MINI     EQU 4           ; primo tipo di mini boss (4 + MT_*)
+DEF BT_MINI     EQU 16          ; primo tipo di mini boss (16 + MT_*);
+                                ; 1..9: il boss del castello k
+; abilita' dei boss
+DEF AB_NONE     EQU 0
+DEF AB_DEVIL    EQU 1           ; evoca un diavoletto
+DEF AB_SLIME    EQU 2           ; evoca una melma
+DEF AB_SHOOT    EQU 3           ; proiettile verso il giocatore
+DEF AB_DASH     EQU 4           ; scatto
+DEF AB_FAR      EQU 5           ; sparisce e ricompare lontano
+DEF AB_BURROW   EQU 6           ; sparisce e ricompare vicino
 DEF MINI_MIN_LEVEL EQU 4
 DEF MINI_P      EQU 160         ; su 256: radure con un guardiano
 DEF MINI_HP_MAX EQU 60
@@ -40,12 +54,22 @@ DEF TAG_MINI    EQU $E3
 
 SECTION "Boss code", ROMX, BANK[1]
 
-; per tipo (1..3): salute (mezzi cuori), danno, passo della barra, maschera
-; dei frame in cui si muove
-BossTab:
-    db 20, 2, 2, 1
-    db 40, 3, 4, 1
-    db 50, 4, 5, 0
+; per tema (terreno): maschera dei frame in cui si muove, abilita' 1 e suo
+; periodo, abilita' 2 e suo periodo (0 = nessuna)
+BossThTab:
+    db 1, AB_BURROW, 160, AB_SHOOT, 70     ; kraken
+    db 1, AB_DEVIL, 200, AB_SHOOT, 90      ; demone
+    db 1, AB_DASH, 110, AB_NONE, 0         ; golem
+    db 0, AB_DASH, 140, AB_SHOOT, 100      ; arpia
+    db 1, AB_BURROW, 120, AB_NONE, 0       ; verme
+    db 1, AB_NONE, 0, AB_SHOOT, 80         ; cavaliere
+    db 0, AB_FAR, 170, AB_NONE, 0          ; ombra
+    db 3, AB_SHOOT, 50, AB_NONE, 0         ; albero
+    db 1, AB_DASH, 90, AB_SLIME, 220       ; rospo
+
+; brano del combattimento per tema (0..2 dopo SONG_KING)
+BossSongTab::
+    db 1, 0, 1, 0, 0, 1, 2, 2, 2
 
 ; MiniBoss: tile per tipo, maschera di movimento
 MiniTab:
@@ -54,29 +78,35 @@ MiniTab:
     db T_BSLIME, 1
     db T_BSKEL, 1
 
-; -> a = boss della stanza corrente (0 nessuno), anche se gia' sconfitto
+; -> a = boss della stanza corrente (0 nessuno), anche se gia' sconfitto:
+; il centro del castello k ha il boss k (il primo castello non ne ha)
 BossRoomType::
     call CurCellMask
     and a
     ret z
     call AtCastleCenter
     jr nz, .no
-    call CastleIndex
-    cp BOSS1_CASTLE
-    ld b, 1
-    jr z, .yes
-    cp BOSS2_CASTLE
-    ld b, 2
-    jr z, .yes
-    cp LAST_CASTLE
-    ld b, 3
-    jr z, .yes
+    jp CastleIndex
 .no
     xor a
     ret
-.yes
-    ld a, b
-    ret
+
+; a = castello -> hl = byte di wBosses, a = suo bit
+BossBit:
+    ld hl, wBosses
+    cp 8
+    jr c, .lo
+    inc hl
+.lo
+    and 7
+    ld b, a
+    ld a, 1
+    inc b
+.sh
+    dec b
+    ret z
+    add a
+    jr .sh
 
 ; RenderScreen, dopo lo scavo: nelle stanze dei boss niente muri interni
 BossArena:
@@ -105,29 +135,45 @@ PrepareBoss:
     xor a
     ld [wBossT], a
     ld [wDarkRoom], a
+    ld a, $FF
+    ld [wBossTh], a
+    ld a, T_BONE
+    ld [wProjTile], a
     call BossRoomType
     and a
     jp z, PrepareMini
-    ld b, a
-    ld c, a
-    ld a, 1
-.sh
-    dec c
-    jr z, .bit
-    add a
-    jr .sh
-.bit
-    ld c, a
-    ld a, [wBosses]
-    and c
+    ld [wBossK], a
+    call BossBit
+    and [hl]
     ret nz                      ; gia' sconfitto
-    ld a, b
+    ld a, [wBossK]
     ld [wBossT], a
-    cp 3
+    call CastleTerr
+    ld [wBossTh], a
+    cp TERR_SHADOW
     jr nz, .lit
     ld a, 1
-    ld [wDarkRoom], a           ; l'Ombra: sempre buio
+    ld [wDarkRoom], a           ; l'ombra: sempre buio
 .lit
+    ; la grafica del boss (l'LCD qui e' spento)
+    ld a, [wBossTh]
+    ld l, a
+    ld h, 0
+    ld d, h
+    ld e, l
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    add hl, de                  ; * 9
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    add hl, hl                  ; * 144
+    ld de, BossGfx
+    add hl, de
+    ld de, _VRAM + T_BOSS * 16
+    ld bc, 9 * 16
+    call Memcpy
     xor a
     ld [wItem], a
     ret
@@ -139,19 +185,43 @@ InitBoss:
     call InitMini
     jr .common
 .big
-    dec a
+    ld a, [wBossK]
+    ld b, a
+    add a
+    add b
+    add a                       ; 6k
+    add 14
+    ld [wBossHP], a
+    add 9
+    ld b, 10
+    call DivB
+    ld [wBossStep], a
+    ld a, [wBossK]
+    ld b, 3
+    call DivB
+    inc a
+    ld [wBossDmg], a
+    ld a, [wBossTh]
+    ld b, a
     add a
     add a
-    ld hl, BossTab
+    add b
+    ld hl, BossThTab
     call AddAToHL
     ld a, [hl+]
-    ld [wBossHP], a
-    ld a, [hl+]
-    ld [wBossDmg], a
-    ld a, [hl+]
-    ld [wBossStep], a
-    ld a, [hl]
     ld [wBossMask], a
+    ld a, [hl+]
+    ld [wBossAb1], a
+    ld a, [hl+]
+    ld [wBossP1], a
+    ld a, [hl+]
+    ld [wBossAb2], a
+    ld a, [hl]
+    ld [wBossP2], a
+    ld a, 100
+    ld [wBossTimer2], a
+    ld a, T_BOSS + 8
+    ld [wProjTile], a
     ld a, 8 * 8
     ld [wBossX], a
     ld a, 3 * 8
@@ -214,20 +284,89 @@ BossAbility:
     ld a, [wBossT]
     cp BT_MINI
     jp nc, MiniAbility
-    cp 2
-    jr z, .knight
+    ld a, [wBossTh]
+    cp TERR_BOLT
+    call z, KnightTurn
     ld hl, wBossTimer
     dec [hl]
+    jr nz, .t2
+    ld a, [wBossP1]
+    ld [hl], a
+    ld a, [wBossAb1]
+    call DoAbility
+.t2
+    ld a, [wBossP2]
+    and a
+    ret z
+    ld hl, wBossTimer2
+    dec [hl]
     ret nz
-    cp 3
-    jr z, .shadow
-    ; Re: evoca un diavoletto
-    ld [hl], 200
-    jp SummonDevil
-.shadow
-    ld [hl], 170
-    jp ShadowTeleport
-.knight
+    ld [hl], a
+    ld a, [wBossAb2]
+    ; fall-through
+
+; a = abilita' (AB_*)
+DoAbility:
+    dec a
+    jp z, SummonDevil
+    dec a
+    jr z, .slime
+    dec a
+    jp z, BossShoot
+    dec a
+    jr z, .dash
+    dec a
+    jp z, ShadowTeleport
+    dec a
+    jp z, Burrow
+    ret
+.slime
+    ld a, MT_SLIME
+    jp SummonMon
+.dash
+    ld a, 24
+    ld [wBossDash], a
+    ret
+
+; Sparisce e ricompare a 18..33 px dal giocatore (verme, kraken)
+Burrow:
+    ld a, 40
+    ld [wBossHide], a
+    ld a, [wPX]
+    call .near
+    ld c, BOSS_MAXX
+    call ClampPix
+    ld [wBossX], a
+    ld a, [wPY]
+    call .near
+    ld c, BOSS_MAXY
+    call ClampPix
+    ld [wBossY], a
+    ret
+; a = coordinata del giocatore -> a + 16 +- (18..33), per ClampPix
+.near
+    add 16 - 4
+    ld c, a
+    call Rand
+    and 15
+    add 18
+    ld b, a
+    call Rand
+    rrca
+    ld a, c
+    jr c, .neg
+    add b
+    ret nc
+    ld a, $FF
+    ret
+.neg
+    sub b
+    ret nc
+    xor a
+    ret
+
+; Cavaliere: ogni tanto si gira verso il giocatore
+KnightTurn:
     ld hl, wBossTurn
     ld a, [hl]
     and a
@@ -358,14 +497,14 @@ BossSword:
     ld a, [wBossInv]
     and a
     ret nz
-    ld a, [wBossT]
-    cp 3
+    ld a, [wBossTh]
+    cp TERR_SHADOW
     jr nz, .notShadow
     call BossLit
     ret nz                      ; nel buio la spada la attraversa
     jr .hit
 .notShadow
-    cp 2
+    cp TERR_BOLT
     jr nz, .hit
     ; Cavaliere: di fronte para
     ld a, [wFacing]
@@ -519,8 +658,8 @@ DrawBoss:
     and 2
     jp nz, .hide
 .noBlink
-    ld a, [wBossT]
-    cp 3
+    ld a, [wBossTh]
+    cp TERR_SHADOW
     jr nz, .show
     push hl
     call BossLit
@@ -548,13 +687,7 @@ DrawBoss:
     ld b, a
     jr .anim
 .bigT
-    dec a
-    ld b, T_KING
-    jr z, .anim
-    dec a
-    ld b, T_KNIGHT
-    jr z, .still
-    ld b, T_SHADOW
+    ld b, T_BOSS
 .anim
     ld a, [wFrame]
     and 16
@@ -601,8 +734,8 @@ DrawBoss:
     cp 4
     jr nz, .q
     ; scudo del cavaliere
-    ld a, [wBossT]
-    cp 2
+    ld a, [wBossTh]
+    cp TERR_BOLT
     jr nz, .noShield
     ld a, [wBossDie]
     and a
@@ -660,18 +793,17 @@ BossFinish:
     ld a, [wBossT]
     cp BT_MINI
     jp nc, MiniFinish
-    ld c, a
-    ld a, 1
-.sh
-    dec c
-    jr z, .bit
-    add a
-    jr .sh
-.bit
-    ld b, a
-    ld a, [wBosses]
-    or b
-    ld [wBosses], a
+    call BossBit
+    or [hl]
+    ld [hl], a
+    ld a, [wBossTh]
+    cp TERR_SWAMP
+    jr nz, .noSplit             ; il rospo si divide in due melme
+    ld a, MT_SLIME
+    call SummonMon
+    ld a, MT_SLIME
+    call SummonMon
+.noSplit
     xor a
     ld [wBossT], a
     ld hl, wShadowOAM + BOSS_OAM * 4
@@ -759,7 +891,15 @@ wBossFace:  ds 1
 wBossHit::  ds 1
 wBossDie:   ds 1
 wBossHide:  ds 1
-wBosses::   ds 1                ; boss sconfitti (salvato)
+wBosses::   ds 2                ; boss sconfitti: bit k (salvato)
+wBossK:     ds 1                ; castello del boss
+wBossTh:    ds 1                ; tema (terreno), $FF per i mini boss
+wBossAb1:   ds 1
+wBossP1:    ds 1
+wBossAb2:   ds 1
+wBossP2:    ds 1
+wBossTimer2: ds 1
+wProjTile:: ds 1                ; tile dei proiettili (ossa o del boss)
 wDarkRoom:: ds 1                ; stanza sempre buia
 wBossDmg:   ds 1                ; mezzi cuori tolti al contatto
 wBossStep:  ds 1                ; mezzi cuori per cuore della barra
@@ -934,6 +1074,10 @@ MiniAbility:
     ret
 .throw
     ld [hl], 80
+    ; fall-through
+
+; Proiettile verso il giocatore, nella direzione principale
+BossShoot:
     call BossDelta              ; d = |dx|, e = |dy|
     ld a, d
     cp e

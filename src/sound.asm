@@ -146,7 +146,11 @@ SelectMusic::
     cp BT_MINI
     ld b, SONG_GUARDIAN
     jr nc, .play
-    add SONG_KING - 1
+    ld a, [wBossTh]             ; boss: il brano dipende dal tema
+    ld hl, BossSongTab
+    call AddAToHL
+    ld a, [hl]
+    add SONG_KING
     jp PlayMusic
 .noBoss
     call CurCellMask

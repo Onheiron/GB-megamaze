@@ -8,7 +8,7 @@ DEF TOOLB_PICK    EQU 2     ; piccone: rompe i massi
 ; =============================================================================
 ;
 ; Il mondo si rigenera dal seme, quindi si salva pochissimo:
-;   $A000  "MZ06"                       firma (cambia se cambia il formato)
+;   $A000  "MZ07"                       firma (cambia se cambia il formato)
 ;   $A004  campi di SaveFields, in ordine
 ;   $A0FF  checksum dei campi
 ;   $A100  1250 byte: un bit per stanza (forziere aperto)
@@ -65,11 +65,11 @@ SaveFields:
     dw wSwordDmg
     db 1
     dw wBosses
-    db 1
+    db 2
     dw 0
 
 SaveMagic:
-    db "MZ06"
+    db "MZ07"
 
 RamOn:
     ld a, CART_RAM_ON
