@@ -29,7 +29,8 @@ DEF MAZE_TW   EQU L2_W * 2 + 1   ; 19
 DEF MAZE_TH   EQU L2_H * 2 + 1   ; 17
 DEF HUD_ROW   EQU 17
 DEF GAME_SCX  EQU 252       ; -4 px: centra le 19 colonne nei 160 px
-DEF STEP_FRAMES EQU 4       ; 4 frame x 2 px = 1 tile
+DEF WALK_FRAMES EQU 8       ; camminata: 8 frame x 1 px = 1 tile
+DEF RUN_FRAMES  EQU 4       ; corsa (B tenuto): 4 frame x 2 px
 DEF OAMF_PRI   EQU $80      ; sprite dietro ai colori 1-3 dello sfondo
 DEF OAMF_XFLIP EQU $20
 DEF ITEM_TX    EQU L2_W     ; oggetto (chiave/stella) nella cella centrale (4,3)
@@ -51,6 +52,7 @@ wPY:        ds 1
 wDX:        ds 1
 wDY:        ds 1
 wSteps:     ds 1
+wStepHalf:  ds 1
 wNTX:       ds 1
 wNTY:       ds 1
 wTmp:       ds 1
@@ -514,14 +516,22 @@ TryMove:
     ld a, [wWalkPhase]
     xor 1
     ld [wWalkPhase], a
+    ; B tenuto: corsa (2 px per frame), altrimenti camminata (1 px)
+    ldh a, [hJoyHeld]
+    bit PADB_B, a
+    ld a, WALK_FRAMES
+    jr z, .walk
+    sla b
+    sla c
+    ld a, RUN_FRAMES
+.walk
+    ld [wSteps], a
+    srl a
+    ld [wStepHalf], a
     ld a, b
-    add a
     ld [wDX], a
     ld a, c
-    add a
     ld [wDY], a
-    ld a, STEP_FRAMES
-    ld [wSteps], a
     ret
 
 ; a = tile del buffer in (wNTX, wNTY). Usa de, hl.
@@ -721,9 +731,12 @@ CurCellIndex:
 
 ; Sprite 0 = omino. Posa "passo" a meta' movimento, poi "fermo".
 UpdateBallSprite:
+    ld a, [wStepHalf]
+    ld d, a
     ld a, [wSteps]
-    cp 2
-    ld d, 0                 ; d = 0 fermo, 1 passo
+    cp d
+    ld d, 0                 ; d = 0 fermo, 1 passo (prima meta' del passo)
+    jr z, .pose
     jr c, .pose
     inc d
 .pose
