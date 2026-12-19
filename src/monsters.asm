@@ -225,6 +225,14 @@ SetupMonsters:
     ld a, [wBossT]
     and a
     jr z, .normal
+    cp BT_MINI
+    jr c, .arena
+    ; guardiano: un mostro in meno attorno
+    dec c
+    ld a, c
+    call InitMonsters
+    jp InitBoss
+.arena
     xor a                   ; nell'arena solo il boss (e chi evoca)
     call InitMonsters
     jp InitBoss

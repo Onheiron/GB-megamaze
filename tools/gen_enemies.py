@@ -74,6 +74,28 @@ add16('SHADOW', shadow)
 add16('SHADOW_B', shadow[:13] + ['0333033333303330', '0033003003003300',
                                  '0003000000003000'])
 
+
+# mini boss: i nemici normali ingranditi 2x (guardiani delle radure)
+def big(rows):
+    out = []
+    for r in rows:
+        w = ''.join(ch * 2 for ch in r)
+        out += [w, w]
+    return out
+
+
+small = dict(tiles)
+devil = ['03000030', '03300330', '03333330', '33133133',
+         '33333333', '03311330', '00333300', '03300330']
+devil_b = ['00000000', '03000030', '03300330', '33333333',
+           '33133133', '33311333', '03333330', '33000033']
+for name, a, b in (('BDEVIL', devil, devil_b),
+                   ('BBAT', small['BAT'], small['BAT_B']),
+                   ('BSLIME', small['SLIME'], small['SLIME_B']),
+                   ('BSKEL', small['SKEL'], small['SKEL_B'])):
+    add16(name, big(a))
+    add16(name + '_B', big(b))
+
 print('; Generato da tools/gen_enemies.py: non modificare a mano')
 for i, (name, _) in enumerate(tiles):
     if not name.endswith(('_1', '_2', '_3')) and not name.endswith('_B') \

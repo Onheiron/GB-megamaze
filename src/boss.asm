@@ -12,6 +12,17 @@
 ;                                   sparisce e ricompare altrove
 ; I boss sconfitti sono bit di wBosses (salvato). Morendo nella stanza il
 ; boss ricomincia con la salute piena.
+;
+; Mini boss (tipi 4..7): nelle radure, dal livello MINI_MIN_LEVEL, puo'
+; esserci un guardiano: la variante grande (16x16) del nemico tipico del
+; bioma. Si muove come un nemico normale ma solo dove ci sta tutto (resta
+; nelle zone larghe), tranne il pipistrello che vola.
+;   4 diavolo grande    ogni tanto scatta a velocita' doppia
+;   5 pipistrello gr.   vola sopra i muri, veloce
+;   6 melma grande      lenta; sconfitta si divide in due melme
+;   7 scheletro grande  lancia ossi verso il giocatore
+; Salute 4x quella dei nemici (max 60), un mezzo cuore di forza in piu'.
+; Sconfitto da' una pozione e non torna (un bit per stanza in SRAM).
 ; =============================================================================
 
 DEF BOSS_OAM    EQU 9           ; 9..12 corpo, 13 scudo
@@ -19,6 +30,11 @@ DEF BOSS_INV    EQU 24
 DEF BOSS_DIE    EQU 40
 DEF BOSS_MAXX   EQU (MAZE_TW - 3) * 8   ; 128: resta nelle tile 1..17
 DEF BOSS_MAXY   EQU (MAZE_TH - 3) * 8   ; 112
+DEF BT_MINI     EQU 4           ; primo tipo di mini boss (4 + MT_*)
+DEF MINI_MIN_LEVEL EQU 4
+DEF MINI_P      EQU 160         ; su 256: radure con un guardiano
+DEF MINI_HP_MAX EQU 60
+DEF TAG_MINI    EQU $E3
 
 SECTION "Boss code", ROMX
 
@@ -29,14 +45,12 @@ BossTab:
     db 40, 3, 4, 1
     db 50, 4, 5, 0
 
-; hl = riga di BossTab del boss corrente
-BossRow:
-    ld a, [wBossT]
-    dec a
-    add a
-    add a
-    ld hl, BossTab
-    jp AddAToHL
+; MiniBoss: tile per tipo, maschera di movimento
+MiniTab:
+    db T_BDEVIL, 1
+    db T_BBAT, 0
+    db T_BSLIME, 1
+    db T_BSKEL, 1
 
 ; -> a = boss della stanza corrente (0 nessuno), anche se gia' sconfitto
 BossRoomType::
@@ -99,7 +113,7 @@ PrepareBoss:
     ld [wDarkRoom], a
     call BossRoomType
     and a
-    ret z
+    jp z, PrepareMini
     ld b, a
     ld c, a
     ld a, 1
@@ -125,13 +139,32 @@ PrepareBoss:
     ret
 
 InitBoss:
-    call BossRow
-    ld a, [hl]
+    ld a, [wBossT]
+    cp BT_MINI
+    jr c, .big
+    call InitMini
+    jr .common
+.big
+    dec a
+    add a
+    add a
+    ld hl, BossTab
+    call AddAToHL
+    ld a, [hl+]
     ld [wBossHP], a
+    ld a, [hl+]
+    ld [wBossDmg], a
+    ld a, [hl+]
+    ld [wBossStep], a
+    ld a, [hl]
+    ld [wBossMask], a
     ld a, 8 * 8
     ld [wBossX], a
     ld a, 3 * 8
     ld [wBossY], a
+.common
+    xor a
+    ld [wBossDash], a
     ld a, 60                    ; un attimo di respiro
     ld [wBossInv], a
     ld a, 150
@@ -179,6 +212,8 @@ UpdateBoss:
 
 BossAbility:
     ld a, [wBossT]
+    cp BT_MINI
+    jp nc, MiniAbility
     cp 2
     jr z, .knight
     ld hl, wBossTimer
@@ -243,13 +278,26 @@ BossDelta:
     ret
 
 BossMoveStep:
-    call BossRow
-    inc hl
-    inc hl
-    inc hl
+    ld a, [wBossDash]
+    and a
+    jr z, .noDash
+    dec a
+    ld [wBossDash], a
+    call .once                  ; scatto: due passi a frame
+    jr .once
+.noDash
+    ld a, [wBossMask]
+    ld b, a
     ld a, [wFrame]
-    and [hl]
+    and b
     ret nz
+.once
+    ld a, [wBossT]
+    cp BT_MINI
+    jr c, .free
+    cp BT_MINI + MT_BAT
+    jp nz, MiniWalk
+.free
     ld a, [wPX]
     add 16 - 4
     ld c, BOSS_MAXX
@@ -281,9 +329,7 @@ BossContact:
     ld a, e
     cp 11
     ret nc
-    call BossRow
-    inc hl
-    ld a, [hl]
+    ld a, [wBossDmg]
     jp HurtBy
 
 BossSword:
@@ -372,6 +418,10 @@ BossLit:
 
 ; Re: un diavoletto in uno slot libero, sulla tile del boss
 SummonDevil:
+    xor a                       ; MT_DEVIL
+; a = tipo: un mostro in uno slot libero, sulla tile del boss
+SummonMon:
+    ld [wMtmp], a
     ld hl, wMon
     ld b, MON_N
 .find
@@ -417,6 +467,10 @@ SummonDevil:
     ld [hl+], a                 ; wCHP
     ld [hl], 20                 ; wCStun
     ASSERT wCStun - wCur == 9
+    ld de, wCType - wCStun
+    add hl, de
+    ld a, [wMtmp]
+    ld [hl], a
     ret
 
 ; Ombra: sparisce e ricompare lontano dal giocatore
@@ -477,6 +531,20 @@ DrawBoss:
     ld [wMtmp], a
     jr nz, .tiles
     ld a, [wBossT]
+    cp BT_MINI
+    jr c, .bigT
+    sub BT_MINI
+    add a
+    ld de, MiniTab
+    add e
+    ld e, a
+    adc d
+    sub e
+    ld d, a
+    ld a, [de]
+    ld b, a
+    jr .anim
+.bigT
     dec a
     ld b, T_KING
     jr z, .anim
@@ -585,6 +653,8 @@ ShieldTab:                      ; dy, dx dello scudo per N, E, S, W
 ; Boss sconfitto: compare la chiave (o la stella)
 BossFinish:
     ld a, [wBossT]
+    cp BT_MINI
+    jp nc, MiniFinish
     ld c, a
     ld a, 1
 .sh
@@ -641,10 +711,8 @@ DrawBossBar:
     call PutChar
     xor a
     ld [wFontOfs], a
-    call BossRow
-    inc hl
-    inc hl
-    ld c, [hl]                  ; passo
+    ld a, [wBossStep]
+    ld c, a                     ; passo
     ld b, 0                     ; soglia
     ld l, 10
 .seg
@@ -682,3 +750,341 @@ wBossDie:   ds 1
 wBossHide:  ds 1
 wBosses::   ds 1                ; boss sconfitti (salvato)
 wDarkRoom:: ds 1                ; stanza sempre buia
+wBossDmg:   ds 1                ; mezzi cuori tolti al contatto
+wBossStep:  ds 1                ; mezzi cuori per cuore della barra
+wBossMask:  ds 1                ; si muove nei frame con (wFrame & mask) = 0
+wBossDash:  ds 1                ; frame di scatto rimasti
+
+; =============================================================================
+; Mini boss
+; =============================================================================
+SECTION "Mini boss code", ROMX
+
+; PrepareBoss in una stanza senza boss: un guardiano nella radura?
+PrepareMini:
+    ld a, [wHasClear]
+    and a
+    ret z
+    ld a, [wLevel]
+    cp MINI_MIN_LEVEL
+    ret c
+    call IsMiniBeaten
+    ret nz
+    ld a, [wGX]
+    ld c, a
+    ld a, [wGY]
+    ld d, a
+    ld b, TAG_MINI
+    call SeedRng
+    call Rand
+    cp MINI_P
+    ret nc
+    ; un posto 3x3 libero lontano dal giocatore
+    ld a, 40
+    ld [wMtmp], a
+.try
+    ld b, MAZE_TW - 4
+    call RandMod
+    add 2
+    ld [wMiniTX], a
+    ld b, MAZE_TH - 4
+    call RandMod
+    add 2
+    ld [wMiniTY], a
+    call Fits3
+    jr nz, .next
+    ; lontano dall'ingresso
+    ld a, [wMiniTX]
+    add a
+    add a
+    add a
+    ld b, a
+    ld a, [wPX]
+    call DiffAbs
+    cp 48
+    jr nc, .found
+    ld a, [wMiniTY]
+    add a
+    add a
+    add a
+    ld b, a
+    ld a, [wPY]
+    call DiffAbs
+    cp 48
+    jr nc, .found
+.next
+    ld hl, wMtmp
+    dec [hl]
+    jr nz, .try
+    ret
+.found
+    ; il tipo: quello che comparirebbe li' (dipende dal bioma)
+    ld a, [wMiniTX]
+    add a
+    add a
+    add a
+    ld [wCX], a
+    ld a, [wMiniTY]
+    add a
+    add a
+    add a
+    ld [wCY], a
+    call PickType
+    add BT_MINI
+    ld [wBossT], a
+    ret
+
+; nz se una delle 3x3 tile attorno a (wMiniTX, wMiniTY) non e' pavimento
+Fits3:
+    ld a, [wMiniTY]
+    dec a
+    ld c, a
+    ld e, 3
+.row
+    ld a, [wMiniTX]
+    dec a
+    ld b, a
+    ld d, 3
+.col
+    push de
+    call ClsAt
+    pop de
+    and a                       ; TC_FLOOR
+    ret nz
+    inc b
+    dec d
+    jr nz, .col
+    inc c
+    dec e
+    jr nz, .row
+    xor a
+    ret
+
+; InitBoss per un mini boss
+InitMini:
+    ; salute: 4x quella dei mostri, al massimo MINI_HP_MAX
+    ld a, [wMonHP]
+    add a
+    add a
+    cp MINI_HP_MAX
+    jr c, .hp
+    ld a, MINI_HP_MAX
+.hp
+    ld [wBossHP], a
+    ; passo della barra: salute / 10 arrotondato in su
+    add 9
+    ld b, 10
+    call DivB
+    ld [wBossStep], a
+    ld a, [wMonDmg]
+    inc a
+    ld [wBossDmg], a
+    ld a, [wBossT]
+    sub BT_MINI
+    add a
+    inc a
+    ld hl, MiniTab
+    call AddAToHL
+    ld a, [hl]
+    ld [wBossMask], a
+    ; in alto a sinistra del 3x3, centrato
+    ld a, [wMiniTX]
+    dec a
+    add a
+    add a
+    add a
+    add 4
+    ld [wBossX], a
+    ld a, [wMiniTY]
+    dec a
+    add a
+    add a
+    add a
+    add 4
+    ld [wBossY], a
+    ld a, 90
+    ld [wBossTimer], a
+    ret
+
+MiniAbility:
+    ld hl, wBossTimer
+    dec [hl]
+    ret nz
+    cp BT_MINI + MT_DEVIL
+    jr z, .dash
+    cp BT_MINI + MT_SKEL
+    jr z, .throw
+    ld [hl], 200
+    ret
+.dash
+    ld [hl], 120
+    ld a, 20
+    ld [wBossDash], a
+    ret
+.throw
+    ld [hl], 80
+    call BossDelta              ; d = |dx|, e = |dy|
+    ld a, d
+    cp e
+    jr c, .vert
+    ld e, 0
+    ld a, [wMsx]
+    and a
+    ld d, PROJ_SPD
+    jr z, .go
+    ld d, -PROJ_SPD
+    jr .go
+.vert
+    ld d, 0
+    ld a, [wMsy]
+    and a
+    ld e, PROJ_SPD
+    jr z, .go
+    ld e, -PROJ_SPD
+.go
+    ld a, [wBossX]
+    add 4
+    ld b, a
+    ld a, [wBossY]
+    add 4
+    ld c, a
+    jp SpawnProj
+
+; Un passo verso il giocatore, solo dove il corpo (16x16) ci sta
+MiniWalk:
+    ld a, [wPX]
+    add 16 - 4
+    ld c, BOSS_MAXX
+    call ClampPix
+    ld b, a
+    ld a, [wBossX]
+    ld c, 1
+    call Approach
+    ld b, a
+    ld a, [wBossY]
+    ld c, a
+    push bc
+    call BodyFits
+    pop bc
+    jr nz, .noX
+    ld a, b
+    ld [wBossX], a
+.noX
+    ld a, [wPY]
+    add 16 - 4
+    ld c, BOSS_MAXY
+    call ClampPix
+    ld b, a
+    ld a, [wBossY]
+    ld c, 1
+    call Approach
+    ld c, a
+    ld a, [wBossX]
+    ld b, a
+    push bc
+    call BodyFits
+    pop bc
+    ret nz
+    ld a, c
+    ld [wBossY], a
+    ret
+
+; b, c = posizione in pixel del corpo -> z se gli angoli stanno sul pavimento
+; (un po' di margine: la testa puo' sporgere sui muri)
+BodyFits:
+    ld a, b
+    add 2
+    ld [wMiniL], a
+    add 11
+    ld [wMiniR], a
+    ld a, c
+    add 6
+    call .rowAt
+    ret nz
+    ld a, c
+    add 15
+.rowAt
+    rrca
+    rrca
+    rrca
+    and 31
+    ld e, a                     ; tile y
+    ld a, [wMiniL]
+    call .at
+    ret nz
+    ld a, [wMiniR]
+.at
+    push bc
+    rrca
+    rrca
+    rrca
+    and 31
+    ld b, a
+    ld c, e
+    push de
+    call ClsAt
+    pop de
+    pop bc
+    and a                       ; TC_FLOOR
+    ret z
+    cp TC_GATE_OPEN
+    ret
+
+; Mini boss sconfitto: pozione, bit in SRAM, la melma si divide
+MiniFinish:
+    ld a, [wBossT]
+    cp BT_MINI + MT_SLIME
+    jr nz, .noSplit
+    ld a, MT_SLIME
+    call SummonMon
+    ld a, [wBossX]
+    add 8
+    ld [wBossX], a
+    ld a, MT_SLIME
+    call SummonMon
+.noSplit
+    xor a
+    ld [wBossT], a
+    ld hl, wShadowOAM + BOSS_OAM * 4
+    call DrawBoss.hide
+    call MiniBit
+    ld b, a
+    call RamOn
+    ld a, [hl]
+    or b
+    ld [hl], a
+    call RamOff
+    ld a, [wPotions]
+    cp MAX_POTIONS
+    jr nc, .full
+    inc a
+    ld [wPotions], a
+.full
+    call SaveGame
+    call DrawHUD
+    ld hl, strMiniDown
+    jp ShowToast
+
+; nz se il guardiano di questa stanza e' gia' stato sconfitto
+IsMiniBeaten:
+    call MiniBit
+    ld b, a
+    call RamOn
+    ld a, [hl]
+    and b
+    push af
+    call RamOff
+    pop af
+    ret
+
+MiniBit:
+    ld de, SAVE_MINI
+    jp RoomBit
+
+strMiniDown: db "GUARDIAN BEATEN", 0
+
+SECTION "Mini boss vars", WRAM0
+wMiniTX:    ds 1
+wMiniTY:    ds 1
+wMiniL:     ds 1
+wMiniR:     ds 1

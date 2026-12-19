@@ -22,6 +22,8 @@ DEF SAVE_SUM     EQU _SRAM + $FF
 DEF SAVE_CHESTS  EQU _SRAM + $100
 DEF CHEST_BYTES  EQU (L0_W * L1_W * L0_H * L1_H) / 8   ; 1250
 DEF SAVE_TELE    EQU _SRAM + $600   ; n, poi n voci (gx, gy, livello, bioma)
+DEF SAVE_MINI    EQU _SRAM + $700   ; un bit per stanza: guardiano sconfitto
+    ASSERT SAVE_MINI + CHEST_BYTES <= _SRAM + $2000
 DEF TELE_MAX     EQU 14
     ASSERT SAVE_CHESTS + CHEST_BYTES <= SAVE_TELE
 
@@ -210,6 +212,10 @@ ClearChests:
     ld bc, CHEST_BYTES
     xor a
     call Memset
+    ld hl, SAVE_MINI
+    ld bc, CHEST_BYTES
+    xor a
+    call Memset
     xor a
     ld [SAVE_TELE], a           ; nessuna pietra del teletrasporto attiva
     jp RamOff
@@ -217,6 +223,9 @@ ClearChests:
 ; Bit della stanza corrente nel registro dei forzieri:
 ; hl = byte in SRAM, a = maschera. Stanza = gy * 100 + gx.
 ChestBit:
+    ld de, SAVE_CHESTS
+; de = base del registro -> hl = byte in SRAM, a = maschera della stanza
+RoomBit::
     ld a, [wGY]
     ld l, a
     ld h, 0
@@ -246,7 +255,6 @@ ChestBit:
     rr l
     srl h
     rr l
-    ld de, SAVE_CHESTS
     add hl, de
     ld a, 1
     inc b
