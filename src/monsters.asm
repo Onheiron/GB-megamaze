@@ -191,6 +191,15 @@ SetupMonsters:
     call DivB
     inc a
     ld [wMonDmg], a
+    ; di notte uno in piu'
+    ld a, [wPhase]
+    cp PH_NIGHT
+    jr nz, .day
+    ld a, c
+    cp MON_N
+    jr nc, .day
+    inc c
+.day
     ld a, c
     jp InitMonsters
 

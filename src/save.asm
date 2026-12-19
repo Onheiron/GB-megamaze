@@ -1,3 +1,8 @@
+; Strumenti (bit di wTools)
+DEF TOOLB_LANTERN EQU 0     ; lanterna: di notte la luce arriva piu' lontano
+DEF TOOLB_RAFT    EQU 1     ; zattera: si cammina sull'acqua
+DEF TOOLB_PICK    EQU 2     ; piccone: rompe i massi
+
 ; =============================================================================
 ; save.asm - salvataggio nella RAM a batteria della cartuccia (MBC1, 8 KB)
 ; =============================================================================

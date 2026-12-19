@@ -1,0 +1,479 @@
+; =============================================================================
+; Giorno e notte
+;
+; wClock (salvato) = ora del giorno (0..255) + giorno (byte alto). Un "tic"
+; ogni 120 frame (2 s): un giorno dura ~8.5 minuti, di cui ~2.7 di notte.
+; Le fasi cambiano la palette del fondo (BGP); di notte la stanza e' buia
+; tranne un cerchio attorno all'omino: le tile fuori dal cerchio sono
+; sostituite in VRAM (nera, penombra sul bordo). wBGBuf resta quello vero.
+;
+; Le scritture in VRAM a LCD acceso passano da una coda svuotata nel VBlank
+; (FlushVQ), al massimo VQ_PER_FRAME per frame: niente accessi alla VRAM
+; fuori dal VBlank, come serve sull'hardware vero.
+; =============================================================================
+
+DEF CLOCK_FRAMES EQU 120
+DEF START_HOUR   EQU 12         ; nuova partita: mattina
+DEF PH_DAY    EQU 0
+DEF PH_NIGHT  EQU 3
+DEF VQ_PER_FRAME EQU 30
+DEF VQ_LIMIT  EQU 253           ; 84 voci da 3 byte in una pagina
+DEF NO_REPAINT EQU $FF
+
+; fase per ogni ottavo di ora (wClock >> 3)
+PhaseTab:
+    db 1                        ; alba
+    db 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    db 1, 2                     ; tramonto
+    db 3, 3, 3, 3, 3, 3, 3, 3, 3, 3
+    db 2, 1                     ; prima dell'alba
+    ASSERT @ - PhaseTab == 32
+; BG: colore 0 = prato, 1 = bianco, 2 = grigio scuro, 3 = nero
+PalTab:
+    db %11100001                ; giorno: 0 grigio chiaro, 1 bianco
+    db %11100101                ; il bianco diventa grigio chiaro
+    db %11111001                ; prato grigio scuro, grigio scuro -> nero
+    db %11100101                ; notte (dentro il cerchio di luce)
+SqTab:
+    db 0, 1, 4, 9, 16, 25
+
+; -> a = wPhase = fase dell'ora corrente
+ComputePhase:
+    ld a, [wClock]
+    rrca
+    rrca
+    rrca
+    and 31
+    ld hl, PhaseTab
+    call AddAToHL
+    ld a, [hl]
+    ld [wPhase], a
+    ret
+
+SetDayPalette:
+    ld a, [PalTab]
+    ldh [rBGP], a
+    ret
+
+; BGP secondo wPhase
+SetPalette:
+    ld a, [wPhase]
+    ld hl, PalTab
+    call AddAToHL
+    ld a, [hl]
+    ldh [rBGP], a
+    ret
+
+; Raggio della luce (con la lanterna e' piu' ampio)
+SetLightRadius:
+    ld a, [wTools]
+    bit TOOLB_LANTERN, a
+    ld bc, (5 << 8) | 10
+    ld a, 3
+    jr z, .set
+    ld bc, (17 << 8) | 26
+    ld a, 5
+.set
+    ld [wLightH], a
+    ld a, b
+    ld [wLitR2], a
+    ld a, c
+    ld [wPenR2], a
+    ret
+
+; -> b, c = tile dell'omino (quella di arrivo se sta camminando)
+PlayerTile:
+    ld a, [wSteps]
+    and a
+    jr z, .still
+    ld a, [wNTX]
+    ld b, a
+    ld a, [wNTY]
+    ld c, a
+    ret
+.still
+    ld a, [wPX]
+    srl a
+    srl a
+    srl a
+    ld b, a
+    ld a, [wPY]
+    srl a
+    srl a
+    srl a
+    ld c, a
+    ret
+
+VQReset:
+    xor a
+    ld [wVQHead], a
+    ld [wVQTail], a
+    ret
+
+; Da chiamare a LCD spento, dopo aver copiato wBGBuf in VRAM: fase,
+; palette e buio immediato se e' notte.
+ApplyPhaseNow:
+    call ComputePhase
+    call SetPalette
+    call SetLightRadius
+    call VQReset
+    ld a, NO_REPAINT
+    ld [wRepaint], a
+    call PlayerTile
+    ld a, b
+    ld [wLCX], a
+    ld a, c
+    ld [wLCY], a
+    ld a, [wPhase]
+    cp PH_NIGHT
+    ret nz
+    ld c, 0
+.row
+    ld b, 0
+.col
+    call DesiredTile
+    push af
+    call ScrnAddr
+    pop af
+    ld [hl], a
+    inc b
+    ld a, b
+    cp MAZE_TW
+    jr nz, .col
+    inc c
+    ld a, c
+    cp MAZE_TH
+    jr nz, .row
+    ret
+
+; Un frame di gioco: avanza l'orologio; al cambio di fase cambia palette e,
+; se si entra o si esce dalla notte, ridisegna la stanza riga per riga.
+TickClock:
+    ld hl, wClockF
+    inc [hl]
+    ld a, [hl]
+    cp CLOCK_FRAMES
+    ret c
+    ld [hl], 0
+    ld hl, wClock
+    inc [hl]
+    jr nz, .noDay
+    inc hl
+    inc [hl]
+.noDay
+    ld a, [wPhase]
+    ld [wTmp], a
+    call ComputePhase
+    ld b, a
+    ld a, [wTmp]
+    cp b
+    ret z
+    call SetPalette
+    ; notte <-> non notte?
+    ld a, [wTmp]
+    cp PH_NIGHT
+    ld a, [wPhase]
+    jr z, .wasNight
+    cp PH_NIGHT
+    ret nz
+    jr .repaint
+.wasNight
+    cp PH_NIGHT
+    ret z
+.repaint
+    call SetLightRadius
+    call PlayerTile
+    ld a, b
+    ld [wLCX], a
+    ld a, c
+    ld [wLCY], a
+    call VQReset
+    xor a
+    ld [wRepaint], a
+    ret
+
+; Ridisegno progressivo: una riga per frame, quando la coda e' vuota
+RepaintStep:
+    ld a, [wRepaint]
+    cp MAZE_TH
+    ret nc
+    ld c, a
+    ld a, [wVQTail]
+    and a
+    ret nz
+    ld b, 0
+.col
+    call DesiredTile
+    call Enqueue
+    inc b
+    ld a, b
+    cp MAZE_TW
+    jr nz, .col
+    ld a, [wRepaint]
+    inc a
+    cp MAZE_TH
+    jr c, .ok
+    ld a, NO_REPAINT
+.ok
+    ld [wRepaint], a
+    ret
+
+; L'omino inizia un passo verso (wNTX, wNTY): di notte si spostano le tile
+; che cambiano fra il cerchio vecchio e quello nuovo.
+LightMove:
+    ld a, [wPhase]
+    cp PH_NIGHT
+    ret nz
+    ld a, [wLCX]
+    ld [wOX], a
+    ld a, [wLCY]
+    ld [wOY], a
+    ; riquadro che contiene i due cerchi, dentro la stanza
+    ld a, [wNTX]
+    ld b, a
+    ld a, [wOX]
+    call .lo
+    ld [wBX0], a
+    ld a, [wNTX]
+    ld b, a
+    ld a, [wOX]
+    ld c, MAZE_TW - 1
+    call .hi
+    ld [wBX1], a
+    ld a, [wNTY]
+    ld b, a
+    ld a, [wOY]
+    call .lo
+    ld [wBY0], a
+    ld a, [wNTY]
+    ld b, a
+    ld a, [wOY]
+    ld c, MAZE_TH - 1
+    call .hi
+    ld [wBY1], a
+    ld a, [wBY0]
+    ld c, a
+.row
+    ld a, [wBX0]
+    ld b, a
+.col
+    ld a, [wOX]
+    ld [wLCX], a
+    ld a, [wOY]
+    ld [wLCY], a
+    call DClass
+    ld [wTmp], a
+    ld a, [wNTX]
+    ld [wLCX], a
+    ld a, [wNTY]
+    ld [wLCY], a
+    call DClass
+    ld hl, wTmp
+    cp [hl]
+    jr z, .same
+    call ClassTile
+    call Enqueue
+.same
+    ld a, [wBX1]
+    cp b
+    jr z, .rowEnd
+    inc b
+    jr .col
+.rowEnd
+    ld a, [wBY1]
+    cp c
+    jr z, .done
+    inc c
+    jr .row
+.done
+    ld a, [wNTX]
+    ld [wLCX], a
+    ld a, [wNTY]
+    ld [wLCY], a
+    ret
+; a, b -> min(a, b) - H, almeno 0
+.lo
+    cp b
+    jr c, .lo1
+    ld a, b
+.lo1
+    ld hl, wLightH
+    sub [hl]
+    ret nc
+    xor a
+    ret
+; a, b -> max(a, b) + H, al massimo c
+.hi
+    cp b
+    jr nc, .hi1
+    ld a, b
+.hi1
+    ld hl, wLightH
+    add [hl]
+    cp c
+    ret c
+    ld a, c
+    ret
+
+; b = x, c = y -> a = 0 illuminata, 1 penombra, 2 buia (rispetto a wLCX/wLCY).
+; Conserva bc.
+DClass:
+    ld a, [wLCX]
+    sub b
+    jr nc, .dx
+    cpl
+    inc a
+.dx
+    cp 6
+    jr nc, .dark
+    ld hl, SqTab
+    call AddAToHL
+    ld e, [hl]
+    ld a, [wLCY]
+    sub c
+    jr nc, .dy
+    cpl
+    inc a
+.dy
+    cp 6
+    jr nc, .dark
+    ld hl, SqTab
+    call AddAToHL
+    ld a, [hl]
+    add e
+    ld e, a
+    ld a, [wLitR2]
+    cp e
+    ld a, 0
+    ret nc
+    ld a, [wPenR2]
+    cp e
+    ld a, 1
+    ret nc
+.dark
+    ld a, 2
+    ret
+
+; b, c -> a = tile da mostrare
+DesiredTile:
+    ld a, [wPhase]
+    cp PH_NIGHT
+    jr nz, ClassTile.buf
+    call DClass
+    ; fall-through
+; a = classe -> tile (0: quella del buffer in b, c)
+ClassTile:
+    and a
+    jr z, .buf
+    dec a
+    ld a, T_PEN
+    ret z
+    ld a, T_BLACK
+    ret
+.buf
+    ld l, c
+    ld h, 0
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    ld a, l
+    add b
+    ld l, a
+    ld de, wBGBuf
+    add hl, de
+    ld a, [hl]
+    ret
+
+; b, c -> hl = _SCRN0 + c * 32 + b. Usa a.
+ScrnAddr:
+    ld l, c
+    ld h, 0
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    ld a, l
+    add b
+    ld l, a
+    ld a, h
+    add HIGH(_SCRN0)
+    ld h, a
+    ret
+
+; a = tile per (b, c) -> in coda. Conserva bc. Se la coda e' piena la si
+; svuota e si ridisegna tutta la stanza.
+Enqueue:
+    push af
+    call ScrnAddr
+    ld d, h
+    ld e, l
+    ld a, [wVQTail]
+    cp VQ_LIMIT
+    jr nc, .full
+    ld l, a
+    ld h, HIGH(wVQ)
+    ld [hl], e
+    inc l
+    ld [hl], d
+    inc l
+    pop af
+    ld [hl], a
+    inc l
+    ld a, l
+    ld [wVQTail], a
+    ret
+.full
+    pop af
+    call VQReset
+    ld [wRepaint], a            ; a = 0: ridisegno da capo
+    ret
+
+; Nel VBlank: scrive in VRAM fino a VQ_PER_FRAME tile dalla coda
+FlushVQ:
+    ld a, [wVQTail]
+    ld b, a
+    ld a, [wVQHead]
+    cp b
+    ret z
+    ld l, a
+    ld h, HIGH(wVQ)
+    ld c, VQ_PER_FRAME
+.l
+    ld e, [hl]
+    inc l
+    ld d, [hl]
+    inc l
+    ld a, [hl]
+    inc l
+    ld [de], a
+    ld a, l
+    cp b
+    jp z, VQReset
+    dec c
+    jr nz, .l
+    ld [wVQHead], a
+    ret
+
+SECTION "VRAM queue", WRAM0, ALIGN[8]
+wVQ:      ds 256
+
+SECTION "Day/night vars", WRAM0
+wClockF:  ds 1
+wPhase::  ds 1
+wRepaint: ds 1
+wVQHead:  ds 1
+wVQTail:  ds 1
+wLCX:      ds 1
+wLCY:      ds 1
+wOX:      ds 1
+wOY:      ds 1
+wBX0:     ds 1
+wBX1:     ds 1
+wBY0:     ds 1
+wBY1:     ds 1
+wLightH:  ds 1
+wLitR2:   ds 1
+wPenR2:   ds 1

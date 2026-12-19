@@ -43,6 +43,7 @@ INCLUDE "biome.asm"
 INCLUDE "monsters.asm"
 INCLUDE "save.asm"
 INCLUDE "feature.asm"
+INCLUDE "daynight.asm"
 
 SECTION "Shadow OAM", WRAM0, ALIGN[8]
 wShadowOAM: ds 160
@@ -273,9 +274,7 @@ Start:
     call Memcpy
 
     call LoadGraphics
-    ; BG: colore 0 = grigio chiaro (prato), 1 = bianco, 2 = grigio scuro, 3 = nero
-    ld a, %11100001
-    ldh [rBGP], a
+    call SetDayPalette
     ; OBJ: 1 = bianco, 2 = grigio scuro, 3 = nero
     ld a, %11100000
     ldh [rOBP0], a
@@ -382,8 +381,9 @@ NewGame:
     ld [wTools], a
     ld [wPotions], a
     ld [wBItem], a
-    ld [wClock], a
     ld [wClock+1], a
+    ld a, START_HOUR
+    ld [wClock], a
     ld a, MAX_HP
     ld [wHearts], a
     call ClearChests
@@ -443,6 +443,9 @@ DrawCursor:
 GameLoop:
     call WaitVBlank
     call FlushHUD           ; subito, finche' siamo nel VBlank
+    call FlushVQ
+    call TickClock
+    call RepaintStep
     ld hl, wFrame
     inc [hl]
     call ReadJoypad
@@ -611,7 +614,7 @@ TryMove:
     ld [wDX], a
     ld a, c
     ld [wDY], a
-    ret
+    jp LightMove
 
 ; a = tile del buffer in (wNTX, wNTY). Usa de, hl.
 TileAtNT:
@@ -756,6 +759,7 @@ LoadScreen:
     call RegionItem
     ld [wItem], a
 .noItem
+    call ComputePhase       ; (di notte c'e' un mostro in piu')
     call SetupMonsters
     call SaveGame
     ; fall-through
@@ -768,6 +772,7 @@ ShowGameScreen:
     ld de, _SCRN0
     ld bc, BUF_W * BUF_ROWS
     call Memcpy
+    call ApplyPhaseNow
     ld a, GAME_SCX
     ldh [rSCX], a
     xor a
@@ -1319,6 +1324,7 @@ BlinkLoop:
 MapScreenCommon:
     push hl
     call LCDOff
+    call SetDayPalette
     call LoadTextTiles
     call ClearBGMap
     call HideSprites
@@ -1449,6 +1455,7 @@ ShowWorldMap:
 ; -----------------------------------------------------------------------------
 Win:
     call LCDOff
+    call SetDayPalette
     call LoadTextTiles
     call ClearBGMap
     call HideSprites
