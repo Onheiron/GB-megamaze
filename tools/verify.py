@@ -1,11 +1,12 @@
-"""Verifica completa del mondo (PyBoy): chiama le routine di generazione della
-ROM per tutte le 100 regioni e le 10.000 schermate e controlla che:
+"""Verifica completa del mondo (PyBoy): legge il labirinto 100x100 generato
+dalla ROM (nella RAM della cartuccia), chiama le routine di generazione per
+tutte le 10.000 schermate e controlla che:
 
-- ogni regione abbia un castello a rombo di raggio 2 lontano dal bordo;
-- dentro la regione, la parte fuori dai castelli sia connessa senza passare
-  per i castelli, e ogni castello sia connesso al suo interno e abbia cancelli;
-- tutto il mondo esterno ai castelli sia un'unica componente (niente zone
-  isolate dai castelli chiusi);
+- i 10 castelli siano quadrati 5x5 dentro il mondo, lontani fra loro, con il
+  centro nella fascia di distanza dalla partenza prevista;
+- fuori dai castelli il labirinto sia un albero di tutte le stanze esterne
+  (connesso anche con tutti i castelli chiusi), ogni castello sia connesso al
+  suo interno e abbia due cancelli, e il bordo del mondo sia chiuso;
 - ogni schermata abbia un varco esattamente sui lati aperti della sua cella,
   un cancello solo sul confine dei castelli, e sia tutta percorribile;
 - i varchi di due schermate vicine coincidano;
@@ -33,9 +34,12 @@ M = pb.memory
 seed = int(sys.argv[1]) if len(sys.argv) > 1 else 1
 pb.tick(200 + seed, False)
 pb.button('start')
-pb.tick(5, False)
-while not M[0xFF40] & 0x80:   # NewGame finito: LCD di nuovo acceso
-    pb.tick(1, False)
+for _ in range(2):            # schermata "BUILDING WORLD", poi la prima stanza
+    pb.tick(5, False)
+    while M[0xFF40] & 0x80:
+        pb.tick(1, False)
+    while not M[0xFF40] & 0x80:
+        pb.tick(1, False)
 pb.tick(5, False)
 R = pb.register_file
 TRAP = sym['DebugTrap']
@@ -93,12 +97,20 @@ def ref_biome(seeds, ox, oy, tx, ty):
     return b1
 
 
-CASTLES = None
+CASTLES = [(M[sym['wCastleG'] + 2 * i], M[sym['wCastleG'] + 2 * i + 1]) for i in range(10)]
+
+
+def castle_at(gx, gy):
+    for i, (cx, cy) in enumerate(CASTLES):
+        if abs(gx - cx) <= 2 and abs(gy - cy) <= 2:
+            return i
+    return None
 
 
 def ref_level(gx, gy):
-    e = [(max(1, abs(gx - cx) + abs(gy - cy) - 2) * (128 + i + i // 4), i + 1)
-         for i, (cx, cy) in enumerate(CASTLES)]
+    anch = [(gx + gy, 1)] + [(abs(gx - cx) + abs(gy - cy) - 3, 10 * (i + 1))
+                             for i, (cx, cy) in enumerate(CASTLES)]
+    e = [(max(1, d) * (128 + 12 * j), lv) for j, (d, lv) in enumerate(anch)]
     lim = min(min(t[0] for t in e) * 4, 0xFFFF)
     sw = swl = 0
     for ei, li in e:
@@ -115,77 +127,86 @@ seed_abs = {}
 errors = []
 
 
-def castle_idx(rx, ry):
-    return M[sym['wCastleRank'] + ry * 16 + rx]
-
-
-G = {}          # (gx, gy) -> bit della cella di livello 1
-castle = {}     # (gx, gy) -> indice regione se stanza di castello
-edges = {}
+G = {}          # (gx, gy) -> lati aperti (dai piani di bit della SRAM)
+castle = {}     # (gx, gy) -> indice del castello
 border = {}     # (gx, gy, lato) -> classi delle tile del bordo (senza angoli)
 feat_abs = {}   # tile globale -> macchia
 from collections import Counter
 feat_count = Counter()
 
 M[sym['wKeys']] = 0
-ORDER = [M[sym['wCastleOrd'] + i] for i in range(100)]
-if ORDER[0] != 0 or sorted(ORDER) != sorted(ry * 16 + rx for ry in range(10) for rx in range(10)):
-    errors.append(('ordine castelli', ORDER))
-for i in range(99):
-    a, b = ORDER[i], ORDER[i + 1]
-    if abs((a >> 4) - (b >> 4)) + abs((a & 15) - (b & 15)) != 1:
-        errors.append(('castelli non adiacenti', i, a, b))
-    if castle_idx(a & 15, a >> 4) != i:
-        errors.append(('rank', i))
-CASTLES = [(M[sym['wCastleG'] + 2 * i], M[sym['wCastleG'] + 2 * i + 1]) for i in range(100)]
-for ry in range(10):
-    for rx in range(10):
-        M[sym['wRegX']] = rx
-        M[sym['wRegY']] = ry
-        call('GenRegion')
-        l1 = [rd('wL1', i) for i in range(100)]
-        mask = [rd('wCMask', i) for i in range(100)]
-        cx, cy = rd('wCastleCX'), rd('wCastleCY')
-        if not (3 <= cx <= 6 and 3 <= cy <= 6):
-            errors.append(('centro', rx, ry, cx, cy))
-        exp = [1 if abs(x - cx) + abs(y - cy) <= 2 else 0 for y in range(10) for x in range(10)]
-        if mask != exp:
-            errors.append(('maschera', rx, ry))
-        # componenti dentro / fuori senza attraversare il confine
-        for part in (0, 1):
-            cells = {i for i in range(100) if mask[i] == part}
-            st = next(iter(cells)); seen = {st}; q = [st]
-            while q:
-                i = q.pop(); x, y = i % 10, i // 10
-                for b, dx, dy in ((E, 1, 0), (W, -1, 0), (S, 0, 1), (N, 0, -1)):
-                    if l1[i] & b and 0 <= x + dx < 10 and 0 <= y + dy < 10:
-                        j = i + dx + dy * 10
-                        if j in cells and j not in seen:
-                            seen.add(j); q.append(j)
-            if seen != cells:
-                errors.append(('regione non connessa', rx, ry, 'castello' if part else 'fuori'))
-        ngates = sum(1 for i in range(100) for b, d in ((E, 1), (S, 10))
-                     if l1[i] & b and i + d < 100 and (b != E or i % 10 < 9) and mask[i] != mask[i + d])
-        if ngates == 0:
-            errors.append(('nessun cancello', rx, ry))
-        for i in range(100):
-            G[(rx * 10 + i % 10, ry * 10 + i // 10)] = l1[i]
-            if mask[i]:
-                castle[(rx * 10 + i % 10, ry * 10 + i // 10)] = (rx, ry)
-        # schermate
-        for sy in range(10):
-            for sx in range(10):
-                M[sym['wScrX']] = sx
-                M[sym['wScrY']] = sy
+M[0x0000] = 0x0A
+RAM = [M[0xA000 + i] for i in range(0x2000)]
+M[0x0000] = 0
+
+
+def pbit(base, x, y):
+    i = y * 100 + x
+    return (RAM[base + i // 8] >> (i % 8)) & 1
+
+
+for gy in range(100):
+    for gx in range(100):
+        b = 0
+        if pbit(0xC00, gx, gy): b |= E
+        if pbit(0x1100, gx, gy): b |= S
+        if gx > 0 and pbit(0xC00, gx - 1, gy): b |= W
+        if gy > 0 and pbit(0x1100, gx, gy - 1): b |= N
+        G[(gx, gy)] = b
+        c = castle_at(gx, gy)
+        if c is not None:
+            castle[(gx, gy)] = c
+
+# posizioni dei castelli
+for k, (cx, cy) in enumerate(CASTLES):
+    if not (3 <= cx <= 96 and 3 <= cy <= 96):
+        errors.append(('castello fuori', k, cx, cy))
+    for j in range(k):
+        if abs(cx - CASTLES[j][0]) + abs(cy - CASTLES[j][1]) < 16:
+            errors.append(('castelli vicini', j, k))
+    if not (12 + 16 * k <= cx + cy <= 36 + 16 * k):
+        print('nota: castello', k, 'fuori fascia (ripiego)', cx + cy)
+print('castelli:', CASTLES)
+print('distanze fra castelli consecutivi:',
+      [abs(CASTLES[k][0] - CASTLES[k - 1][0]) + abs(CASTLES[k][1] - CASTLES[k - 1][1]) for k in range(1, 10)])
+# interni e cancelli
+for k, (cx, cy) in enumerate(CASTLES):
+    cells = {p for p, c in castle.items() if c == k}
+    if len(cells) != 25:
+        errors.append(('castello non 5x5', k, len(cells)))
+    st = (cx, cy); seen = {st}; q = [st]
+    while q:
+        x, y = q.pop()
+        for b, dx, dy in ((E, 1, 0), (W, -1, 0), (S, 0, 1), (N, 0, -1)):
+            p = (x + dx, y + dy)
+            if G[(x, y)] & b and p in cells and p not in seen:
+                seen.add(p); q.append(p)
+    if seen != cells:
+        errors.append(('castello non connesso', k))
+    gates = [(p, d) for p in cells for b, d in ((E, (1, 0)), (W, (-1, 0)), (S, (0, 1)), (N, (0, -1)))
+             if G[p] & b and (p[0] + d[0], p[1] + d[1]) not in cells]
+    if len(gates) != 2 or len({d for _, d in gates}) != 2:
+        errors.append(('cancelli', k, gates))
+
+for gy in range(100):
+    for gx in range(100):
+        if True:
+            if True:
+                M[sym['wGX']] = gx
+                M[sym['wGY']] = gy
                 call('GenScreen')
                 call('RenderScreen')
-                gx, gy = rx * 10 + sx, ry * 10 + sy
                 buf = lambda x, y: M[sym['wBGBuf'] + y * 32 + x]
                 ox0, oy0 = gx * 19, gy * 17
-                bits = l1[sy * 10 + sx]
+                bits = G[(gx, gy)]
+                if M[sym['wPBits']] != bits:
+                    errors.append(('wPBits', gx, gy))
+                incastle = castle_at(gx, gy)
+                if M[sym['wCurCastle']] != (255 if incastle is None else incastle):
+                    errors.append(('wCurCastle', gx, gy))
                 lines = {'N': [(x, 0) for x in range(19)], 'S': [(x, 16) for x in range(19)],
                          'W': [(0, y) for y in range(17)], 'E': [(18, y) for y in range(17)]}
-                nb = {'N': (sx, sy - 1), 'S': (sx, sy + 1), 'W': (sx - 1, sy), 'E': (sx + 1, sy)}
+                nb = {'N': (gx, gy - 1), 'S': (gx, gy + 1), 'W': (gx - 1, gy), 'E': (gx + 1, gy)}
                 cls = lambda x, y: CLASS[buf(x, y)]
                 walk = lambda c: c in (0, 1, 3)
                 for d, b in zip('NESW', (N, E, S, W)):
@@ -196,11 +217,10 @@ for ry in range(10):
                                                 'l' if cls(*p) == 6 else 'x' for p in line)
                     gaps = [p for p in line if walk(cls(*p))]
                     nx, ny = nb[d]
-                    inside = 0 <= nx < 10 and 0 <= ny < 10
-                    castle_side = inside and mask[ny * 10 + nx] != mask[sy * 10 + sx]
+                    castle_side = castle_at(nx, ny) != incastle
                     if bits & b and not gaps:
                         errors.append(('varco mancante', gx, gy, d))
-                    if castle_side or mask[sy * 10 + sx]:
+                    if castle_side or incastle is not None:
                         # verso o dentro un castello: esattamente i varchi di Eller
                         if len(gaps) != (1 if bits & b else 0):
                             errors.append(('varchi castello', gx, gy, d, gaps))
@@ -212,7 +232,7 @@ for ry in range(10):
                 for fy in range(19):
                     for fx in range(21):
                         v = M[sym['wFeat'] + fy * 32 + fx]
-                        if mask[sy * 10 + sx] or (gx, gy) == (0, 0):
+                        if incastle is not None or (gx, gy) == (0, 0):
                             continue
                         key = (ox0 + fx - 1, oy0 + fy - 1)
                         if feat_abs.setdefault(key, v) != v:
@@ -224,7 +244,7 @@ for ry in range(10):
                 # livello
                 lv = M[sym['wLevel']]
                 levels[(gx, gy)] = lv
-                want = (castle_idx(rx, ry) + 1) if mask[sy * 10 + sx] else ref_level(gx, gy)
+                want = 10 * (incastle + 1) if incastle is not None else ref_level(gx, gy)
                 if lv != want:
                     errors.append(('livello', gx, gy, lv, want))
                 # biomi: semi condivisi e campo per tile
@@ -258,7 +278,8 @@ for ry in range(10):
                             seen.add(p); q.append(p)
                 if seen != fl:
                     errors.append(('schermata non connessa', gx, gy))
-    print('riga di regioni', ry, 'errori finora', len(errors), flush=True)
+    if gy % 10 == 9:
+        print('righe', gy + 1, 'errori finora', len(errors), flush=True)
 
 # mappe del mondo
 try:
@@ -268,15 +289,14 @@ try:
     for (x, y), lv in levels.items():
         t = (lv - 1) / 99
         im.putpixel((x, y), (int(40 + 215 * t), int(200 - 170 * t), int(255 - 215 * t)))
-    for (x, y), r in castle.items():
-        if (x - CASTLES[castle_idx(*r)][0]) == 0 and (y - CASTLES[castle_idx(*r)][1]) == 0:
-            im.putpixel((x, y), (255, 255, 255))
+    for cx, cy in CASTLES:
+        im.putpixel((cx, cy), (255, 255, 255))
     im = im.resize((600, 600), Image.NEAREST)
     from PIL import ImageDraw
-    dr = ImageDraw.Draw(im)   # percorso dei castelli, dal primo all'ultimo
-    pts = [(cx * 6 + 3, cy * 6 + 3) for cx, cy in CASTLES]
-    dr.line(pts, fill=(255, 255, 255), width=1)
-    dr.ellipse((pts[0][0] - 5, pts[0][1] - 5, pts[0][0] + 5, pts[0][1] + 5), outline=(255, 255, 255))
+    dr = ImageDraw.Draw(im)   # castelli numerati
+    for k, (cx, cy) in enumerate(CASTLES):
+        dr.rectangle(((cx - 2) * 6, (cy - 2) * 6, (cx + 3) * 6 - 1, (cy + 3) * 6 - 1), outline=(255, 255, 255))
+        dr.text(((cx + 3) * 6 + 2, (cy - 2) * 6), str(k + 1), fill=(255, 255, 255))
     im.save(os.path.join(ROOT, 'build', 'levels.png'))
     pal = [(46, 125, 50), (27, 94, 32), (230, 200, 120), (85, 110, 70), (235, 240, 250),
            (130, 120, 110), (200, 90, 140), (60, 30, 30), (120, 200, 230), (170, 160, 140)]
@@ -304,8 +324,12 @@ for (x, y), b in G.items():
     if (x == 0 and b & W) or (x == 99 and b & E) or (y == 0 and b & N) or (y == 99 and b & S):
         errors.append(('bordo del mondo aperto', x, y))
 
-# il mondo fuori dai castelli e' un'unica componente
+# il mondo fuori dai castelli e' un albero connesso
 outside = {p for p in G if p not in castle}
+nedges = sum(bool(b & E and (x + 1, y) in outside) + bool(b & S and (x, y + 1) in outside)
+             for (x, y), b in G.items() if (x, y) in outside)
+if nedges != len(outside) - 1:
+    errors.append(('esterno non e\' un albero', nedges, len(outside)))
 st = (0, 0); seen = {st}; q = [st]
 while q:
     x, y = q.pop()

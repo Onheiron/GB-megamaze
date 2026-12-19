@@ -81,11 +81,12 @@ wFontOfs:   ds 1            ; 0 = font normale, FONT_INV = font invertito
 wFrame:     ds 1
 wCounter:   ds 2
 wMarkY:     ds 1
+wMapX0:     ds 1
+wMapY0:     ds 1
 wItem:      ds 1            ; oggetto nella schermata (ITEM_*)
 wHudDirty:  ds 1
 wEntryPX:   ds 1            ; dove si rinasce se si perdono tutti i cuori
 wEntryPY:   ds 1
-wMeMask:    ds 1
 wGateBits:  ds 1
 wGateTile:  ds 1
 wTmp2:      ds 1
@@ -402,13 +403,10 @@ NewGame:
     ld a, [wCounter+1]
     add b
     ld [wWorldSeed+1], a
-    call LCDOff
     call StartWorld
     xor a
-    ld [wRegX], a
-    ld [wRegY], a
-    ld [wScrX], a
-    ld [wScrY], a
+    ld [wGX], a
+    ld [wGY], a
     ld [wKeys], a
     ld [wTools], a
     ld [wPotions], a
@@ -430,7 +428,6 @@ NewGame:
     jr EnterGame
 
 ContinueGame:
-    call LCDOff
     call LoadGame
     call StartWorld
     ld a, [wEntryPX]
@@ -449,17 +446,25 @@ EnterGame:
     ld [wSword], a
     ld [wToast], a
     ld [wTeleReq], a
-    ld a, $FF
-    ld [wLoadedRegX], a
-    ld [wLoadedRegY], a
     call LoadScreen
     jr GameLoop
 
-; Mondo dal seme: labirinto di livello 0, ordine e centri dei castelli
+; Mondo dal seme: castelli, labirinto 100x100 (nella SRAM), interni dei castelli.
+; Ci vuole quasi due secondi: intanto lo schermo dice che cosa succede.
 StartWorld:
+    call LCDOff
+    call ClearBGMap
+    call HideSprites
+    xor a
+    ldh [rSCX], a
+    ldh [rSCY], a
+    ld hl, strBuilding
+    ld de, _SCRN0 + 8 * 32 + 3
+    call PrintStr
+    call LCDOn
+    call PlaceCastles
     call GenWorld
-    call BuildCastleOrder
-    jp BuildCastleTable
+    jp CarveCastles
 
 ; ">" davanti alla voce scelta del menu del titolo
 DrawCursor:
@@ -730,64 +735,36 @@ CheckItem:
     pop af
     jp GiveTool             ; alcuni castelli danno anche uno strumento
 
-; --- Uscite: aggiorna coordinate (con passaggio di regione) e ricarica -----
+; --- Uscite: aggiorna le coordinate e ricarica ------------------------------
 ExitEast:
-    ld a, [wScrX]
-    inc a
-    cp L1_W
-    jr nz, .s
-    ld hl, wRegX
+    ld hl, wGX
     inc [hl]
-    xor a
-.s
-    ld [wScrX], a
     xor a
     ld [wPX], a
     jp LoadScreen
 
 ExitWest:
-    ld a, [wScrX]
-    dec a
-    cp $FF
-    jr nz, .s
-    ld hl, wRegX
+    ld hl, wGX
     dec [hl]
-    ld a, L1_W - 1
-.s
-    ld [wScrX], a
     ld a, (MAZE_TW - 1) * 8
     ld [wPX], a
     jp LoadScreen
 
 ExitSouth:
-    ld a, [wScrY]
-    inc a
-    cp L1_H
-    jr nz, .s
-    ld hl, wRegY
+    ld hl, wGY
     inc [hl]
-    xor a
-.s
-    ld [wScrY], a
     xor a
     ld [wPY], a
     jp LoadScreen
 
 ExitNorth:
-    ld a, [wScrY]
-    dec a
-    cp $FF
-    jr nz, .s
-    ld hl, wRegY
+    ld hl, wGY
     dec [hl]
-    ld a, L1_H - 1
-.s
-    ld [wScrY], a
     ld a, (MAZE_TH - 1) * 8
     ld [wPY], a
     jp LoadScreen
 
-; Rigenera (se serve) la regione, poi la schermata, e la mostra.
+; Genera la schermata (wGX, wGY) e la mostra.
 LoadScreen:
     call LCDOff
     xor a
@@ -796,37 +773,12 @@ LoadScreen:
     ld [wEntryPX], a
     ld a, [wPY]
     ld [wEntryPY], a
-    ld a, [wLoadedRegX]
-    ld b, a
-    ld a, [wRegX]
-    cp b
-    jr nz, .gen
-    ld a, [wLoadedRegY]
-    ld b, a
-    ld a, [wRegY]
-    cp b
-    jr z, .skip
-.gen
-    call GenRegion
-    ld a, [wRegX]
-    ld [wLoadedRegX], a
-    ld a, [wRegY]
-    ld [wLoadedRegY], a
-.skip
     call GenScreen
     call RenderScreen
     ; oggetto e mostri
     xor a
     ld [wItem], a
-    ld a, [wCastleCX]
-    ld b, a
-    ld a, [wScrX]
-    cp b
-    jr nz, .noItem
-    ld a, [wCastleCY]
-    ld b, a
-    ld a, [wScrY]
-    cp b
+    call AtCastleCenter
     jr nz, .noItem
     call RegionItem
     ld [wItem], a
@@ -856,21 +808,32 @@ ShowGameScreen:
     call UpdateBallSprite
     jp LCDOn
 
-; a = 1 se la schermata corrente e' una stanza di castello
+; a = 1 se la schermata corrente e' una stanza di castello, altrimenti 0
 CurCellMask:
-    call CurCellIndex
-    ld hl, wCMask
-    call AddAToHL
-    ld a, [hl]
+    ld a, [wCurCastle]
+    cp $FF
+    ld a, 0
+    ret z
+    inc a
     ret
 
-; a = indice della schermata corrente nella regione
-CurCellIndex:
-    ld a, [wScrY]
-    call Mul10
+; z se la schermata corrente e' il centro del suo castello
+AtCastleCenter:
+    call CurCellMask
+    and a
+    jr z, .no
+    ld a, [wCastleCX]
     ld b, a
-    ld a, [wScrX]
-    add b
+    ld a, [wGX]
+    cp b
+    ret nz
+    ld a, [wCastleCY]
+    ld b, a
+    ld a, [wGY]
+    cp b
+    ret
+.no
+    inc a                   ; nz
     ret
 
 ; Sprite 0 = omino. Posa "passo" a meta' movimento, poi "fermo".
@@ -1218,88 +1181,79 @@ PutNum2:
 ; Il varco sul bordo (unica tile non-albero di quel lato) diventa un cancello,
 ; chiuso se il giocatore non ha la chiave di quel castello.
 PlaceGates:
-    call CurCellIndex
-    ld c, a
-    ld hl, wCMask
-    call AddAToHL
-    ld a, [hl]
-    ld [wMeMask], a
-    ld hl, wL1
-    ld a, c
-    call AddAToHL
-    ld a, [hl]
+    ld a, [wPBits]
     ld [wGateBits], a
-    push bc
-    call IsCastleClosed
-    pop bc
-    ld a, T_GATE
-    jr c, .closed
-    ld a, T_GATE_OPEN
-.closed
-    ld [wGateTile], a
-    ; N
-    ld a, [wGateBits]
     bit 0, a
     jr z, .noN
-    ld a, [wScrY]
-    and a
-    jr z, .noN
-    ld a, c
-    sub L1_W
-    call MaskDiffers
+    ld de, $00FF            ; d = dx 0, e = dy -1
+    call GateSide
     jr z, .noN
     ld hl, wBGBuf
     ld de, 1
     ld b, MAZE_TW
     call GateOnLine
 .noN
-    ; S
     ld a, [wGateBits]
     bit 2, a
     jr z, .noS
-    ld a, [wScrY]
-    cp L1_H - 1
-    jr z, .noS
-    ld a, c
-    add L1_W
-    call MaskDiffers
+    ld de, $0001
+    call GateSide
     jr z, .noS
     ld hl, wBGBuf + (MAZE_TH - 1) * BUF_W
     ld de, 1
     ld b, MAZE_TW
     call GateOnLine
 .noS
-    ; W
     ld a, [wGateBits]
     bit 3, a
     jr z, .noW
-    ld a, [wScrX]
-    and a
-    jr z, .noW
-    ld a, c
-    dec a
-    call MaskDiffers
+    ld de, $FF00
+    call GateSide
     jr z, .noW
     ld hl, wBGBuf
     ld de, BUF_W
     ld b, MAZE_TH
     call GateOnLine
 .noW
-    ; E
     ld a, [wGateBits]
     bit 1, a
     ret z
-    ld a, [wScrX]
-    cp L1_W - 1
-    ret z
-    ld a, c
-    inc a
-    call MaskDiffers
+    ld de, $0100
+    call GateSide
     ret z
     ld hl, wBGBuf + MAZE_TW - 1
     ld de, BUF_W
     ld b, MAZE_TH
-    ; fall-through
+    jr GateOnLine
+
+; d = dx, e = dy della stanza vicina -> z se su quel lato non c'e' cancello,
+; altrimenti nz e wGateTile = cancello aperto o chiuso
+GateSide:
+    ld a, [wGX]
+    add d
+    ld b, a
+    ld a, [wGY]
+    add e
+    ld c, a
+    call CastleAt
+    ld d, a
+    ld a, [wCurCastle]
+    cp d
+    ret z                   ; stessa parte: nessun confine
+    cp $FF
+    jr nz, .mine
+    ld a, d                 ; il cancello e' del castello vicino
+.mine
+    ld b, a
+    ld a, [wKeys]
+    cp b
+    ld a, T_GATE
+    jr c, .t
+    ld a, T_GATE_OPEN
+.t
+    ld [wGateTile], a
+    or 1
+    ret
 
 ; hl = inizio del lato, de = passo, b = lunghezza
 GateOnLine:
@@ -1316,44 +1270,16 @@ GateOnLine:
     jr nz, GateOnLine
     ret
 
-; a = indice della cella vicina -> nz se la sua maschera e' diversa
-MaskDiffers:
-    ld hl, wCMask
-    call AddAToHL
-    ld a, [wMeMask]
-    cp [hl]
-    ret
-
 ; -----------------------------------------------------------------------------
-; Mappe (START): regione -> mondo -> gioco
+; Mappe (START): dintorni -> mondo -> gioco
 ; -----------------------------------------------------------------------------
-DEF MAP_COL EQU 5
-DEF MAP_ROW EQU 4
-
-; hl = labirinto 10x10, disegnato con tile a muri sottili
-DrawMap10:
-    ld de, _SCRN0 + MAP_ROW * 32 + MAP_COL
-    ld b, 10
-.r
-    ld c, 10
-.c
-    ld a, [hl+]
-    cpl
-    and $0F
-    add T_MAP
-    ld [de], a
-    inc de
-    dec c
-    jr nz, .c
-    ld a, e
-    add 32 - 10
-    ld e, a
-    jr nc, .nc
-    inc d
-.nc
-    dec b
-    jr nz, .r
-    ret
+DEF MAP_COL EQU 1       ; mappa dei dintorni: 18x11 stanze attorno al giocatore
+DEF MAP_ROW EQU 3
+DEF LMAP_W  EQU 18
+DEF LMAP_H  EQU 11
+DEF WMAP_COL EQU 3      ; mappa del mondo: 14x14 tile, 112 pixel per 100 stanze
+DEF WMAP_ROW EQU 2
+DEF WMAP_T   EQU 14
 
 ; Sprite in cella mappa: hl = &OAM, b = riga, c = colonna, a = tile
 PlaceMapSprite:
@@ -1415,44 +1341,76 @@ MapScreenCommon:
 ShowRegionMap:
     ld hl, strRegion
     call MapScreenCommon
-    ld de, _SCRN0 + 1 * 32 + MAP_COL + 7
-    ld a, [wRegX]
-    call PutDigit
+    ld de, _SCRN0 + 1 * 32 + MAP_COL + 5
+    ld a, [wGX]
+    call PutNum2
     call PutComma
-    ld a, [wRegY]
-    call PutDigit
-    ld hl, wL1
-    call DrawMap10
-    ; stanze di castello in bianco
-    ld hl, wCMask
-    ld de, _SCRN0 + MAP_ROW * 32 + MAP_COL
-    ld b, L1_H
-.cr
-    ld c, L1_W
-.cc
-    ld a, [hl+]
-    and a
-    jr z, .cn
-    ld a, [de]
+    ld a, [wGY]
+    call PutNum2
+    ; finestra attorno al giocatore, dentro il mondo
+    ld a, [wGX]
+    sub LMAP_W / 2
+    jr nc, .x1
+    xor a
+.x1
+    cp WORLD_W - LMAP_W + 1
+    jr c, .x2
+    ld a, WORLD_W - LMAP_W
+.x2
+    ld [wMapX0], a
+    ld a, [wGY]
+    sub LMAP_H / 2
+    jr nc, .y1
+    xor a
+.y1
+    cp WORLD_H - LMAP_H + 1
+    jr c, .y2
+    ld a, WORLD_H - LMAP_H
+.y2
+    ld [wMapY0], a
+    ; stanze a muri sottili, quelle di castello in bianco
+    ld hl, _SCRN0 + MAP_ROW * 32 + MAP_COL
+    ld a, [wMapY0]
+    ld c, a
+    ld e, LMAP_H
+.r
+    push hl
+    ld a, [wMapX0]
+    ld b, a
+    ld d, LMAP_W
+.c
+    push hl
+    call WorldCell
+    cpl
+    and $0F
+    add T_MAP
+    ld l, a
+    call CastleAt
+    inc a
+    ld a, l
+    jr z, .out
     add T_MAPC - T_MAP
-    ld [de], a
-.cn
-    inc de
-    dec c
-    jr nz, .cc
-    ld a, e
-    add 32 - L1_W
-    ld e, a
-    jr nc, .cnc
-    inc d
-.cnc
-    dec b
-    jr nz, .cr
-    ; "CASTLE nn OPEN/LOCKED"
+.out
+    pop hl
+    ld [hl+], a
+    inc b
+    dec d
+    jr nz, .c
+    pop hl
+    ld a, 32
+    call AddAToHL
+    inc c
+    dec e
+    jr nz, .r
+    ; "CASTLE nn OPEN/LOCKED" dentro un castello
+    call CurCellMask
+    and a
+    jr z, .noCastle
     ld hl, strCastle
     ld de, _SCRN0 + 15 * 32 + 2
     call PrintStr
     call CastleIndex
+    inc a
     call PutNum2
     call IsCastleClosed
     ld hl, strOpen
@@ -1460,69 +1418,192 @@ ShowRegionMap:
     ld hl, strLocked
 .st
     call PrintStr
+.noCastle
     ld hl, wShadowOAM + 4
-    ld a, [wScrY]
+    ld a, [wMapX0]
     ld b, a
-    ld a, [wScrX]
+    ld a, [wGX]
+    sub b
     ld c, a
+    ld a, [wMapY0]
+    ld b, a
+    ld a, [wGY]
+    sub b
+    ld b, a
     ld a, T_MARK
     call PlaceMapSprite
-    ; chiave o stella ancora da prendere nel centro del castello
-    call RegionItem
-    and a
-    jr z, .noFlag
-    cp ITEM_STAR
-    ld a, T_STAR
-    jr z, .flag
-    ld a, T_KEY
-.flag
-    push af
-    ld a, [wCastleCY]
-    ld b, a
-    ld a, [wCastleCX]
-    ld c, a
-    pop af
+    ; chiave del prossimo castello e stella dell'ultimo, se sono in vista
+    ld a, [wKeys]
+    cp LAST_CASTLE
+    jr nc, .noKey
+    ld hl, wShadowOAM + 12
+    ld d, T_KEY
+    call LocalMark
+.noKey
+    ld a, LAST_CASTLE
     ld hl, wShadowOAM + 8
-    call PlaceMapSprite
-.noFlag
+    ld d, T_STAR
+    call LocalMark
     ld a, [wShadowOAM + 4]
     ld [wMarkY], a
     call LCDOn
     call BlinkLoop
-    ; fall-through
+    jr ShowWorldMap
 
+; a = castello, d = tile, hl = &OAM: segna il centro se e' nella finestra
+LocalMark:
+    push hl
+    add a
+    ld hl, wCastleG
+    call AddAToHL
+    ld a, [wMapX0]
+    ld b, a
+    ld a, [hl+]
+    sub b
+    ld c, a
+    ld a, [wMapY0]
+    ld b, a
+    ld a, [hl]
+    sub b
+    ld b, a
+    pop hl
+    ld a, c
+    cp LMAP_W
+    ret nc
+    ld a, b
+    cp LMAP_H
+    ret nc
+    ld a, d
+    jp PlaceMapSprite
+
+; Mappa del mondo: una cornice e gli sprite di castelli, chiave, stella e
+; giocatore, in scala (una stanza = 9/8 di pixel)
 ShowWorldMap:
     ld hl, strWorld
     call MapScreenCommon
-    ld hl, wL0
-    call DrawMap10
-    ld hl, wShadowOAM + 4
-    ld a, [wRegY]
+    ld hl, _SCRN0 + WMAP_ROW * 32 + WMAP_COL
+    ld c, 0
+.fr
+    ld b, 0
+.fc
+    ld e, 0
+    ld a, c
+    and a
+    jr nz, .f1
+    set 0, e
+.f1
+    cp WMAP_T - 1
+    jr nz, .f2
+    set 2, e
+.f2
+    ld a, b
+    and a
+    jr nz, .f3
+    set 3, e
+.f3
+    cp WMAP_T - 1
+    jr nz, .f4
+    set 1, e
+.f4
+    ld a, e
+    add T_MAP
+    ld [hl+], a
+    inc b
+    ld a, b
+    cp WMAP_T
+    jr nz, .fc
+    ld a, 32 - WMAP_T
+    call AddAToHL
+    inc c
+    ld a, c
+    cp WMAP_T
+    jr nz, .fr
+    ; castelli (sprite 4..12): pieni quelli conquistati; quello della chiave
+    ; e l'ultimo hanno solo la chiave e la stella
+    ld hl, wShadowOAM + 16
+    ld de, wCastleG
+.k
+    ld a, [de]
     ld b, a
-    ld a, [wRegX]
+    inc de
+    ld a, [de]
     ld c, a
-    ld a, T_MARK
-    call PlaceMapSprite
-    ; regione del castello da aprire (chiave) e dell'ultimo (stella)
+    inc de
+    ld a, e
+    sub LOW(wCastleG) + 2
+    srl a                   ; indice del castello
+    push hl
+    ld hl, wKeys
+    cp [hl]
+    pop hl
+    jr z, .skip             ; (la chiave)
+    ld a, T_CASTLE_S + 1
+    jr c, .spr
+    dec a
+.spr
+    call WorldSprite
+.skip
+    ld a, e
+    cp LOW(wCastleG + LAST_CASTLE * 2)
+    jr nz, .k
+    ASSERT HIGH(wCastleG) == HIGH(wCastleG + NUM_CASTLES * 2)
+    ; stella sull'ultimo, chiave sul prossimo da aprire
+    ld a, [wCastleG + LAST_CASTLE * 2]
+    ld b, a
+    ld a, [wCastleG + LAST_CASTLE * 2 + 1]
+    ld c, a
+    ld hl, wShadowOAM + 8
+    ld a, T_STAR
+    call WorldSprite
     ld a, [wKeys]
     cp LAST_CASTLE
     jr nc, .noKey
-    call CastleRegion
+    add a
+    ld hl, wCastleG
+    call AddAToHL
+    ld a, [hl+]
+    ld b, a
+    ld c, [hl]
     ld hl, wShadowOAM + 12
     ld a, T_KEY
-    call PlaceMapSprite
+    call WorldSprite
 .noKey
-    ld a, LAST_CASTLE
-    call CastleRegion
-    ld hl, wShadowOAM + 8
-    ld a, T_STAR
-    call PlaceMapSprite
+    ld a, [wGX]
+    ld b, a
+    ld a, [wGY]
+    ld c, a
+    ld hl, wShadowOAM + 4
+    ld a, T_MARK
+    call WorldSprite
     ld a, [wShadowOAM + 4]
     ld [wMarkY], a
     call LCDOn
     call BlinkLoop
     call ShowGameScreen
     jp GameLoop
+
+; b = gx, c = gy, a = tile, hl = &OAM -> sprite centrato sulla stanza, hl += 4
+WorldSprite:
+    push af
+    ld a, c
+    srl a
+    srl a
+    srl a
+    add c
+    add 16 + WMAP_ROW * 8 - 3
+    ld [hl+], a
+    ld a, b
+    srl a
+    srl a
+    srl a
+    add b
+    add 8 + WMAP_COL * 8 - 3
+    ld [hl+], a
+    pop af
+    ld [hl+], a
+    xor a
+    ld [hl+], a
+    ret
 
 ; -----------------------------------------------------------------------------
 ; Vittoria
@@ -1557,7 +1638,8 @@ strKeys:   db " K", 0
 strCastle: db "CASTLE ", 0
 strOpen:   db " OPEN", 0
 strLocked: db " LOCKED", 0
-strRegion: db "REGION ", 0
+strRegion: db "ROOM ", 0
 strWorld:  db "WORLD", 0
 strHint:   db "START: NEXT", 0
 strWin:    db "YOU WIN!", 0
+strBuilding: db "BUILDING WORLD", 0

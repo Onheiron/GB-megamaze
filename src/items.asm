@@ -28,9 +28,9 @@ DEF NO_POS       EQU $FF
 
 ; Chiave del castello n (in ordine) -> strumento in regalo
 ToolTab:
-    db 1, TOOLB_LANTERN
-    db 3, TOOLB_PICK
-    db 6, TOOLB_RAFT
+    db 0, TOOLB_LANTERN     ; (indice del castello)
+    db 2, TOOLB_PICK
+    db 4, TOOLB_RAFT
     db $FF
 
 ; b, c -> hl = &wBGBuf[c * 32 + b]. Usa a.

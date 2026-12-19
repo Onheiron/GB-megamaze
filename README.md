@@ -1,7 +1,7 @@
 # MEGAMAZE
 
 Gioco per Game Boy (DMG, il primo modello) scritto in assembly SM83 con [RGBDS](https://rgbds.gbdev.io).
-Muovi un omino con la croce direzionale dentro un labirinto gerarchico generato con l'algoritmo di Eller, fra diavoletti e 100 castelli chiusi da cancelli.
+Muovi un omino con la croce direzionale dentro un labirinto di 100×100 schermate generato con l'algoritmo di Eller, fra diavoletti e 10 castelli chiusi da cancelli.
 
 ## Compilare
 
@@ -31,79 +31,75 @@ Il codice segue le regole del DMG originale, non solo quelle degli emulatori:
 | A | fendente di spada: respinge e stordisce i diavoletti. Davanti a un masso, col piccone, lo rompe |
 | (urtando) | un forziere lo apre; una pietra sacra fa pregare: A un mezzo cuore in più, B mezzo cuore di danno in più; una pietra del teletrasporto apre la lista delle pietre attive (A ci va, B torna) |
 | SELECT | zaino: strumenti, pozioni, giorno. A beve una pozione (cuori pieni), B torna al gioco |
-| START | mappa della regione → mappa del mondo → di nuovo il gioco |
+| START | mappa dei dintorni → mappa del mondo → di nuovo il gioco |
 
 Il gioco si salva da solo a ogni cambio di schermata e quando si apre un forziere. Se c'è un salvataggio, il titolo propone CONTINUE o NEW GAME.
 
-Si parte in alto a sinistra del mondo. Ogni regione contiene un castello. Il primo è aperto; ognuno custodisce al centro la chiave del successivo, e l'ultimo custodisce la stella finale. I diavoletti tolgono mezzo cuore o più al contatto, secondo il livello della stanza. Persi tutti e 3 i cuori, si ricomincia dall'ingresso della schermata, senza perdere le chiavi.
+Si parte in alto a sinistra del mondo. Ci sono 10 castelli sparsi nel labirinto, sempre più lontani dalla partenza. Il primo è aperto; ognuno custodisce al centro la chiave del successivo, e l'ultimo custodisce la stella finale. I diavoletti tolgono mezzo cuore o più al contatto, secondo il livello della stanza. Persi tutti e 3 i cuori, si ricomincia dall'ingresso della schermata, senza perdere le chiavi.
 
-HUD: `LV` livello della stanza, `K` chiavi raccolte, pozioni (se ce ne sono), cuori (anche mezzi, fino a 7 contenitori). Nella mappa della regione il castello è in bianco, con la scritta OPEN o LOCKED. Nella mappa del mondo la chiave indica la regione del prossimo castello da aprire.
+HUD: `LV` livello della stanza, `K` chiavi raccolte, pozioni (se ce ne sono), cuori (anche mezzi, fino a 7 contenitori). La mappa dei dintorni mostra 18×11 stanze attorno al giocatore, con le stanze di castello in bianco (dentro un castello, la scritta OPEN o LOCKED). La mappa del mondo mostra tutti i castelli: pieni quelli conquistati, la chiave sul prossimo da aprire, la stella sull'ultimo.
 
 ## Architettura
 
-### I tre livelli
+### Il mondo: un solo labirinto 100×100
 
 | Livello | Dimensione | Cosa rappresenta una cella |
 |---|---|---|
-| 0, mondo | 10×10 | una regione |
-| 1, regione | 10×10 | una schermata |
-| 2, schermata | 9×8 | un corridoio (19×17 tile, sta nei 20×18 del Game Boy) |
+| mondo | 100×100 | una schermata |
+| schermata | 9×8 | un corridoio (19×17 tile, sta nei 20×18 del Game Boy) |
 
-Sono 10.000 schermate in tutto. Il livello 2 è 9×8 e non 10×10 perché, con muri grandi una tile, un labirinto di N celle occupa 2N+1 tile: 10×10 richiederebbe 21×21 tile, mentre lo schermo ne ha 20×18. La riga 18 contiene l'HUD.
+Sono 10.000 schermate in tutto. La schermata è 9×8 e non 10×10 perché, con muri grandi una tile, un labirinto di N celle occupa 2N+1 tile: 10×10 richiederebbe 21×21 tile, mentre lo schermo ne ha 20×18. La riga 18 contiene l'HUD.
 
-### Niente viene salvato: tutto si rigenera
+Prima c'era un livello intermedio (10×10 regioni di 10×10 schermate, un castello per regione), ma così la strada nel mondo era in pratica il percorso dei castelli. Ora il mondo è un unico labirinto e i castelli si possono mettere dove si vuole.
 
-Ogni labirinto è generato da un PRNG (xorshift16) inizializzato con un **hash di (seme del mondo, livello, coordinate)**. Lo stesso pezzo di mondo si rigenera quindi sempre identico, e in RAM stanno solo tre labirinti:
+### Che cosa sta in memoria
 
-- `wL0`: il mondo, generato una volta a inizio partita;
-- `wL1`: la regione corrente, rigenerata quando si cambia regione;
+Ogni labirinto è generato da un PRNG (xorshift16) inizializzato con un **hash di (seme del mondo, tag, coordinate)**, quindi si rigenera sempre identico:
+
+- il **mondo** (100×100) è troppo grande per la RAM di lavoro: sta nella RAM della cartuccia, in due piani di un bit per stanza (passaggio a est in `$AC00`, passaggio a sud in `$B100`, 1.250 byte ciascuno; nord e ovest si leggono dalla stanza vicina). Si genera all'inizio di ogni partita, anche continuata, in circa 1,8 secondi, mentre lo schermo dice `BUILDING WORLD`;
 - `wL2`: la schermata corrente, rigenerata a ogni passaggio di schermata.
 
 Il seme del mondo nasce dal tempo che il giocatore impiega a premere START, quindi ogni partita è diversa.
 
-### Coerenza fra livelli: le aperture
+### Eller in O(larghezza)
 
-Ogni labirinto figlio è chiuso da muri, tranne sui lati dove la cella genitore è aperta: lì il bordo ha un'apertura. Due celle vicine devono metterla **nella stessa posizione**, ma vengono generate in momenti diversi e non sanno nulla l'una dell'altra.
+Con 100 colonne il `GenEller` delle schermate (un identificatore di insieme per colonna, unioni che rinominano tutta la riga) costerebbe O(W²) per riga. `GenWorld` usa la variante a liste: le celle di uno stesso insieme formano una lista circolare (`L[x]`, `R[x]`, due tabelle allineate a 256 byte). Gli insiemi di una riga non si incrociano mai (il labirinto è planare), quindi x e x+1 sono nello stesso insieme solo se `R[x] = x+1`. Unire due insiemi e togliere una cella dal suo sono quattro scritture. Per ogni cella:
+1. si unisce a caso alla cella a destra, se è di un altro insieme (sull'ultima riga sempre);
+2. se non è l'unica del suo insieme, a caso non scende: si toglie dalla lista e sotto ricomincia da sola.
 
-Per questo la posizione non dipende da nessuna delle due celle ma dal **lato condiviso**. Un lato è identificato sempre dalla cella a ovest/nord più una direzione (E o S), e la posizione dell'apertura è `hash(tag, x, y) mod lunghezza_lato`. Entrambe le celle calcolano lo stesso valore in modo indipendente (`OpenBorders` in `src/maze.asm`).
+I bit casuali escono 7 alla volta da ogni numero del PRNG, e i bit E/S si scrivono in sequenza nei due piani.
 
-La stessa regola vale a ogni livello:
-- livello 0 → 1: un lato aperto fra due regioni diventa un'apertura fra due schermate di confine;
-- livello 1 → 2: un lato aperto fra due schermate (anche di regioni diverse, in coordinate globali 0..99) diventa un varco nel muro di bordo.
+### Coerenza fra schermate: le aperture
 
-Poiché ogni labirinto di Eller è *perfetto* (un albero di copertura), da ogni apertura si raggiungono tutte le altre. Ne segue che l'intero mondo è connesso. I castelli rompono questa proprietà, e la sezione "Castelli" spiega come la si ripristina.
+Ogni schermata è chiusa da muri, tranne sui lati dove la sua stanza del labirinto del mondo è aperta: lì il bordo ha un varco. Due stanze vicine devono metterlo **nella stessa posizione**, ma vengono generate in momenti diversi e non sanno nulla l'una dell'altra.
+
+Per questo la posizione non dipende da nessuna delle due stanze ma dal **lato condiviso**. Un lato è identificato sempre dalla stanza a ovest/nord più una direzione (E o S), e la posizione del varco è `hash(tag, x, y) mod lunghezza_lato`. Entrambe le stanze calcolano lo stesso valore in modo indipendente (`OpenBorders` in `src/maze.asm`).
+
+Poiché ogni labirinto di Eller è *perfetto* (un albero di copertura), da ogni varco si raggiungono tutti gli altri, e l'intero mondo è connesso.
 
 ### Castelli
 
-Ogni regione contiene esattamente un castello: le 13 stanze a distanza di Manhattan ≤ 2 da un centro, cioè un rombo, il "cerchio" di una griglia. Sono 100 castelli e 1.300 stanze. Il centro è un hash della regione, fra 3 e 6, quindi il castello non tocca mai il bordo della regione, e i passaggi fra regioni (scelti al livello 0) non finiscono mai dentro un castello.
+`src/castle.asm`. Sono 10, ognuno un quadrato di 5×5 stanze (250 stanze in tutto). Le posizioni dipendono solo dal seme, e si scelgono a caso con tre regole:
+- il castello k sta a una distanza dalla partenza (gx + gy) fra 12 + 16k e 36 + 16k: si va via via più lontano;
+- non più di 50 passi dal castello precedente, così il prossimo obiettivo non è dall'altra parte del mondo;
+- almeno 16 passi da tutti gli altri.
 
-**Il problema:** il labirinto di Eller è un albero, con un solo percorso fra due stanze qualsiasi. Chiudere un castello taglierebbe fuori tutto ciò che si raggiunge solo attraversandolo.
+Dopo 256 tentativi senza successo cade la seconda regola, dopo 512 anche la prima. Il centro sta fra 3 e 96, quindi attorno a ogni castello c'è sempre almeno un giro di stanze esterne. Così i castelli si allontanano dall'angolo di partenza, ognuno in una direzione diversa, senza un percorso fisso: per arrivare al prossimo bisogna esplorare il labirinto.
 
-**La soluzione** (`GenCastle` in `src/castle.asm`), eseguita dopo la generazione di ogni regione:
-1. si etichettano le componenti connesse, separatamente fuori e dentro il castello, seguendo solo i passaggi che non attraversano il confine;
-2. si aprono muri fra stanze adiacenti dello stesso lato con etichette diverse, finché sia l'esterno sia l'interno sono connessi. Nei primi passaggi si accetta un candidato su 4 a caso, così le aperture alternative sono sparse;
-3. i passaggi rimasti sul confine sono i cancelli. Ce n'è almeno uno, perché l'albero originale collegava il castello al resto.
+**Connettività.** Un labirinto perfetto ha un solo percorso fra due stanze: chiudere un castello taglierebbe fuori tutto ciò che si raggiunge solo attraversandolo. Per questo in `GenWorld` le stanze dei castelli sono **buchi**: non si uniscono a nessuno e nessuno scende in loro, e l'albero copre solo le 9.750 stanze esterne, connesse anche con tutti i castelli chiusi. L'unico caso delicato è una cella sopra un castello che è l'ultima del suo insieme: non può scendere, quindi si unisce per forza alla cella a destra. La catena finisce sempre alla colonna dopo il castello, che può scendere, perché i castelli sono lontani fra loro.
 
-Poiché l'esterno di ogni regione è connesso e contiene tutti i passaggi verso le regioni vicine, l'intero mondo fuori dai castelli è un'unica componente: nessuna zona resta isolata da un castello chiuso.
-
-Nelle schermate, il varco sul bordo fra una stanza di castello e una esterna diventa un cancello. Il cancello è chiuso finché il giocatore non ha la chiave di quel castello. Lo stato è solo un contatore (`wKeys`): il castello *i* è aperto se `i ≤ wKeys`. Il successivo è sempre in una regione adiacente.
-
-**Ordine dei castelli.** È un cammino hamiltoniano casuale sulla griglia 10×10 delle regioni, diverso per ogni partita, che parte dalla regione (0,0) dove comincia il giocatore. Si parte dalla serpentina e si applicano 1.000 mosse *backbite* sull'estremo finale. Si sceglie una regione N vicina all'ultima; se N è in posizione j del cammino, si inverte il tratto da j+1 alla fine. Il risultato resta un cammino con lo stesso inizio. Due tabelle allineate a 256 byte (indice → regione e regione → indice) rendono `CastleIndex` e `CastleRegion` una lettura sola. Il calcolo avviene a inizio partita e dura circa mezzo secondo.
-
-Un ordine casuale ha un costo: regioni confinanti possono avere castelli di indice molto diverso (per esempio 10 e 90). Nessun ordine evita del tutto il problema: su una griglia 10×10, qualunque ordine ha due regioni confinanti con indici distanti almeno 10. La serpentina era quasi ottima (19), ma metteva i livelli a fasce orizzontali.
+Poi `CarveCastles` dà a ogni castello un suo labirinto 5×5 (Eller) e due **cancelli** su due lati diversi, in posizioni casuali. Nelle schermate, il varco fra una stanza di castello e una esterna diventa un cancello, chiuso finché il giocatore non ha la chiave di quel castello. Lo stato è solo un contatore (`wKeys`): il castello *k* è aperto se `k ≤ wKeys`. `CastleAt` dice in quale castello sta una stanza confrontandola con i 10 centri (20 byte).
 
 ### Livelli
 
-Ogni stanza ha un livello da 1 a 100 (`src/level.asm`). Le stanze del castello i hanno livello i+1. Fuori dai castelli il livello è una media dei castelli vicini, pesata con l'inverso della distanza (interpolazione di Shepard):
+Ogni stanza ha un livello da 1 a 100 (`src/level.asm`). Le stanze del castello k hanno livello 10·(k+1). Fuori dai castelli il livello è una media pesata con l'inverso della distanza (interpolazione di Shepard) di 11 ancore: la stanza di partenza, con livello 1, e i 10 castelli:
 
-- d_i: passi dalla stanza al bordo del castello i;
-- e_i = d_i·k_i, con k_i = 128 + i·5/4. I livelli bassi hanno più forza espansiva: il castello 1 ha una portata circa doppia del castello 100;
-- w_i = (4·e1 − e_i) / e_i per i castelli con e_i < 4·e1, dove e1 è il minimo;
-- L = Σw_i·L_i / Σw_i.
+- d_j: passi dalla stanza all'ancora (al bordo del castello), almeno 1;
+- e_j = d_j·k_j, con k_j = 128 + 12·j: le ancore basse hanno più forza espansiva;
+- w_j = (4·e1 − e_j) / e_j per le ancore con e_j < 4·e1, dove e1 è il minimo;
+- L = Σw_j·L_j / Σw_j.
 
-Fra due castelli il peso è proporzionale a 1/e_i, quindi le stanze che li separano formano una progressione lineare fra i due livelli, spostata verso il castello più debole. Il taglio a 4·e1 tiene la media locale e fa entrare ogni castello con peso zero, quindi non ci sono salti dove si incontrano più aree. Fra stanze vicine il livello cambia in media di 1,6. Il salto massimo, circa 30, è il minimo possibile: fra i bordi di due castelli in regioni adiacenti ci sono solo 2 stanze, e se i loro livelli differiscono di 90 la progressione fa passi di 30.
-
-I 100 centri dei castelli si calcolano a inizio partita (200 byte). Il livello di una stanza si calcola quando la si carica.
+Fra due ancore il peso è proporzionale a 1/e_j, quindi le stanze che le separano formano una progressione lineare fra i due livelli. Il taglio a 4·e1 tiene la media locale e fa entrare ogni ancora con peso zero, quindi non ci sono salti dove si incontrano più aree. Fra stanze vicine il livello cambia in media di 0,6, al massimo di 5. Il livello di una stanza si calcola quando la si carica.
 
 ### Biomi
 
@@ -157,9 +153,9 @@ Salute 4 volte quella dei nemici della stanza (massimo 60 mezzi cuori), forza +1
 
 | Boss | Castello | Salute | Danno | Come si combatte |
 |---|---|---|---|---|
-| **Re diavolo** | 10 | 20 | 2 | insegue; ogni ~3 secondi evoca un diavoletto |
-| **Cavaliere scheletro** | 50 | 40 | 3 | ha uno scudo davanti: se lo colpisci di fronte para. Si gira verso di te ogni ~¾ di secondo, quindi bisogna colpirlo di lato o alle spalle |
-| **Ombra** | 100 (con la stella) | 50 | 4 | la stanza è sempre buia, anche di giorno; si vede e si ferisce solo dove c'è luce (due fuochi, due lampioni, il cerchio dell'omino). Ogni ~3 secondi sparisce e ricompare lontano |
+| **Re diavolo** | 3 | 20 | 2 | insegue; ogni ~3 secondi evoca un diavoletto |
+| **Cavaliere scheletro** | 6 | 40 | 3 | ha uno scudo davanti: se lo colpisci di fronte para. Si gira verso di te ogni ~¾ di secondo, quindi bisogna colpirlo di lato o alle spalle |
+| **Ombra** | 10 (con la stella) | 50 | 4 | la stanza è sempre buia, anche di giorno; si vede e si ferisce solo dove c'è luce (due fuochi, due lampioni, il cerchio dell'omino). Ogni ~3 secondi sparisce e ricompare lontano |
 
 Morendo nella stanza il boss ricomincia con la salute piena. I boss sconfitti sono bit salvati nella RAM della cartuccia.
 
@@ -189,7 +185,7 @@ Le stagioni durano 3 giorni ciascuna (primavera, estate, autunno, inverno) e cam
 
 ### Strumenti, forzieri, pozioni
 
-`src/items.asm`. Le chiavi dei castelli 2, 4 e 7 danno anche uno strumento: **lanterna** (luce più ampia di notte), **piccone** (rompe i massi), **zattera** (si cammina sull'acqua, ma non sulla lava). Nessuno strumento serve per finire il gioco, perché i ponti tengono tutto connesso: aprono solo scorciatoie e tesori.
+`src/items.asm`. Le chiavi dei castelli 1, 3 e 5 danno anche uno strumento: **lanterna** (luce più ampia di notte), **piccone** (rompe i massi), **zattera** (si cammina sull'acqua, ma non sulla lava). Nessuno strumento serve per finire il gioco, perché i ponti tengono tutto connesso: aprono solo scorciatoie e tesori.
 
 In circa una stanza su quattro c'è un forziere in un vicolo cieco, a volte chiuso da un masso nel passaggio. Contiene una pozione (massimo 9). Il forziere è solido e sta in fondo a un vicolo cieco, quindi non taglia mai la stanza. Lo stato dei forzieri aperti è un bit per stanza (1.250 byte) nella RAM della cartuccia.
 
@@ -255,9 +251,9 @@ Alla fine di `RenderScreen` si dipinge una mappa della luce fissa per la stanza,
 
 ### Salvataggio
 
-`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori e cuori massimi, danno, strumenti, pozioni, orologio, boss sconfitti), un checksum, i bit di forzieri e pietre (`$A100`), la lista delle pietre del teletrasporto attive (`$A600`) e i bit dei guardiani sconfitti (`$A700`). La firma è `MZ04`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme.
+`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori e cuori massimi, danno, strumenti, pozioni, orologio, boss sconfitti), un checksum, i bit di forzieri e pietre (`$A100`), la lista delle pietre del teletrasporto attive (`$A600`) e i bit dei guardiani sconfitti (`$A700`). La firma è `MZ05`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme, compreso il labirinto del mondo (`$AC00`-`$B5E1`), che sta nella stessa RAM ma non fa parte del salvataggio.
 
-### Algoritmo di Eller
+### Algoritmo di Eller (schermate e interni dei castelli)
 
 `GenEller` costruisce il labirinto una riga alla volta e tiene in memoria solo un identificatore di insieme per colonna (10 byte):
 1. unisce a caso celle adiacenti di insiemi diversi (sull'ultima riga le unisce tutte);
@@ -269,8 +265,8 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 ## File
 
 - `src/main.asm`: avvio, loop di gioco, movimento, transizioni, mappe, schermate titolo e vittoria
-- `src/maze.asm`: PRNG, hash dei semi, Eller, aperture, generazione dei tre livelli
-- `src/castle.asm`: castelli, riparazione della connettività, cancelli, chiavi
+- `src/maze.asm`: PRNG, hash dei semi, Eller, aperture, labirinto del mondo nella RAM della cartuccia, schermate
+- `src/castle.asm`: posizioni dei castelli, interni, cancelli, chiavi
 - `src/level.asm`: livello di ogni stanza
 - `src/biome.asm`: campo dei biomi
 - `src/monsters.asm`: nemici (movimento, spada, comparsa), cuori
@@ -285,8 +281,8 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 - `src/sound.asm`: motore audio (interruzione del timer); `tools/gen_music.py` genera `src/music.inc` (brani, effetti, tabelle)
 - `src/save.asm`: salvataggio nella RAM della cartuccia
 - `tools/gen_gametiles.py`: genera `src/gametiles.inc` (forzieri, massi, ponti, acqua e lava con le rive, alberi giganti, icone)
-- `tools/verify.py`: verifica **l'intero mondo** chiamando direttamente le routine di generazione della ROM su tutte le 100 regioni e le 10.000 schermate (circa 10 secondi). Controlla forma e connettività dei castelli, che il mondo esterno sia un'unica componente, che i varchi coincidano fra schermate vicine e che i cancelli siano esattamente sul confine dei castelli. Controlla anche che i bordi coincidano fra stanze vicine (acqua compresa) e che ogni stanza sia connessa con laghi, ponti e forzieri. Confronta inoltre livelli e biomi di ogni stanza con un modello di riferimento in Python, e salva le mappe in `build/levels.png` (con il percorso dei castelli) e `build/biomes.png`. Controlla anche che l'ordine dei castelli sia un cammino fra regioni adiacenti che parte da (0,0).
-- `tools/explore.py`: test automatico con [PyBoy](https://github.com/Baekalfen/PyBoy). Gioca da solo attraversando le aperture e controlla che ogni varco corrisponda a un lato aperto del livello superiore, che i varchi combacino fra schermate vicine e che ogni schermata sia connessa.
+- `tools/verify.py`: verifica **l'intero mondo**. Legge il labirinto 100×100 dalla RAM della cartuccia e controlla che fuori dai castelli sia un albero di tutte le 9.750 stanze esterne, che ogni castello sia un quadrato 5×5 connesso con due cancelli su lati diversi, che i castelli siano lontani fra loro e che il bordo del mondo sia chiuso. Poi chiama le routine di generazione della ROM su tutte le 10.000 schermate (circa 50 secondi) e controlla che i varchi coincidano fra schermate vicine e che i cancelli siano esattamente sul confine dei castelli. Controlla anche che i bordi coincidano fra stanze vicine (acqua compresa) e che ogni stanza sia connessa con laghi, ponti e forzieri. Confronta inoltre livelli e biomi di ogni stanza con un modello di riferimento in Python, e salva le mappe in `build/levels.png` (con i castelli numerati) e `build/biomes.png`.
+- `tools/explore.py`: test automatico con [PyBoy](https://github.com/Baekalfen/PyBoy). Gioca da solo attraversando le aperture e controlla che ogni varco corrisponda a un lato aperto della stanza nel labirinto del mondo, che i varchi combacino fra schermate vicine e che ogni schermata sia connessa.
 
 ```bash
 pip install pyboy

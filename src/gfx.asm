@@ -22,6 +22,7 @@ DEF T_SWORD_V   EQU 100 ; spada verso l'alto (capovolta: basso)
 DEF T_DEVIL     EQU 101 ; diavoletto: 101, 102 = due fotogrammi
 DEF T_POOF      EQU 103 ; nuvoletta quando muore
 DEF T_MAN       EQU 104 ; omino: 104..109 = giu', su, lato (ognuno: fermo, passo)
+DEF T_CASTLE_S  EQU 110 ; castello sulla mappa del mondo (111: conquistato)
 DEF T_MAPC      EQU 112 ; tile mappa delle stanze di castello (112 + muri)
 DEF FONT_INV    EQU 128 ; offset del font invertito (HUD): tile 160..214 (' '..'V')
 DEF FONT_INV_END EQU "V"
@@ -231,6 +232,24 @@ SpriteGfx:
     dw `03333310
     dw `00200200
     dw `03000033
+    ; 110: castello (mappa del mondo)
+    dw `00000000
+    dw `03030300
+    dw `03333300
+    dw `03111300
+    dw `03131300
+    dw `03333300
+    dw `00000000
+    dw `00000000
+    ; 111: castello gia' conquistato
+    dw `00000000
+    dw `03030300
+    dw `03333300
+    dw `03333300
+    dw `03333300
+    dw `03333300
+    dw `00000000
+    dw `00000000
 .end
 
 Font:

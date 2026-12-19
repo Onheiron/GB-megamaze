@@ -30,6 +30,8 @@ DEF BOSS_INV    EQU 24
 DEF BOSS_DIE    EQU 40
 DEF BOSS_MAXX   EQU (MAZE_TW - 3) * 8   ; 128: resta nelle tile 1..17
 DEF BOSS_MAXY   EQU (MAZE_TH - 3) * 8   ; 112
+DEF BOSS1_CASTLE EQU 2          ; castelli dei tre boss (indici)
+DEF BOSS2_CASTLE EQU 5
 DEF BT_MINI     EQU 4           ; primo tipo di mini boss (4 + MT_*)
 DEF MINI_MIN_LEVEL EQU 4
 DEF MINI_P      EQU 160         ; su 256: radure con un guardiano
@@ -57,21 +59,13 @@ BossRoomType::
     call CurCellMask
     and a
     ret z
-    ld a, [wCastleCX]
-    ld b, a
-    ld a, [wScrX]
-    cp b
-    jr nz, .no
-    ld a, [wCastleCY]
-    ld b, a
-    ld a, [wScrY]
-    cp b
+    call AtCastleCenter
     jr nz, .no
     call CastleIndex
-    cp 9
+    cp BOSS1_CASTLE
     ld b, 1
     jr z, .yes
-    cp 49
+    cp BOSS2_CASTLE
     ld b, 2
     jr z, .yes
     cp LAST_CASTLE

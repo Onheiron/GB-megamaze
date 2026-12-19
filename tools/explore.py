@@ -1,6 +1,7 @@
 """Test automatico (PyBoy): esplora il mondo attraversando le aperture e verifica
-che ogni apertura corrisponda a un lato aperto della cella superiore, che le
-aperture combacino fra schermate vicine e che ogni schermata sia connessa.
+che ogni apertura corrisponda a un lato aperto della stanza nel labirinto del
+mondo (letto dalla RAM della cartuccia), che le aperture combacino fra
+schermate vicine e che ogni schermata sia connessa.
 
 uso: python3 tools/explore.py [seed] [attraversamenti]   (dopo `make`)
 """
@@ -16,8 +17,11 @@ for line in open(os.path.join(ROOT,'megamaze.sym')):
 pb=PyBoy(os.path.join(ROOT,'megamaze.gb'),window='null',sound_emulated=False, ram_file=io.BytesIO(bytes(8192)))
 M=pb.memory
 pb.tick(300,False)
-pb.button('start'); pb.tick(5,False)
-while not M[0xFF40]&0x80: pb.tick(1,False)   # NewGame finito
+pb.button('start')
+for _ in range(2):      # schermata "BUILDING WORLD", poi la prima stanza
+    pb.tick(5,False)
+    while M[0xFF40]&0x80: pb.tick(1,False)
+    while not M[0xFF40]&0x80: pb.tick(1,False)
 pb.tick(30,False)
 def rd(n,k=0): return M[sym[n]+k]
 N,E,S,W=1,2,4,8
@@ -27,11 +31,19 @@ def wall(x,y): return tc(buf(x,y)) not in (0,1,3)   # acqua e lava contano come 
 def walk(x,y): return tc(buf(x,y))<2
 errors=[]
 edges={}
+def pbit(base,x,y):
+    M[0]=0x0A; i=y*100+x; v=(M[base+i//8]>>(i%8))&1; M[0]=0
+    return v
+def cellbits(gx,gy):
+    b=0
+    if pbit(0xAC00,gx,gy): b|=E
+    if pbit(0xB100,gx,gy): b|=S
+    if gx>0 and pbit(0xAC00,gx-1,gy): b|=W
+    if gy>0 and pbit(0xB100,gx,gy-1): b|=N
+    return b
 def check_screen():
-    rx,ry,sx,sy=rd('wRegX'),rd('wRegY'),rd('wScrX'),rd('wScrY')
-    gx,gy=rx*10+sx,ry*10+sy
-    assert rd('wGX')==gx and rd('wGY')==gy
-    l1=M[sym['wL1']+sy*10+sx]
+    gx,gy=rd('wGX'),rd('wGY')
+    l1=cellbits(gx,gy)
     # gaps per side
     gaps={'N':[x for x in range(19) if not wall(x,0)],'S':[x for x in range(19) if not wall(x,16)],
           'W':[y for y in range(17) if not wall(0,y)],'E':[y for y in range(17) if not wall(18,y)]}
@@ -52,13 +64,6 @@ def check_screen():
             p=(x+dx,y+dy)
             if p in fl and p not in seen: seen.add(p); q.append(p)
     if seen!=fl: errors.append(('disconnected',gx,gy))
-    # L1 vs L0 border
-    l0=M[sym['wL0']+ry*10+rx]
-    l1g=[M[sym['wL1']+i] for i in range(100)]
-    cnt={'N':sum(1 for x in range(10) if l1g[x]&N),'S':sum(1 for x in range(10) if l1g[90+x]&S),
-         'W':sum(1 for y in range(10) if l1g[y*10]&W),'E':sum(1 for y in range(10) if l1g[y*10+9]&E)}
-    for d,b in zip('NESW',(N,E,S,W)):
-        if cnt[d]!=(1 if l0&b else 0): errors.append(('l1border',rx,ry,d,cnt[d],l0))
     return gaps
 def pos(): return rd('wPX')//8, rd('wPY')//8
 def scr(): return (rd('wGX'),rd('wGY'))
@@ -114,6 +119,6 @@ for it in range(int(sys.argv[2]) if len(sys.argv)>2 else 120):
     if not walk(*p): errors.append(('inwall',after,p))
     gaps=check_screen()
 bad=[k for k,v in edges.items() if len(v)>1]
-print('crossings',crossings,'screens',len(visited),'regions',len({(x//10,y//10) for x,y in visited}),'edges',len(edges),'mismatch',bad[:5])
+print('crossings',crossings,'screens',len(visited),'edges',len(edges),'mismatch',bad[:5])
 print('maxwait frames',maxwait); print('errors',errors[:10])
 sys.exit(1 if errors or bad else 0)

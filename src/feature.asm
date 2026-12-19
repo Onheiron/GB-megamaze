@@ -571,47 +571,41 @@ ApplyFeatures::
     xor a
     jp Memset
 .notCastle
-    ; lati verso stanze di castello (nella stessa regione)
-    call CurCellIndex
+    ; lati verso stanze di castello
+    ld a, [wGX]
+    ld b, a
+    ld a, [wGY]
     ld c, a
-    ld b, 0                 ; bit dei lati
-    ld a, [wScrY]
-    and a
-    jr z, .noN
-    ld a, c
-    sub L1_W
-    call .mask
-    jr z, .noN
-    set 0, b
-.noN
-    ld a, [wScrX]
-    cp L1_W - 1
-    jr z, .noE
-    ld a, c
+    ld e, 0                 ; bit dei lati
+    dec c
+    call CastleAt
+    inc c
     inc a
-    call .mask
+    jr z, .noN
+    set 0, e
+.noN
+    inc b
+    call CastleAt
+    dec b
+    inc a
     jr z, .noE
-    set 1, b
+    set 1, e
 .noE
-    ld a, [wScrY]
-    cp L1_H - 1
+    inc c
+    call CastleAt
+    dec c
+    inc a
     jr z, .noS
-    ld a, c
-    add L1_W
-    call .mask
-    jr z, .noS
-    set 2, b
+    set 2, e
 .noS
-    ld a, [wScrX]
-    and a
+    dec b
+    call CastleAt
+    inc b
+    inc a
     jr z, .noW
-    ld a, c
-    dec a
-    call .mask
-    jr z, .noW
-    set 3, b
+    set 3, e
 .noW
-    ld a, b
+    ld a, e
     ld [wFSide], a
     ; tile per tile
     ld hl, wBGBuf
@@ -716,12 +710,6 @@ ApplyFeatures::
     ld [wFY], a
     cp MAZE_TH
     jp nz, .row
-    ret
-.mask
-    ld hl, wCMask
-    call AddAToHL
-    ld a, [hl]
-    and a
     ret
 
 ; (wFX, wFY) -> a = lati della stanza su cui sta la tile (N=1 E=2 S=4 W=8)

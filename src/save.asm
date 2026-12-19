@@ -8,10 +8,13 @@ DEF TOOLB_PICK    EQU 2     ; piccone: rompe i massi
 ; =============================================================================
 ;
 ; Il mondo si rigenera dal seme, quindi si salva pochissimo:
-;   $A000  "MZ04"                       firma (cambia se cambia il formato)
+;   $A000  "MZ05"                       firma (cambia se cambia il formato)
 ;   $A004  campi di SaveFields, in ordine
 ;   $A0FF  checksum dei campi
 ;   $A100  1250 byte: un bit per stanza (forziere aperto)
+;   $A600  pietre del teletrasporto attive
+;   $A700  1250 byte: un bit per stanza (guardiano sconfitto)
+;   $AC00, $B100  labirinto del mondo (maze.asm): si rigenera, non si salva
 ;
 ; La RAM della cartuccia si abilita solo per il tempo dell'accesso, come
 ; vuole l'MBC1: cosi' un reset o lo spegnimento a meta' gioco non la sporca.
@@ -20,10 +23,10 @@ DEF SAVE_MAGIC   EQU _SRAM
 DEF SAVE_DATA    EQU _SRAM + 4
 DEF SAVE_SUM     EQU _SRAM + $FF
 DEF SAVE_CHESTS  EQU _SRAM + $100
-DEF CHEST_BYTES  EQU (L0_W * L1_W * L0_H * L1_H) / 8   ; 1250
+DEF CHEST_BYTES  EQU WORLD_BYTES                       ; 1250
 DEF SAVE_TELE    EQU _SRAM + $600   ; n, poi n voci (gx, gy, livello, bioma)
 DEF SAVE_MINI    EQU _SRAM + $700   ; un bit per stanza: guardiano sconfitto
-    ASSERT SAVE_MINI + CHEST_BYTES <= _SRAM + $2000
+    ASSERT SAVE_MINI + CHEST_BYTES <= MAZE_EPLANE
 DEF TELE_MAX     EQU 14
     ASSERT SAVE_CHESTS + CHEST_BYTES <= SAVE_TELE
 
@@ -33,13 +36,9 @@ SECTION "Save code", ROM0
 SaveFields:
     dw wWorldSeed
     db 2
-    dw wRegX
+    dw wGX
     db 1
-    dw wRegY
-    db 1
-    dw wScrX
-    db 1
-    dw wScrY
+    dw wGY
     db 1
     dw wEntryPX
     db 1
@@ -66,7 +65,7 @@ SaveFields:
     dw 0
 
 SaveMagic:
-    db "MZ04"
+    db "MZ05"
 
 RamOn:
     ld a, CART_RAM_ON
@@ -226,43 +225,11 @@ ChestBit:
     ld de, SAVE_CHESTS
 ; de = base del registro -> hl = byte in SRAM, a = maschera della stanza
 RoomBit::
-    ld a, [wGY]
-    ld l, a
-    ld h, 0
-    ld b, h
-    ld c, l
-    add hl, hl              ; *2
-    add hl, hl              ; *4
-    add hl, bc              ; *5
-    add hl, hl              ; *10
-    add hl, hl
-    add hl, bc
-    add hl, bc
-    add hl, bc
-    add hl, bc
-    add hl, bc              ; *25
-    add hl, hl
-    add hl, hl              ; *100
     ld a, [wGX]
-    ld c, a
-    add hl, bc
-    ld a, l
-    and 7
     ld b, a
-    srl h
-    rr l
-    srl h
-    rr l
-    srl h
-    rr l
-    add hl, de
-    ld a, 1
-    inc b
-.sh
-    dec b
-    ret z
-    add a
-    jr .sh
+    ld a, [wGY]
+    ld c, a
+    jp GridBit
 
 ; nz se il forziere della stanza corrente e' gia' stato aperto
 IsChestOpened:

@@ -1,5 +1,5 @@
 ; =============================================================================
-; maze.asm - PRNG deterministico, algoritmo di Eller, gerarchia a 3 livelli
+; maze.asm - PRNG deterministico, algoritmo di Eller, mondo e schermate
 ; =============================================================================
 ;
 ; Formato cella (1 byte): un bit a 1 = passaggio APERTO in quella direzione.
@@ -9,26 +9,31 @@ DEF DIR_S EQU %0100     ; bit 2
 DEF DIR_W EQU %1000     ; bit 3
 
 ; Tag per separare i flussi casuali dei vari oggetti generati.
-DEF TAG_L0  EQU $11     ; labirinto mondo (livello 0)
-DEF TAG_L1  EQU $23     ; labirinto regione (livello 1)
-DEF TAG_L2  EQU $35     ; labirinto schermata (livello 2)
-DEF TAG_E1E EQU $47     ; posizione apertura su lato E tra due regioni
-DEF TAG_E1S EQU $59     ; posizione apertura su lato S tra due regioni
+DEF TAG_L0  EQU $11     ; labirinto del mondo
+DEF TAG_L2  EQU $35     ; labirinto della schermata
 DEF TAG_E2E EQU $6B     ; posizione apertura su lato E tra due schermate
 DEF TAG_E2S EQU $7D     ; posizione apertura su lato S tra due schermate
 
-DEF L0_W EQU 10
-DEF L0_H EQU 10
-DEF L1_W EQU 10
-DEF L1_H EQU 10
+DEF WORLD_W EQU 100     ; il mondo: 100x100 schermate, un solo labirinto
+DEF WORLD_H EQU 100
+DEF WORLD_BYTES EQU WORLD_W * WORLD_H / 8       ; un bit per stanza: 1250
+DEF NUM_CASTLES EQU 10  ; castelli: quadrati di 5x5 stanze (castle.asm)
+DEF LAST_CASTLE EQU NUM_CASTLES - 1
+DEF CASTLE_R    EQU 2   ; "raggio" del quadrato
 DEF L2_W EQU 9          ; 9x8 celle -> 19x17 tile, sta in 20x18
 DEF L2_H EQU 8
+
+; Il labirinto del mondo sta nella RAM della cartuccia, in due piani di bit
+; (stanza = gy * 100 + gx, bit 0 = prima stanza del byte): passaggio verso
+; est e passaggio verso sud. Nord e ovest si leggono dalla stanza vicina.
+; Si rigenera dal seme a ogni partita (nuova o continuata).
+DEF MAZE_EPLANE EQU _SRAM + $C00
+DEF MAZE_SPLANE EQU _SRAM + $1100
+    ASSERT MAZE_SPLANE + WORLD_BYTES <= _SRAM + $2000
 
 SECTION "Maze vars", WRAM0
 wWorldSeed:: ds 2
 wRng:        ds 2
-wL0::        ds L0_W * L0_H      ; mondo
-wL1::        ds L1_W * L1_H      ; regione corrente
 wL2::        ds L2_W * L2_H      ; schermata corrente
 ; parametri di GenEller / OpenBorders
 wMW:         ds 1
@@ -46,14 +51,30 @@ wEY:         ds 1
 wETagE:      ds 1
 wETagS:      ds 1
 ; posizione del giocatore
-wRegX::      ds 1   ; cella del livello 0 (0..9)
-wRegY::      ds 1
-wScrX::      ds 1   ; cella del livello 1 dentro la regione (0..9)
-wScrY::      ds 1
-wGX::        ds 1   ; coordinate globali livello 1 (0..99)
+wGX::        ds 1   ; stanza nel mondo (0..99)
 wGY::        ds 1
-wLoadedRegX: ds 1
-wLoadedRegY: ds 1
+; generazione del mondo
+wEllY:       ds 1
+wEPtr:       ds 2
+wSPtr:       ds 2
+wEAcc:       ds 1           ; (questi tre in fila: GenWorld)
+wSAcc:       ds 1
+wBitCnt:     ds 1
+wWCBits:     ds 1
+
+; Eller in O(larghezza): le celle di uno stesso insieme formano una lista
+; circolare (L = precedente, R = successivo). Nella riga gli insiemi non si
+; incrociano, quindi x e x+1 sono nello stesso insieme solo se R[x] = x+1.
+SECTION "World HRAM", HRAM
+hRBits:      ds 1           ; bit casuali ancora da usare (sopra: 1 sentinella)
+
+SECTION "World lists", WRAM0, ALIGN[8]
+wEL:         ds 128          ; L[x]
+wER:         ds WORLD_W      ; R[x] (= wEL + 128)
+; stanze di castello (buchi del labirinto) nella riga corrente e nella prossima
+SECTION "World holes", WRAM0, ALIGN[8]
+wHoleCur:    ds 128
+wHoleNext:   ds WORLD_W      ; (= wHoleCur + 128)
 
 SECTION "Maze code", ROM0
 
@@ -529,76 +550,389 @@ Mul10:
     ret
 
 ; =============================================================================
-; Livello 0: il mondo (bordo esterno sempre chiuso)
+; Il mondo: un labirinto 100x100 generato una riga alla volta (Eller) e
+; scritto nei piani di bit della SRAM. Le stanze dei castelli (wCastleG) sono
+; buchi: il labirinto esterno e' un albero di tutte le altre stanze, quindi
+; resta connesso qualunque castello sia chiuso. Gli interni e i cancelli dei
+; castelli si aggiungono dopo (CarveCastles).
 ; =============================================================================
 GenWorld:
     ld b, TAG_L0
     ld c, 0
     ld d, 0
     call SeedRng
-    ld a, L0_W
-    ld [wMW], a
-    ld a, L0_H
-    ld [wMH], a
-    ld hl, wL0
-    call SetMazePtr
-    jp GenEller
-
-; =============================================================================
-; Livello 1: la regione (wRegX, wRegY)
-; =============================================================================
-GenRegion:
-    ld b, TAG_L1
-    ld a, [wRegX]
-    ld c, a
-    ld a, [wRegY]
-    ld d, a
-    call SeedRng
-    ld a, L1_W
-    ld [wMW], a
-    ld a, L1_H
-    ld [wMH], a
-    ld hl, wL1
-    call SetMazePtr
-    call GenEller
-
-    ld hl, wL0
-    ld a, [wRegY]
-    ld b, a
-    ld a, [wRegX]
-    ld c, a
-    ld e, L0_W
-    call CellAddr
+    call RamOn
+    ld h, HIGH(wEL)
+    xor a
+.init
+    ld l, a
+    ld [hl], a
+    set 7, l
+    ld [hl], a
+    inc a
+    cp WORLD_W
+    jr nz, .init
+    ld a, LOW(MAZE_EPLANE)
+    ld [wEPtr], a
+    ld a, HIGH(MAZE_EPLANE)
+    ld [wEPtr+1], a
+    ld a, LOW(MAZE_SPLANE)
+    ld [wSPtr], a
+    ld a, HIGH(MAZE_SPLANE)
+    ld [wSPtr+1], a
+    ld a, 8
+    ld [wBitCnt], a
+    xor a
+    ldh [hRBits], a
+    ld [wEllY], a
+    call MarkHolesNext
+.row
+    ld hl, wHoleNext
+    ld de, wHoleCur
+    ld c, WORLD_W
+.copy
+    ld a, [hl+]
+    ld [de], a
+    inc e
+    dec c
+    jr nz, .copy
+    ld a, [wEllY]
+    inc a
+    call MarkHolesNext
+    ld a, [wEllY]
+    sub WORLD_H - 1
+    ld d, a                 ; d = 0 solo nell'ultima riga
+    ld e, 0                 ; e = x
+.cell
+    ld c, 0                 ; bit 0 = passaggio E, bit 1 = passaggio S
+    ld h, HIGH(wHoleCur)
+    ld l, e
     ld a, [hl]
-    ld [wPBits], a
-    ld a, [wRegX]
-    ld [wEX], a
-    ld a, [wRegY]
-    ld [wEY], a
-    ld a, TAG_E1E
-    ld [wETagE], a
-    ld a, TAG_E1S
-    ld [wETagS], a
-    call OpenBorders
-    jp GenCastle            ; castello + aperture alternative (castle.asm)
+    and a
+    jr nz, .emit            ; stanza di castello: qui tutto chiuso
+    ; --- unione con la cella a destra
+    ld a, e
+    cp WORLD_W - 1
+    jr z, .down
+    inc l
+    ld a, [hl]
+    and a
+    jr nz, .down            ; a destra c'e' un castello
+    ld h, HIGH(wER)
+    ld a, e
+    or $80
+    ld l, a
+    ld a, [hl]              ; R[x]
+    dec a
+    cp e
+    jr z, .down             ; stesso insieme
+    ld a, d
+    and a
+    jr z, .join             ; ultima riga: si unisce tutto
+    ldh a, [hRBits]         ; bit casuale (7 per ogni Rand)
+    srl a
+    jr nz, .rb1
+    call Rand
+    scf
+    rra
+.rb1
+    ldh [hRBits], a
+    jr nc, .down
+.join
+    call EllJoin
+    set 0, c
+.down
+    ld a, d
+    and a
+    jr z, .emit
+    ld h, HIGH(wHoleCur)
+    ld a, e
+    or $80
+    ld l, a
+    ld a, [hl]              ; sotto c'e' un castello?
+    and a
+    jr z, .canDown
+    ; non puo' scendere: se e' l'ultima del suo insieme, lo passa a destra
+    ; (la cella a destra dell'ultima colonna di un castello scende sempre)
+    call EllAlone
+    jr nz, .remove
+    call EllJoin
+    set 0, c
+    jr .remove
+.canDown
+    ld h, HIGH(wEL)
+    ld l, e
+    ld a, [hl]
+    cp e
+    jr z, .goDown           ; unica dell'insieme: deve scendere
+    ldh a, [hRBits]         ; bit casuale (7 per ogni Rand)
+    srl a
+    jr nz, .rb2
+    call Rand
+    scf
+    rra
+.rb2
+    ldh [hRBits], a
+    jr c, .goDown
+.remove
+    call EllUnlink
+    jr .emit
+.goDown
+    set 1, c
+.emit
+    ld a, c
+    rra
+    ld hl, wEAcc
+    rr [hl]
+    rra
+    inc hl
+    rr [hl]
+    inc hl                  ; wBitCnt
+    dec [hl]
+    call z, FlushBits
+    inc e
+    ld a, e
+    cp WORLD_W
+    jp nz, .cell
+    ld hl, wEllY
+    inc [hl]
+    ld a, [hl]
+    cp WORLD_H
+    jp nz, .row
+    jp RamOff
+
+; e = x: unisce l'insieme di x+1 a quello di x
+; L[x+1] = x, R[x] = x+1, L[R[x]] = L[x+1], R[L[x+1]] = R[x]. Usa a, b, hl.
+EllJoin:
+    ld h, HIGH(wEL)
+    ld a, e
+    inc a
+    ld l, a
+    ld b, [hl]              ; L[x+1]
+    ld [hl], e
+    ld a, e
+    or $80
+    ld l, a
+    ld a, [hl]              ; R[x]
+    inc e
+    ld [hl], e
+    dec e
+    ld l, a
+    ld [hl], b
+    ld l, b
+    set 7, l
+    ld [hl], a
+    ret
+
+; e = x: toglie x dal suo insieme (non scende; sotto ricomincia da sola)
+; L[R[x]] = L[x], R[L[x]] = R[x], L[x] = R[x] = x. Usa a, b, hl.
+EllUnlink:
+    ld h, HIGH(wEL)
+    ld l, e
+    ld b, [hl]              ; L[x]
+    ld [hl], e
+    set 7, l
+    ld a, [hl]              ; R[x]
+    ld [hl], e
+    ld l, a
+    ld [hl], b
+    ld l, b
+    set 7, l
+    ld [hl], a
+    ret
+
+; e = x -> z se x e' l'unica cella del suo insieme
+EllAlone:
+    ld h, HIGH(wEL)
+    ld l, e
+    ld a, [hl]
+    cp e
+    ret
+
+; 8 bit pronti (hl = wBitCnt): scrive un byte in ogni piano
+FlushBits:
+    ld [hl], 8
+    ld hl, wEPtr
+    ld a, [wEAcc]
+    call .put
+    ld hl, wSPtr
+    ld a, [wSAcc]
+.put
+    push de
+    ld e, [hl]
+    inc hl
+    ld d, [hl]
+    ld [de], a
+    inc de
+    ld [hl], d
+    dec hl
+    ld [hl], e
+    pop de
+    ret
+
+; a = riga -> wHoleNext[x] = 1 per le stanze di castello di quella riga
+MarkHolesNext:
+    ld d, a
+    ld hl, wHoleNext
+    ld b, WORLD_W
+    xor a
+.clr
+    ld [hl+], a
+    dec b
+    jr nz, .clr
+    ld hl, wCastleG
+    ld b, NUM_CASTLES
+.k
+    ld a, [hl+]
+    ld c, a                 ; cx
+    ld a, d
+    sub [hl]                ; riga - cy
+    inc hl
+    add CASTLE_R
+    cp 2 * CASTLE_R + 1
+    jr nc, .n
+    push hl
+    ld a, c
+    sub CASTLE_R
+    or $80
+    ld l, a
+    ld h, HIGH(wHoleNext)
+    ld a, 1
+    REPT 2 * CASTLE_R + 1
+    ld [hl+], a
+    ENDR
+    pop hl
+.n
+    dec b
+    jr nz, .k
+    ret
+
+; b = gx, c = gy, de = piano -> hl = byte in SRAM, a = maschera. Usa bc.
+GridBit::
+    ld a, b
+    push af
+    ld l, c
+    ld h, 0
+    ld b, h
+    add hl, hl              ; *2
+    add hl, hl              ; *4
+    add hl, bc              ; *5
+    add hl, hl              ; *10
+    add hl, hl              ; *20
+    add hl, bc
+    add hl, bc
+    add hl, bc
+    add hl, bc
+    add hl, bc              ; *25
+    add hl, hl
+    add hl, hl              ; *100
+    pop af
+    ld c, a
+    add hl, bc
+    ld a, l
+    and 7
+    ld b, a
+    srl h
+    rr l
+    srl h
+    rr l
+    srl h
+    rr l
+    add hl, de
+    ld a, 1
+    inc b
+.sh
+    dec b
+    ret z
+    add a
+    jr .sh
+
+; b = gx, c = gy, de = piano: apre il passaggio (RAM gia' abilitata)
+SetGridBit:
+    push bc
+    call GridBit
+    or [hl]
+    ld [hl], a
+    pop bc
+    ret
+
+; b = gx, c = gy, de = piano -> nz se il passaggio e' aperto (RAM abilitata)
+TestGridBit:
+    push bc
+    call GridBit
+    and [hl]
+    pop bc
+    ret
+
+; b = gx, c = gy -> a = lati aperti della stanza (DIR_*). Preserva bc, de.
+WorldCell::
+    push bc
+    push de
+    call RamOn
+    xor a
+    ld [wWCBits], a
+    ld de, MAZE_EPLANE
+    call TestGridBit
+    jr z, .noE
+    ld hl, wWCBits
+    set 1, [hl]
+.noE
+    ld de, MAZE_SPLANE
+    call TestGridBit
+    jr z, .noS
+    ld hl, wWCBits
+    set 2, [hl]
+.noS
+    ld a, b
+    and a
+    jr z, .noW
+    dec b
+    ld de, MAZE_EPLANE
+    call TestGridBit
+    jr z, .noW1
+    ld hl, wWCBits
+    set 3, [hl]
+.noW1
+    inc b
+.noW
+    ld a, c
+    and a
+    jr z, .noN
+    dec c
+    ld de, MAZE_SPLANE
+    call TestGridBit
+    jr z, .noN1
+    ld hl, wWCBits
+    set 0, [hl]
+.noN1
+    inc c
+.noN
+    call RamOff
+    ld a, [wWCBits]
+    pop de
+    pop bc
+    ret
 
 ; =============================================================================
-; Livello 2: la schermata (wScrX, wScrY) della regione corrente
+; La schermata (wGX, wGY)
 ; =============================================================================
 GenScreen:
-    ld a, [wRegX]
-    call Mul10
+    ld a, [wGX]
     ld b, a
-    ld a, [wScrX]
-    add b
-    ld [wGX], a
-    ld a, [wRegY]
-    call Mul10
-    ld b, a
-    ld a, [wScrY]
-    add b
-    ld [wGY], a
-
+    ld a, [wGY]
+    ld c, a
+    call CastleAt           ; castle.asm
+    ld [wCurCastle], a
+    cp $FF
+    jr z, .noCastle
+    add a
+    ld hl, wCastleG
+    call AddAToHL
+    ld a, [hl+]
+    ld [wCastleCX], a
+    ld a, [hl]
+    ld [wCastleCY], a
+.noCastle
     ld b, TAG_L2
     ld a, [wGX]
     ld c, a
@@ -613,29 +947,18 @@ GenScreen:
     call SetMazePtr
     call GenEller
 
-    ld hl, wL1
-    ld a, [wScrY]
-    ld b, a
-    ld a, [wScrX]
-    ld c, a
-    ld e, L1_W
-    call CellAddr
-    ld a, [hl]
-    ld [wPBits], a
     ld a, [wGX]
+    ld b, a
     ld [wEX], a
     ld a, [wGY]
+    ld c, a
     ld [wEY], a
+    call WorldCell
+    ld [wPBits], a
     ld a, TAG_E2E
     ld [wETagE], a
     ld a, TAG_E2S
     ld [wETagS], a
     ; wMazePtr/wMW/wMH puntano ancora a wL2
-    ld hl, wL2
-    call SetMazePtr
-    ld a, L2_W
-    ld [wMW], a
-    ld a, L2_H
-    ld [wMH], a
     call OpenBorders
     jp ComputeLevel         ; level.asm

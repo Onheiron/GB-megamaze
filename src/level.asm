@@ -2,38 +2,33 @@
 ; level.asm - livello di ogni stanza
 ; =============================================================================
 ;
-; Il castello i ha livello i+1 (1..100), e le sue stanze hanno esattamente quel
-; livello. Fuori dai castelli il livello e' una media dei castelli vicini
-; pesata con l'inverso della distanza (interpolazione di Shepard).
+; Il castello k ha livello 10 * (k+1) (10..100), e le sue stanze hanno
+; esattamente quel livello. Fuori dai castelli il livello e' una media pesata
+; con l'inverso della distanza (interpolazione di Shepard) di 11 "ancore":
+; la stanza di partenza (0, 0) con livello 1 e i 10 castelli.
 ;
-; d_i = passi dalla stanza al bordo del castello i (>= 1 fuori dai castelli)
-; e_i = d_i * k_i, con k_i = 128 + i*5/4: i livelli bassi pesano di piu'
-;       (portata circa doppia per il castello 1 che per il castello 100)
-; e1  = min e_i,   lim = 4 * e1
-; w_i = (lim - e_i) / e_i  per e_i < lim, altrimenti 0
-; L   = sum(w_i * L_i) / sum(w_i)
+; d_j = passi dalla stanza all'ancora (al bordo del castello), almeno 1
+; e_j = d_j * k_j, con k_j = 128 + 12*j: le ancore basse pesano di piu'
+; e1  = min e_j,   lim = 4 * e1
+; w_j = (lim - e_j) / e_j  per e_j < lim, altrimenti 0
+; L   = sum(w_j * L_j) / sum(w_j)
 ;
-; Fra due castelli soli w_i e' proporzionale a 1/e_i, quindi lungo il tratto
-; che li separa il livello e' una progressione lineare fra i due (sfalsata
-; verso il castello piu' debole). Il taglio a 4 * e1 rende i pesi locali e
-; continui: un castello entra nella media con peso zero, senza salti. Vicino a
-; un castello (d = 1) gli altri contano poco, e il castello "espande" il suo
-; livello.
+; Fra due ancore sole w_j e' proporzionale a 1/e_j, quindi lungo il tratto
+; che le separa il livello e' una progressione lineare fra le due. Il taglio
+; a 4 * e1 rende i pesi locali e continui: un'ancora entra nella media con
+; peso zero, senza salti.
 
-; Le posizioni dei 100 castelli si calcolano a inizio partita (wCastleG).
-
-DEF LCUT_SHIFT EQU 2     ; taglio: contano i castelli con e_i < 4 * e1
+DEF LCUT_SHIFT EQU 2     ; taglio: contano le ancore con e_j < 4 * e1
+DEF NUM_ANCH   EQU NUM_CASTLES + 1
 
 SECTION "Level vars", WRAM0
-wCastleG::  ds NUM_CASTLES * 2  ; gx, gy del centro di ogni castello, in ordine
 wLevel::    ds 1
 wE1:        ds 2
 wSW:        ds 3
 wSWL:       ds 3
 wLim:       ds 2
 wDvd:       ds 3
-wEBuf:      ds NUM_CASTLES * 2
-wLTmp:      ds 2
+wEBuf:      ds NUM_ANCH * 2
 
 SECTION "Level code", ROM0
 
@@ -53,74 +48,76 @@ Mul8:
     rl d
     jr .l
 
-; c = rx, d = ry -> b = cx, c = cy del castello della regione.
-; Lascia il PRNG pronto per il resto di GenCastle.
-CastleCenter:
-    ld b, TAG_CASTLE
-    call SeedRng
-    ld b, 4
-    call RandMod
-    add 3
-    ld e, a
-    ld b, 4
-    call RandMod
-    add 3
-    ld c, a
-    ld b, e
-    ret
-
-; Riempie wCastleG
-BuildCastleTable:
-    ld hl, wCastleG
-    xor a
-.l
-    ld [wLTmp], a
-    push hl
-    call CastleRegion       ; b = ry, c = rx
-    ld a, c
-    ld [wLTmp+1], a
-    ld d, b
-    push de
-    call CastleCenter       ; b = cx, c = cy
-    pop de                  ; d = ry
-    push bc
-    ld a, [wLTmp+1]
-    call Mul10
-    pop bc
-    add b
-    pop hl
-    ld [hl+], a             ; gx
-    push hl
-    push bc
-    ld a, d
-    call Mul10
-    pop bc
-    add c
-    pop hl
-    ld [hl+], a             ; gy
-    ld a, [wLTmp]
-    inc a
-    cp NUM_CASTLES
-    jr nz, .l
-    ret
-
-; Livello della stanza (wGX, wGY) -> wLevel. Richiede wCMask della regione.
-ComputeLevel:
-    call CurCellMask
+; a = d_j, c = j: e_j = max(1, d_j) * k_j in wEBuf, aggiorna e1.
+; Preserva bc, hl.
+StoreE:
     and a
-    jr z, .field
-    call CastleIndex
+    jr nz, .d
     inc a
+.d
+    push hl
+    push bc
+    ld b, a
+    ld a, c
+    add a
+    add a
+    ld e, a                 ; 4j
+    add a
+    add e                   ; 12j
+    add 128                 ; k
+    call Mul8               ; hl = e
+    pop bc
+    push bc
+    push hl
+    ld hl, wEBuf
+    ld a, c
+    add a
+    call AddAToHL
+    pop de
+    ld a, e
+    ld [hl+], a
+    ld [hl], d
+    ld a, [wE1]
+    ld l, a
+    ld a, [wE1+1]
+    ld h, a
+    ld a, e
+    sub l
+    ld a, d
+    sbc h
+    jr nc, .keep
+    ld a, e
+    ld [wE1], a
+    ld a, d
+    ld [wE1+1], a
+.keep
+    pop bc
+    pop hl
+    ret
+
+; Livello della stanza (wGX, wGY) -> wLevel. Richiede wCurCastle.
+ComputeLevel:
+    ld a, [wCurCastle]
+    cp $FF
+    jr z, .field
+    inc a
+    call Mul10
     ld [wLevel], a
     ret
 .field
-    ; passo 1: e_i = d_i * k_i in wEBuf, con d_i = distanza (in passi) dal
-    ; bordo del castello i; e1 = minimo
     ld a, $FF
     ld [wE1], a
     ld [wE1+1], a
+    ; ancora 0: la partenza
+    ld a, [wGX]
+    ld b, a
+    ld a, [wGY]
+    add b                   ; <= 198
+    ld c, 0
+    call StoreE
+    ; ancore 1..10: i castelli (distanza dal bordo del quadrato)
     ld hl, wCastleG
-    ld c, 0                 ; i
+    ld c, 1
 .loop
     ld a, [hl+]
     ld b, a
@@ -139,52 +136,15 @@ ComputeLevel:
     cpl
     inc a
 .dy
-    add d                   ; |dx| + |dy| (<= 198)
-    sub 2                   ; distanza dal bordo del rombo
-    jr c, .one
-    jr nz, .dok
-.one
-    ld a, 1
+    add d
+    sub CASTLE_R + 1
+    jr nc, .dok
+    xor a
 .dok
-    push hl
-    push bc
-    ld b, a
-    ld a, c
-    srl a
-    srl a
-    add c
-    add 128                 ; k
-    call Mul8               ; hl = e
-    pop bc
-    push hl
-    ld hl, wEBuf
-    ld a, c
-    add a
-    ld e, a
-    ld d, 0
-    add hl, de
-    pop de
-    ld a, e
-    ld [hl+], a
-    ld [hl], d
-    ld a, [wE1]
-    ld l, a
-    ld a, [wE1+1]
-    ld h, a
-    ld a, e
-    sub l
-    ld a, d
-    sbc h
-    jr nc, .next
-    ld a, e
-    ld [wE1], a
-    ld a, d
-    ld [wE1+1], a
-.next
-    pop hl
+    call StoreE
     inc c
     ld a, c
-    cp NUM_CASTLES
+    cp NUM_ANCH
     jr nz, .loop
 
     ; limite = LCUT * e1 (saturato a $FFFF)
@@ -253,11 +213,19 @@ ComputeLevel:
     jr nc, .nc1
     inc [hl]
 .nc1
-    ; swl += w * L_i
+    ; swl += w * L_j (L_0 = 1, L_j = 10 j)
     pop bc
     push bc
     ld a, c
+    and a
+    jr nz, .lc
     inc a
+    jr .lv
+.lc
+    push bc
+    call Mul10
+    pop bc
+.lv
     call Mul16x8            ; b:hl = de * a
     ld a, [wSWL]
     add l
@@ -273,7 +241,7 @@ ComputeLevel:
     pop hl
     inc c
     ld a, c
-    cp NUM_CASTLES
+    cp NUM_ANCH
     jr nz, .acc
 
     ; L = (swl + sw/2) / sw, per sottrazioni ripetute (L <= 100)

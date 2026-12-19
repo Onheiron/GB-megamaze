@@ -113,10 +113,10 @@ ComputeBiomes:
     ld d, a                 ; ccy
     ; fuori dal mondo (cella < 0 o > 33)?
     ld a, c
-    cp (L0_W * L1_W + 2) / 3
+    cp (WORLD_W + 2) / 3
     jr nc, .none
     ld a, d
-    cp (L0_H * L1_H + 2) / 3
+    cp (WORLD_H + 2) / 3
     jr nc, .none
     ld a, c
     ld [wBCC], a

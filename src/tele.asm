@@ -294,33 +294,9 @@ TeleportTo:
     ld a, SFX_TELEPORT
     call PlaySfx
     ld a, b
-    push bc
-    ld b, L1_W
-    call DivB
-    pop bc
-    ld [wRegX], a
-    ld e, a
-    add a
-    add a
-    add e
-    add a                       ; * 10
-    ld e, a
-    ld a, b
-    sub e
-    ld [wScrX], a
+    ld [wGX], a
     ld a, c
-    ld b, L1_H
-    call DivB
-    ld [wRegY], a
-    ld e, a
-    add a
-    add a
-    add e
-    add a
-    ld e, a
-    ld a, c
-    sub e
-    ld [wScrY], a
+    ld [wGY], a
     xor a
     ld [wSteps], a
     ld [wSword], a
