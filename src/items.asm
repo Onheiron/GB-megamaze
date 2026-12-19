@@ -46,6 +46,76 @@ BufAddr:
     pop de
     ret
 
+; b, c = posizione in pixel di uno sprite 8x8 -> a = OAMF_PRI se copre una
+; tile di pavimento con la chioma dell'albero sotto (che deve coprirlo),
+; altrimenti 0: cosi' i dettagli chiari dei pavimenti non coprono gli sprite.
+; Conserva bc, de.
+SpritePri:
+    push bc
+    push de
+    ld a, b
+    rrca
+    rrca
+    rrca
+    and 31
+    ld d, a                     ; x0
+    ld a, b
+    add 7
+    rrca
+    rrca
+    rrca
+    and 31
+    ld e, a                     ; x1
+    ld a, c
+    rrca
+    rrca
+    rrca
+    and 31
+    ld b, a                     ; y0
+    ld a, c
+    add 7
+    rrca
+    rrca
+    rrca
+    and 31
+    ld c, a                     ; y1
+    push bc
+    ld c, b
+    ld b, d
+    call .ov
+    jr c, .yes
+    ld b, e
+    call .ov
+    pop bc
+    jr c, .yes2
+    push bc
+    ld b, d
+    call .ov
+    jr c, .yes
+    ld b, e
+    call .ov
+    jr c, .yes
+    pop bc
+    xor a
+    jr .done
+.yes
+    pop bc
+.yes2
+    ld a, OAMF_PRI
+.done
+    pop de
+    pop bc
+    ret
+; b, c -> carry se la tile e' un pavimento con la chioma sotto
+.ov
+    call BufAddr
+    ld a, [hl]
+    cp T_BFLOOR_OV
+    ccf
+    ret nc
+    cp T_BWALL
+    ret
+
 ; b, c -> a = classe della tile
 ClsAt:
     call BufAddr
@@ -392,7 +462,9 @@ GiveTool:
     ld a, [wTools]
     or b
     ld [wTools], a
-    call SetLightRadius
+    push bc
+    call RadiusChanged
+    pop bc
     ; messaggio
     ld a, b
     ld hl, strGotLantern
@@ -488,6 +560,15 @@ ShowBackpack:
     ld a, [wClock+1]
     inc a
     call PutNum3
+    call Season
+    add a
+    ld hl, SeasonNames
+    call AddAToHL
+    ld a, [hl+]
+    ld h, [hl]
+    ld l, a
+    ld de, _SCRN0 + 12 * 32 + 12
+    call PrintStr
     ld hl, strBpHint1
     ld de, _SCRN0 + 14 * 32 + 2
     call PrintStr
@@ -553,7 +634,12 @@ strRaft:       db "RAFT", 0
 strPick:       db "PICK", 0
 strNone:       db "-------", 0
 strPotions:    db "POTIONS", 0
-strDay:        db "DAY     ", 0
+strDay:        db "DAY ", 0
+SeasonNames:   dw strSpring, strSummer, strAutumn, strWinter
+strSpring:     db "SPRING", 0
+strSummer:     db "SUMMER", 0
+strAutumn:     db "AUTUMN", 0
+strWinter:     db "WINTER", 0
 strBpHint1:    db "A DRINK A POTION", 0
 strBpHint2:    db "B BACK", 0
 

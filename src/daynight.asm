@@ -20,30 +20,57 @@ DEF VQ_PER_FRAME EQU 24
 DEF VQ_LIMIT  EQU 253           ; 84 voci da 3 byte in una pagina
 DEF NO_REPAINT EQU $FF
 
-; fase per ogni ottavo di ora (wClock >> 3)
+; Stagioni: l'anno dura 12 giorni, 3 per stagione. Per ogni stagione la fase
+; di ogni ottavo di ora (wClock >> 3): l'alba, il giorno, due passi di
+; tramonto, la notte (piu' lunga d'inverno, piu' corta d'estate), due passi
+; prima dell'alba.
+DEF DAYS_PER_SEASON EQU 3
+MACRO SEASON                    ; \1 = ottavi di notte
+    db 1
+    REPT 32 - 5 - (\1)
+        db 0
+    ENDR
+    db 1, 2
+    REPT \1
+        db 3
+    ENDR
+    db 2, 1
+ENDM
 PhaseTab:
-    db 1                        ; alba
-    db 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    db 1, 2                     ; tramonto
-    db 3, 3, 3, 3, 3, 3, 3, 3, 3, 3
-    db 2, 1                     ; prima dell'alba
-    ASSERT @ - PhaseTab == 32
+    SEASON 10                   ; primavera
+    SEASON 6                    ; estate
+    SEASON 11                   ; autunno
+    SEASON 15                   ; inverno
+    ASSERT @ - PhaseTab == 128
 ; BG: colore 0 = prato, 1 = bianco, 2 = grigio scuro, 3 = nero
 PalTab:
     db %11100001                ; giorno: 0 grigio chiaro, 1 bianco
     db %11100101                ; il bianco diventa grigio chiaro
-    db %11111001                ; prato grigio scuro, grigio scuro -> nero
+    db %11101010                ; anche il grigio chiaro diventa grigio scuro
     db %11100101                ; notte (dentro il cerchio di luce)
 SqTab:
     db 0, 1, 4, 9, 16, 25
 
-; -> a = wPhase = fase dell'ora corrente
+; -> a = stagione (0 primavera .. 3 inverno). Usa b, d.
+Season:
+    ld a, [wClock+1]
+    ld b, DAYS_PER_SEASON
+    call DivB
+    and 3
+    ret
+
+; -> a = wPhase = fase dell'ora corrente. Usa b, d, hl.
 ComputePhase:
+    call Season
+    swap a
+    add a                       ; * 32
+    ld b, a
     ld a, [wClock]
     rrca
     rrca
     rrca
     and 31
+    add b
     ld hl, PhaseTab
     call AddAToHL
     ld a, [hl]
@@ -69,6 +96,17 @@ SetPalette:
     ld a, [hl]
     ldh [hBGP], a
     ldh [rBGP], a
+    ret
+
+; Il raggio e' cambiato (lanterna): di notte si ridisegna tutta la stanza,
+; perche' le tile fra il cerchio vecchio e quello nuovo vanno aggiornate
+RadiusChanged:
+    call SetLightRadius
+    call IsDark
+    ret nz
+    call VQReset
+    xor a
+    ld [wRepaint], a
     ret
 
 ; Raggio della luce (con la lanterna e' piu' ampio)

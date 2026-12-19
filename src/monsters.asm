@@ -864,9 +864,17 @@ DrawMonster:
     ld [hl+], a
     ld a, [wCType]
     cp MT_BAT
-    ld a, OAMF_PRI              ; dietro alle chiome degli alberi
-    jr nz, .attr
-    xor a                       ; i pipistrelli volano sopra
+    ld a, 0                     ; i pipistrelli volano sopra
+    jr z, .attr
+    push bc
+    ld a, [wCX]
+    ld b, a
+    ld a, [wCY]
+    ld c, a
+    push hl
+    call SpritePri              ; dietro alle chiome degli alberi
+    pop hl
+    pop bc
 .attr
     ld [hl], a
     ret

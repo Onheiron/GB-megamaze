@@ -894,8 +894,16 @@ UpdateBallSprite:
     ld [hl+], a
     ld a, c
     ld [hl+], a
-    ld a, e
-    or OAMF_PRI             ; le chiome degli alberi sotto coprono l'omino
+    push bc
+    push hl
+    ld a, [wPX]
+    ld b, a
+    ld a, [wPY]
+    ld c, a
+    call SpritePri          ; le chiome degli alberi sotto coprono l'omino
+    pop hl
+    pop bc
+    or e
     ld [hl], a
     ; lampeggia mentre e' invulnerabile
     ld a, [wInvuln]

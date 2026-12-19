@@ -626,7 +626,7 @@ ShowItemSprite:
     ld [hl+], a
     ld a, b
     ld [hl+], a
-    ld [hl], OAMF_PRI
+    ld [hl], 0
     ret
 
 ; HUD durante il combattimento: "B" e una barra di 10 cuori al posto di LV e K
