@@ -162,7 +162,13 @@ InitBoss:
     ld [wBossX], a
     ld a, 3 * 8
     ld [wBossY], a
+    ld a, SFX_ROAR
+    call PlaySfx
+    jr .roared
 .common
+    ld a, SFX_ROAR_SMALL
+    call PlaySfx
+.roared
     xor a
     ld [wBossDash], a
     ld a, 60                    ; un attimo di respiro
@@ -377,7 +383,8 @@ BossSword:
     jr nz, .hit
     ld a, 12
     ld [wBossInv], a
-    ret
+    ld a, SFX_GATE              ; clang sullo scudo
+    jp PlaySfx
 .hit
     ld a, [wSwordDmg]
     ld b, a
@@ -386,6 +393,8 @@ BossSword:
     jr z, .dead
     jr c, .dead
     ld [wBossHP], a
+    ld a, SFX_HIT
+    call PlaySfx
     ld a, BOSS_INV
     ld [wBossInv], a
     jp DrawHUD
@@ -652,6 +661,8 @@ ShieldTab:                      ; dy, dx dello scudo per N, E, S, W
 
 ; Boss sconfitto: compare la chiave (o la stella)
 BossFinish:
+    ld a, SFX_BOSSDOWN
+    call PlaySfx
     ld a, [wBossT]
     cp BT_MINI
     jp nc, MiniFinish
@@ -671,6 +682,7 @@ BossFinish:
     ld [wBossT], a
     ld hl, wShadowOAM + BOSS_OAM * 4
     call DrawBoss.hide
+    call SelectMusic
     call SaveGame
     call RegionItem
     ld [wItem], a
@@ -1032,6 +1044,8 @@ BodyFits:
 
 ; Mini boss sconfitto: pozione, bit in SRAM, la melma si divide
 MiniFinish:
+    ld a, SFX_BOSSDOWN
+    call PlaySfx
     ld a, [wBossT]
     cp BT_MINI + MT_SLIME
     jr nz, .noSplit
@@ -1047,6 +1061,7 @@ MiniFinish:
     ld [wBossT], a
     ld hl, wShadowOAM + BOSS_OAM * 4
     call DrawBoss.hide
+    call SelectMusic
     call MiniBit
     ld b, a
     call RamOn

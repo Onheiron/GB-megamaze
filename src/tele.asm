@@ -25,6 +25,8 @@ TeleTouch:
     ld a, T_TELE_ON
     call Enqueue
     call MarkChestOpened
+    ld a, SFX_STONE
+    call PlaySfx
     call TeleAdd
     call SaveGame
 .open
@@ -232,6 +234,8 @@ ShowTeleMenu:
     dec a
 .selOk
     ld [wTeleSel], a
+    ld a, SFX_BLIP
+    call PlaySfx
     call .cursor
     jr .loop
 .back
@@ -287,6 +291,8 @@ ShowTeleMenu:
 
 ; b = gx, c = gy: si va nella stanza, davanti alla sua pietra
 TeleportTo:
+    ld a, SFX_TELEPORT
+    call PlaySfx
     ld a, b
     push bc
     ld b, L1_W

@@ -338,6 +338,8 @@ TryChestAt:
 ; -----------------------------------------------------------------------------
 ; L'omino urta il forziere in (wNTX, wNTY)
 OpenChest:
+    ld a, SFX_ITEM
+    call PlaySfx
     call MarkChestOpened
     ld a, [wNTX]
     ld b, a
@@ -383,6 +385,8 @@ PressA:
     ld a, [wBoulderT]
     ld [hl], a
     call Enqueue
+    ld a, SFX_CRUSH
+    call PlaySfx
     ld a, NO_POS
     ld [wBoulderX], a
     ret
@@ -420,6 +424,8 @@ Pray:
     ld hl, strHeartUp
 .done
     push hl
+    ld a, SFX_PRAY
+    call PlaySfx
     call MarkChestOpened
     ld a, [wNTX]
     ld b, a
@@ -618,6 +624,8 @@ ShowBackpack:
     ld [wHearts], a
     ld hl, wPotions
     dec [hl]
+    ld a, SFX_DRINK
+    call PlaySfx
     call .potions               ; siamo ancora nel VBlank: 2 tile
     jr .loop
 .potions

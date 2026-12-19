@@ -105,6 +105,8 @@ StartSword:
     ret nz
     ld a, SWORD_TIME
     ld [wSword], a
+    ld a, SFX_SWORD
+    call PlaySfx
     xor a
     ld [wBossHit], a
     ld hl, wMon + (wCHit - wCur)
@@ -178,8 +180,12 @@ HurtBy:
     jr z, .dead
     jr c, .dead
     ld [wHearts], a
+    ld a, SFX_HURT
+    call PlaySfx
     jp DrawHUD
 .dead
+    ld a, SFX_DEATH
+    call PlaySfx
     xor a
     ld [wHearts], a
     inc a
@@ -652,6 +658,8 @@ MonSwordCheck:
     jr z, .slain
     jr c, .slain
     ld [hl], a
+    ld a, SFX_HIT
+    call PlaySfx
     jr .knock
 .slain
     ld a, [wCType]
@@ -660,8 +668,12 @@ MonSwordCheck:
     ld a, [wCAux]
     and a
     jr nz, .poof
+    ld a, SFX_HIT
+    call PlaySfx
     jp SlimeSplit
 .poof
+    ld a, SFX_POOF
+    call PlaySfx
     ld a, MS_POOF
     ld [wCState], a
     ld a, POOF_TIME
@@ -791,6 +803,9 @@ MonSpawn:
     ld [wCTimer], a
     call PickType
     ld [wCType], a
+    add SFX_CRY_DEVIL           ; il verso del mostro (MT_* nello stesso ordine)
+    call PlaySfx
+    ld a, [wCType]
     ld b, a
     ld a, [wMonHP]
     ld c, a

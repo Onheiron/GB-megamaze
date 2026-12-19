@@ -59,6 +59,7 @@ INCLUDE "lights.asm"
 INCLUDE "enemies.asm"
 INCLUDE "boss.asm"
 INCLUDE "tele.asm"
+INCLUDE "sound.asm"
 
 SECTION "Shadow OAM", WRAM0, ALIGN[8]
 wShadowOAM: ds 160
@@ -214,11 +215,12 @@ LCDOff:
 
 ; DMA immediato e accensione LCD (da chiamare a LCD spento)
 LCDOn:
-    ld a, HIGH(wShadowOAM)
+    di                      ; niente interruzioni durante la DMA (la CPU
+    ld a, HIGH(wShadowOAM)  ; vede solo la HRAM)
     call hOAMDMA
     ld a, LCDC_ON
     ldh [rLCDC], a
-    ret
+    reti
 
 ReadJoypad:
     ld a, $20               ; croce direzionale
@@ -304,7 +306,8 @@ Start:
     ldh [rLYC], a
     ld a, STATF_LYC
     ldh [rSTAT], a
-    ld a, IEF_VBLANK | IEF_STAT
+    call SoundInit
+    ld a, IEF_VBLANK | IEF_STAT | IEF_TIMER
     ldh [rIE], a
     xor a
     ldh [rIF], a
@@ -350,6 +353,9 @@ Title:
     call PrintStr
     call DrawCursor
 .shown
+    call NeutralMood
+    ld a, SONG_TITLE
+    call PlayMusic
     call LCDOn
 .wait
     call WaitVBlank
@@ -370,10 +376,14 @@ Title:
     xor 1
     ld [wMenu], a
     call DrawCursor         ; siamo nel VBlank
+    ld a, SFX_BLIP
+    call PlaySfx
 .noMove
     ldh a, [hJoyPressed]
     and PADF_START | PADF_A
     jr z, .wait
+    ld a, SFX_SELECT
+    call PlaySfx
     ld a, [wNoSave]
     and a
     jr nz, NewGame
@@ -476,6 +486,7 @@ GameLoop:
     call AnimLights
     call TickClock
     call RepaintStep
+    call UpdateMood
     ld hl, wFrame
     inc [hl]
     call ReadJoypad
@@ -710,6 +721,8 @@ CheckItem:
     push af
     inc a
     ld [wKeys], a
+    ld a, SFX_KEY
+    call PlaySfx
     xor a
     ld [wItem], a
     ld [wShadowOAM + 8], a
@@ -819,6 +832,7 @@ LoadScreen:
     ld [wItem], a
 .noItem
     call PrepareBoss
+    call SelectMusic
     call ComputePhase       ; (di notte c'e' un mostro in piu')
     call SetupMonsters
     call SaveGame

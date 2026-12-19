@@ -65,7 +65,14 @@ def scr(): return (rd('wGX'),rd('wGY'))
 KEY={(1,0):'right',(-1,0):'left',(0,-1):'up',(0,1):'down'}
 def step(d):
     M[sym['wHearts']]=3; M[sym['wInvuln']]=200   # i mostri non interferiscono col test
-    pb.button_press(KEY[d]); pb.tick(1,False); pb.button_release(KEY[d])
+    # si tiene premuto finche' il passo non parte (al massimo 4 frame), come un
+    # giocatore vero: un tocco di un solo frame puo' cadere fra due letture
+    p0=(rd('wPX'),rd('wPY'),rd('wGX'),rd('wGY'))
+    pb.button_press(KEY[d])
+    for _ in range(4):
+        pb.tick(1,False)
+        if rd('wSteps') or (rd('wPX'),rd('wPY'),rd('wGX'),rd('wGY'))!=p0: break
+    pb.button_release(KEY[d])
     for _ in range(20):
         pb.tick(1,False)
         if rd('wSteps')==0: break

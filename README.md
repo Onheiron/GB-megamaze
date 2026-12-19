@@ -10,7 +10,7 @@ make                      # rgbasm/rgblink/rgbfix nel PATH
 make RGBDS=/percorso/rgbds/   # oppure indicando la cartella di RGBDS
 ```
 
-Il risultato è `megamaze.gb`: 32 KB di ROM (banco fisso più il banco 1, che l'MBC1 mappa a `$4000` all'accensione: non serve mai cambiare banco) con un header **MBC1+RAM+BATTERY** (8 KB di RAM con batteria per il salvataggio). Si apre con qualsiasi emulatore (SameBoy, BGB, mGBA…), su una flash cart, o si scrive su una cartuccia MBC1 standard con RAM e batteria.
+Il risultato è `megamaze.gb`: 64 KB di ROM con un header **MBC1+RAM+BATTERY** (8 KB di RAM con batteria per il salvataggio). Il gioco usa il banco fisso e il banco 1, che l'MBC1 mappa a `$4000` all'accensione; la musica sta nel banco 2, che si mappa solo dentro l'interruzione audio. Si apre con qualsiasi emulatore (SameBoy, BGB, mGBA…), su una flash cart, o si scrive su una cartuccia MBC1 standard con RAM e batteria.
 
 ### Compatibilità con l'hardware vero
 
@@ -18,7 +18,9 @@ Il codice segue le regole del DMG originale, non solo quelle degli emulatori:
 - la VRAM si scrive solo a LCD spento o durante il VBlank. Di notte le tile che cambiano passano da una coda svuotata nel VBlank, al massimo 30 per frame;
 - l'LCD si spegne solo durante il VBlank;
 - la RAM della cartuccia si abilita (`$0A` in `$0000`) solo per leggerla o scriverla, e poi si disabilita subito: un reset o lo spegnimento a metà non la corrompono;
-- nella zona ROM `$0000-$7FFF` si scrive solo nei registri dell'MBC.
+- nella zona ROM `$0000-$7FFF` si scrive solo nei registri dell'MBC;
+- la RAM dell'onda (canale 3) si scrive solo a canale spento, e prima di ogni nota il canale si spegne e si riaccende (sul DMG riavviarlo mentre suona può rovinarne la RAM);
+- durante la DMA degli sprite le interruzioni sono spente, perché la CPU vede solo la HRAM.
 
 ## Comandi
 
@@ -27,7 +29,7 @@ Il codice segue le regole del DMG originale, non solo quelle degli emulatori:
 | Croce | muove l'omino (tenere premuto per camminare) |
 | B tenuto | corsa (doppia velocità) |
 | A | fendente di spada: respinge e stordisce i diavoletti. Davanti a un masso, col piccone, lo rompe |
-| (urtando) | un forziere lo apre; una pietra sacra fa pregare: A un mezzo cuore in più, B mezzo cuore di danno in più |
+| (urtando) | un forziere lo apre; una pietra sacra fa pregare: A un mezzo cuore in più, B mezzo cuore di danno in più; una pietra del teletrasporto apre la lista delle pietre attive (A ci va, B torna) |
 | SELECT | zaino: strumenti, pozioni, giorno. A beve una pozione (cuori pieni), B torna al gioco |
 | START | mappa della regione → mappa del mondo → di nuovo il gioco |
 
@@ -136,6 +138,19 @@ Compaiono uno dopo l'altro lontano dal giocatore, e ricompaiono qualche secondo 
 
 La spada colpisce la tile davanti all'omino. Il colpo stordisce il nemico e lo spinge verso la tile più lontana dal giocatore fra quella da cui arriva e quella verso cui va. Se è fermo, lo spinge di una tile intera nella direzione del colpo, così resta sempre allineato alla griglia e non finisce mai in un muro. Il pipistrello invece vola via di due tile.
 
+### Mini boss: i guardiani delle radure
+
+Nelle radure, dal livello 4, circa 6 volte su 10 c'è un guardiano: la variante grande (16×16, la grafica del nemico ingrandita 2×) del nemico che comparirebbe lì, quindi dipende dal bioma e dall'ora. Il posto è un 3×3 tutto pavimento lontano dall'ingresso. Il guardiano si muove solo dove il suo corpo ci sta (controlla gli angoli): non entra nei corridoi larghi una tile e resta nella zona aperta. Il pipistrello vola sopra i muri.
+
+| Guardiano | Abilità |
+|---|---|
+| Diavolo grande | ogni 2 secondi scatta a velocità doppia per un terzo di secondo |
+| Pipistrello grande | vola sopra i muri, si muove a ogni frame |
+| Melma grande | lenta; sconfitta si divide in due melme normali |
+| Scheletro grande | ogni 1,3 secondi lancia un osso verso l'omino |
+
+Salute 4 volte quella dei nemici della stanza (massimo 60 mezzi cuori), forza +1. I nemici normali ci sono lo stesso, uno in meno. Sconfitto dà una pozione e non torna più: un bit per stanza nella RAM della cartuccia (`$A700`). Grandi e mini boss condividono il codice: salute, danno, passo della barra e velocità stanno in variabili.
+
 ### Boss
 
 `src/boss.asm`. Stanno nella stanza centrale di tre castelli, al posto della chiave (o della stella), che compare quando il boss è sconfitto. Queste stanze sono sempre un'arena senza muri interni. Un boss è 16×16 (quattro sprite) e durante il combattimento l'HUD mostra una barra di 10 cuori al posto di livello e chiavi.
@@ -166,15 +181,55 @@ Sul bordo di una stanza ciascuna delle due tile vicine (una per stanza) vale il 
 
 Nelle radure, con poche prove casuali, si piantano alberi giganti 2×2, solo se la stanza resta connessa.
 
-### Giorno e notte
+### Giorno e notte, stagioni
 
-`src/daynight.asm`. L'orologio (salvato) avanza di un passo ogni 2 secondi, 256 passi al giorno: un giorno dura circa 8,5 minuti, di cui circa 2,7 di notte. Alba e tramonto cambiano la palette in due passi. Di notte la stanza è buia, tranne un cerchio attorno all'omino con la penombra sul bordo: raggio ~2 tile, ~4 con la lanterna. Il buio sostituisce le tile in VRAM, mentre il buffer della stanza resta quello vero. A ogni passo si riscrivono solo le tile che cambiano fra il cerchio vecchio e quello nuovo. Di notte i diavoletti sono uno in più, e del loro corpo nero nel buio si vedono solo gli occhi.
+`src/daynight.asm`. L'orologio (salvato) avanza di un passo ogni 2 secondi, 256 passi al giorno: un giorno dura circa 8,5 minuti. Al tramonto la palette non aumenta il contrasto: il colore più chiaro si scurisce gradualmente, finché i dettagli dei vari grigi si confondono; all'alba il contrario.
+
+Le stagioni durano 3 giorni ciascuna (primavera, estate, autunno, inverno) e cambiano la durata della notte: circa 2,7 minuti in primavera, 1,6 in estate, 2,9 in autunno, 4 in inverno. Lo zaino mostra il giorno e la stagione. Di notte la stanza è buia, tranne un cerchio attorno all'omino con la penombra sul bordo: raggio ~2 tile, ~4 con la lanterna. Il buio sostituisce le tile in VRAM, mentre il buffer della stanza resta quello vero. A ogni passo si riscrivono solo le tile che cambiano fra il cerchio vecchio e quello nuovo. Di notte i diavoletti sono uno in più, e del loro corpo nero nel buio si vedono solo gli occhi.
 
 ### Strumenti, forzieri, pozioni
 
 `src/items.asm`. Le chiavi dei castelli 2, 4 e 7 danno anche uno strumento: **lanterna** (luce più ampia di notte), **piccone** (rompe i massi), **zattera** (si cammina sull'acqua, ma non sulla lava). Nessuno strumento serve per finire il gioco, perché i ponti tengono tutto connesso: aprono solo scorciatoie e tesori.
 
 In circa una stanza su quattro c'è un forziere in un vicolo cieco, a volte chiuso da un masso nel passaggio. Contiene una pozione (massimo 9). Il forziere è solido e sta in fondo a un vicolo cieco, quindi non taglia mai la stanza. Lo stato dei forzieri aperti è un bit per stanza (1.250 byte) nella RAM della cartuccia.
+
+### Pietre del teletrasporto
+
+In circa una stanza su 36 (fuori dai castelli) c'è una pietra del teletrasporto, in un vicolo cieco. Toccandola la prima volta si attiva (si illumina, anche di notte) e si aggiunge alla lista, salvata nella RAM della cartuccia (fino a 14 pietre: oltre, si dimentica la più vecchia). Ogni volta che la si tocca si apre la lista delle pietre attive, con il bioma prevalente e il livello della loro stanza. Con A si arriva davanti alla pietra scelta.
+
+### Priorità degli sprite
+
+Il bit di priorità OAM (sprite dietro ai colori 1-3 dello sfondo) è acceso solo quando lo sprite sta su una tile con la chioma di un albero che sfora (`SpritePri`). Prima era sempre acceso, e i dettagli chiari dei pavimenti (per esempio le tre righette bianche di un bioma) venivano disegnati sopra l'omino.
+
+### Musica ed effetti
+
+`src/sound.asm` (motore) e `tools/gen_music.py`, che genera `src/music.inc`. Il motore gira sull'interruzione del timer a 64 Hz, non sul VBlank, quindi la musica continua anche a LCD spento mentre si genera una stanza. Un tick che cade fra la riga 120 e la fine del VBlank viene rimandato, così non ruba tempo alle scritture in VRAM; l'interruzione riabilita subito le altre, e il cambio di palette dell'HUD resta puntuale.
+
+Canali: 1 accompagnamento ed effetti, 2 melodia, 3 basso (onda triangolare), 4 percussioni ed effetti. Un effetto sul canale 1 o 4 zittisce la musica di quel canale finché dura; ogni effetto ha una priorità (i versi dei mostri sono i meno importanti).
+
+Ci sono 16 brani: titolo, uno per bioma, castello, i tre boss e i guardiani. Ognuno è composto da `gen_music.py` con poche regole: un modo e un giro di accordi per sezione, motivi ritmici e melodici ripetuti e trasportati sugli accordi (A A' B cadenza…), un basso, un accompagnamento (arpeggio, accordi tenuti, controtempo o eco della melodia) e un ritmo.
+
+| Brano | Modo | Carattere |
+|---|---|---|
+| Foresta | ionio | arpeggio veloce, basso che cammina |
+| Pineta | dorico | lento, accordi tenuti |
+| Deserto | frigio dominante | controtempo, ritmo tribale |
+| Palude | eolio | molto lento, eco, bordone |
+| Neve | lidio | campanelle con l'eco, niente percussioni |
+| Rocce | misolidio | rock |
+| Funghi | lidio dominante | saltellante |
+| Vulcano | frigio | veloce e martellante |
+| Cristalli | lidio | campanelle, arpeggi |
+| Rovine | minore armonico | lento, accordi tenuti |
+| Castello | minore armonico | marcia |
+| Re diavolo | minore armonico | il più veloce, galoppo |
+| Cavaliere | frigio | marcia |
+| Ombra | locrio | campanelle con l'eco, cupo |
+| Guardiani | dorico | veloce |
+
+Il brano segue il gioco: si sceglie entrando in una stanza (boss, guardiano, castello, oppure il bioma prevalente) e riparte solo se cambia. Con il livello diventa un po' più veloce, sale di un semitono ogni 25 livelli e le percussioni si arricchiscono (fino al livello 9 solo il charleston, dal 30 tutte). Di notte rallenta, si abbassa e perde le percussioni, tranne nei castelli e nei combattimenti.
+
+Effetti: spada, colpo, nemico sconfitto, ferita, morte, chiave, forziere, pozione, preghiera, pietra del teletrasporto e teletrasporto, masso rotto, scudo del cavaliere, boss sconfitto, cursore e conferma nei menu. Versi: ogni nemico ne ha uno quando compare (diavoletto, pipistrello, melma, scheletro), e i boss ruggiscono entrando in scena.
 
 ### Palette dell'HUD
 
@@ -200,7 +255,7 @@ Alla fine di `RenderScreen` si dipinge una mappa della luce fissa per la stanza,
 
 ### Salvataggio
 
-`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori e cuori massimi, danno, strumenti, pozioni, orologio, boss sconfitti), un checksum e i bit di forzieri e pietre sacre. La firma è `MZ04`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme.
+`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori e cuori massimi, danno, strumenti, pozioni, orologio, boss sconfitti), un checksum, i bit di forzieri e pietre (`$A100`), la lista delle pietre del teletrasporto attive (`$A600`) e i bit dei guardiani sconfitti (`$A700`). La firma è `MZ04`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme.
 
 ### Algoritmo di Eller
 
@@ -225,7 +280,9 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 - `src/items.asm`: strumenti, forzieri, massi, pozioni, pietre sacre, zaino
 - `src/lights.asm`: lampioni, fuochi, luce fissa di notte
 - `src/enemies.asm`: pipistrello, melma, scheletro, ossi; `tools/gen_enemies.py` genera `src/enemies.inc` (sprite di nemici e boss)
-- `src/boss.asm`: arena, Re diavolo, Cavaliere scheletro, Ombra
+- `src/boss.asm`: arena, Re diavolo, Cavaliere scheletro, Ombra, guardiani delle radure
+- `src/tele.asm`: pietre del teletrasporto e il loro menu
+- `src/sound.asm`: motore audio (interruzione del timer); `tools/gen_music.py` genera `src/music.inc` (brani, effetti, tabelle)
 - `src/save.asm`: salvataggio nella RAM della cartuccia
 - `tools/gen_gametiles.py`: genera `src/gametiles.inc` (forzieri, massi, ponti, acqua e lava con le rive, alberi giganti, icone)
 - `tools/verify.py`: verifica **l'intero mondo** chiamando direttamente le routine di generazione della ROM su tutte le 100 regioni e le 10.000 schermate (circa 10 secondi). Controlla forma e connettività dei castelli, che il mondo esterno sia un'unica componente, che i varchi coincidano fra schermate vicine e che i cancelli siano esattamente sul confine dei castelli. Controlla anche che i bordi coincidano fra stanze vicine (acqua compresa) e che ogni stanza sia connessa con laghi, ponti e forzieri. Confronta inoltre livelli e biomi di ogni stanza con un modello di riferimento in Python, e salva le mappe in `build/levels.png` (con il percorso dei castelli) e `build/biomes.png`. Controlla anche che l'ordine dei castelli sia un cammino fra regioni adiacenti che parte da (0,0).

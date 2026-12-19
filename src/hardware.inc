@@ -3,7 +3,22 @@
 DEF rJOYP  EQU $FF00
 DEF rDIV   EQU $FF04
 DEF rIF    EQU $FF0F
+DEF rTIMA  EQU $FF05
+DEF rTMA   EQU $FF06
+DEF rTAC   EQU $FF07
+DEF rNR10  EQU $FF10        ; canale 1: impulso con sweep
+DEF rNR12  EQU $FF12
+DEF rNR14  EQU $FF14
+DEF rNR22  EQU $FF17        ; canale 2: impulso
+DEF rNR24  EQU $FF19
+DEF rNR30  EQU $FF1A        ; canale 3: onda
+DEF rNR32  EQU $FF1C
+DEF rNR42  EQU $FF21        ; canale 4: rumore
+DEF rNR44  EQU $FF23
+DEF rNR50  EQU $FF24
+DEF rNR51  EQU $FF25
 DEF rNR52  EQU $FF26
+DEF _AUD3WAVERAM EQU $FF30
 DEF rLCDC  EQU $FF40
 DEF rSTAT  EQU $FF41
 DEF rSCY   EQU $FF42
@@ -18,6 +33,7 @@ DEF rIE    EQU $FFFF
 
 DEF IEF_VBLANK EQU %00000001
 DEF IEF_STAT   EQU %00000010
+DEF IEF_TIMER  EQU %00000100
 DEF STATF_LYC  EQU %01000000  ; interruzione quando LY = LYC
 
 ; LCD acceso, tile BG/OBJ condivisi a $8000, mappa BG a $9800, sprite 8x8 on, BG on
@@ -32,6 +48,7 @@ DEF _SRAM    EQU $A000
 DEF rRAMG    EQU $0000      ; MBC1: $0A abilita la RAM della cartuccia
 DEF CART_RAM_ON  EQU $0A
 DEF CART_RAM_OFF EQU $00
+DEF rROMB0   EQU $2000      ; MBC1: banco ROM mappato a $4000
 
 ; Bit del joypad (dopo ReadJoypad)
 DEF PADB_A      EQU 0
