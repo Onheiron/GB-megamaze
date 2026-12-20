@@ -42,18 +42,23 @@ AnimPlants::
     and 7
     ret z                       ; frame di AnimLights
     ld a, [wPlantN]
-    cp PLANT_GROUPS
+    cp PLANT_GROUPS + TOP_SLOTS
     jr nc, .idle
     ldh a, [rLY]
     cp 144
     ret c
     cp PLANT_LATE_LY
     ret nc                      ; troppo tardi: al prossimo frame
-    ld a, [wPlantF]
-    ld c, a
     ld hl, wPlantN
     ld a, [hl]
     inc [hl]
+    sub PLANT_GROUPS
+    jp nc, RefreshTop           ; dopo i gruppi: una cima composta (tops.asm)
+    add PLANT_GROUPS
+    ld b, a
+    ld a, [wPlantF]
+    ld c, a
+    ld a, b
     jr PlantGroup
 .idle
     ret nz                      ; stagione gia' ricalcolata

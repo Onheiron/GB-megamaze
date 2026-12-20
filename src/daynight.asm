@@ -202,6 +202,7 @@ ApplyPhaseNow:
     ld b, 0
 .col
     call DesiredTile
+    call TopXlate
     push af
     call ScrnAddr
     pop af
@@ -513,6 +514,7 @@ ScrnAddr:
 ; a = tile per (b, c) -> in coda. Conserva bc. Se la coda e' piena la si
 ; svuota e si ridisegna tutta la stanza.
 Enqueue:
+    call TopXlate               ; (la cima delle piante: tops.asm)
     push af
     call ScrnAddr
     ld d, h

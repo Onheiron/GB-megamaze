@@ -63,6 +63,7 @@ INCLUDE "tele.asm"
 INCLUDE "nav.asm"
 INCLUDE "terrain.asm"
 INCLUDE "plants.asm"
+INCLUDE "tops.asm"
 INCLUDE "text.asm"
 INCLUDE "sound.asm"
 
@@ -1101,6 +1102,7 @@ ShowGameScreen:
     ld de, _SCRN0
     ld bc, BUF_W * BUF_ROWS
     call Memcpy
+    call SetupTops          ; la cima delle piante davanti alle tile speciali
     call ApplyPhaseNow
     ld a, GAME_SCX
     ldh [rSCX], a
