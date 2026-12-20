@@ -70,6 +70,15 @@ def strip(rel, cw, ch, frames=1, sprite=False):
                      for x in range(cw)) for y in range(ch)] for f in range(frames)]
 
 
+SEASONS = ['primavera', 'estate', 'autunno', 'inverno']
+
+
+def seasons(rel, cw, ch):
+    """gfx/<rel>/<stagione>.png, 2 fotogrammi ciascuno -> 8 fotogrammi:
+    primavera A, B, estate A, B, autunno A, B, inverno A, B"""
+    return sum((strip('%s/%s' % (rel, s), cw, ch, 2) for s in SEASONS), [])
+
+
 def one(rel, cw=8, ch=8, sprite=False):
     """una sola immagine cw x ch"""
     return strip(rel, cw, ch, 1, sprite)[0]

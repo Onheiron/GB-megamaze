@@ -14,8 +14,8 @@ all: $(ROM)
 GEN := src/enemies.inc src/gametiles.inc src/biomes.inc src/sprites.inc
 
 src/enemies.inc: $(wildcard gfx/nemici/*.png gfx/guardiani/*.png gfx/oggetti/*.png gfx/boss/*.png)
-src/gametiles.inc: $(wildcard gfx/tiles/*.png gfx/tiles/terreni/*.png gfx/biomi/giganti/*.png)
-src/biomes.inc: $(wildcard gfx/biomi/*/*.png)
+src/gametiles.inc: $(wildcard gfx/tiles/*.png gfx/tiles/terreni/*.png gfx/biomi/giganti/*/*.png)
+src/biomes.inc: $(wildcard gfx/biomi/*/*.png gfx/biomi/*/*/*.png)
 src/sprites.inc: $(wildcard gfx/hud/*.png gfx/sprites/*.png) gfx/font.png
 $(GEN): src/%.inc: tools/gen_%.py tools/tiles.py
 	$(PYTHON) $< > $@.tmp && mv $@.tmp $@

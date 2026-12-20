@@ -14,16 +14,15 @@ Per ogni bioma b si generano:
 File:
   gfx/biomi/pavimenti/<bioma>.png  8x8, il pavimento di ognuno dei 10 biomi
   gfx/biomi/muri/<bioma>.png       8x10, i muri dei biomi che non sono piante
-  gfx/biomi/piante/<bioma>.png     8x10, 8 fotogrammi affiancati: primavera A, B,
-                                   estate A, B, autunno A, B, inverno A, B
-  gfx/biomi/giganti/albero.png, fungo.png  16x16, stessi 8 fotogrammi
+  gfx/biomi/piante/<bioma>/<stagione>.png   8x10, 2 fotogrammi affiancati (A, B)
+  gfx/biomi/giganti/<albero|fungo>/<stagione>.png  16x16, 2 fotogrammi
 Nella ROM restano tutte le stagioni (PlantGfx, banco 1); in VRAM c'e' quella
 corrente, e i due fotogrammi si alternano (plants.asm).
 
 uso: python3 tools/gen_biomes.py > src/biomes.inc   (lo fa `make`)
 """
 import random
-from tiles import strip, one, quads, dw
+from tiles import seasons, one, quads, dw
 
 NAMES = ["foresta", "pineta", "deserto", "palude", "neve", "rocce", "funghi", "vulcano",
          "cristalli", "rovine"]
@@ -32,11 +31,11 @@ STONES = [n for n in NAMES if n not in PLANTS]
 SETS = 8                    # 4 stagioni x 2 fotogrammi
 BASE = 2                    # estate A: quella caricata all'inizio
 
-walls = {n: strip('biomi/piante/' + n, 8, 10, SETS) for n in PLANTS}
+walls = {n: seasons('biomi/piante/' + n, 8, 10) for n in PLANTS}
 for n in STONES:
     walls[n] = [one('biomi/muri/' + n, 8, 10)] * SETS
 floors = {n: one('biomi/pavimenti/' + n) for n in NAMES}
-giants = strip('biomi/giganti/albero', 16, 16, SETS) + strip('biomi/giganti/fungo', 16, 16, SETS)
+giants = seasons('biomi/giganti/albero', 16, 16) + seasons('biomi/giganti/fungo', 16, 16)
 
 
 def comp(top, under):

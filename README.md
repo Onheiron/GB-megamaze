@@ -37,8 +37,8 @@ Ogni pixel prende il colore più vicino, quindi una leggera sfumatura dell'edito
 | `oggetti/` | 8×8, sprite | `pinne`, `trampoli`, `ramponi`, `palloncino`, `occhiali`, `stivali`, `effige`, `machete`, `maschera` |
 | `tiles/` | 8×8, sfondo | `penombra`, `forziere`, `forziere_aperto`, `masso`, `ponte_orizzontale`, `ponte_verticale`, `acqua`, `lava`, `icona_piccone`, `icona_pozione`, `icona_vuota`, `pietra_sacra`, `pietra_sacra_usata`, `teletrasporto`, `teletrasporto_attivo`; 2 fotogrammi: `lampione`, `fuoco`. Acqua e lava sono la tile "in mezzo al lago": le 16 varianti con la riva si calcolano da quella |
 | `tiles/terreni/` | 8×8, sfondo | `ghiaccio`, `voragine`, `sabbia`, `fulmini`, `ombra`, `rovi`, `palude`; `tempesta` ha 2 fotogrammi |
-| `biomi/piante/` | 8×10, sfondo, 8 fotogrammi | `foresta`, `pineta`, `deserto`, `palude`, `neve`, `funghi`. Fotogrammi: primavera A e B, estate A e B, autunno A e B, inverno A e B. Le prime due righe sforano nella tile sopra |
-| `biomi/giganti/` | 16×16, sfondo, 8 fotogrammi | `albero`, `fungo`, con gli stessi fotogrammi delle piante |
+| `biomi/piante/<pianta>/` | 8×10, sfondo, 2 fotogrammi | una cartella per pianta (`foresta`, `pineta`, `deserto`, `palude`, `neve`, `funghi`) con un file per stagione: `primavera`, `estate`, `autunno`, `inverno`. Le prime due righe sforano nella tile sopra |
+| `biomi/giganti/<gigante>/` | 16×16, sfondo, 2 fotogrammi | `albero`, `fungo`, con gli stessi quattro file per stagione |
 | `biomi/muri/` | 8×10, sfondo | il muro dei biomi senza piante: `rocce`, `vulcano`, `cristalli`, `rovine`; le prime due righe sforano nella tile sopra |
 | `biomi/pavimenti/` | 8×8, sfondo | il pavimento dei 10 biomi (quasi tutto grigio chiaro: l'omino ci passa dietro) |
 | `hud/` | 8×8, sfondo | tile base 0..9: `pavimento`, `nero`, `cuore_pieno`, `cuore_vuoto`, `mezzo_cuore`, `cancello_aperto`, e `muro_grezzo`, `acqua_grezza`, `lava_grezza`, `libera` (mai mostrate) |

@@ -6,8 +6,7 @@ Colori: 0 grigio chiaro (pavimento), 1 bianco, 2 grigio scuro, 3 nero.
 File:
   gfx/tiles/*.png           8x8, uno per tile (FILES qui sotto); lampione,
                             fuoco e tempesta hanno 2 fotogrammi affiancati
-  gfx/biomi/giganti/*.png   16x16: albero e fungo giganti, 8 fotogrammi
-                            (stagioni x 2, vedi gen_biomes.py): qui serve l'estate A
+  gfx/biomi/giganti/<albero|fungo>/estate.png   16x16: qui serve l'estate A
 Acqua e lava nel foglio sono la tile "in mezzo al lago"; le 16 varianti si
 ricavano qui: il bit del lato (N=1, E=2, S=4, W=8) e' acceso quando su quel
 lato c'e' la riva (bordo nero per l'acqua, grigio scuro per la lava).
@@ -77,8 +76,8 @@ for i, t in enumerate(liquid(sheet['WATER'], '3')):
     add('WATER_%d' % i, t)
 for i, t in enumerate(liquid(sheet['LAVA'], '2')):
     add('LAVA_%d' % i, t)
-big = strip('biomi/giganti/albero', 16, 16, 8)[2]
-shroom = strip('biomi/giganti/fungo', 16, 16, 8)[2]
+big = strip('biomi/giganti/albero/estate', 16, 16, 2)[0]
+shroom = strip('biomi/giganti/fungo/estate', 16, 16, 2)[0]
 for i, q in enumerate(quads(big)):
     add('BIGTREE_%d' % i, q)
 for i, q in enumerate(quads(shroom)):
