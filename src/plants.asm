@@ -5,7 +5,7 @@
 ; Le tile delle piante (i muri dei biomi foresta, pineta, deserto, palude,
 ; neve e funghi, con le loro tile "cima del muro sotto", e l'albero e il
 ; fungo giganti) stanno nella ROM in tutte e quattro le stagioni, due
-; fotogrammi ciascuna (PlantGfx, da gfx/plants.png e gfx/giants.png). In
+; fotogrammi ciascuna (PlantGfx, da gfx/biomi/piante/ e gfx/biomi/giganti/). In
 ; VRAM c'e' solo la stagione corrente.
 ;
 ; Ogni 32 frame cambia fotogramma, un gruppo per frame (le tre tile di una

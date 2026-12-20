@@ -1,9 +1,11 @@
-"""Fogli di grafica in PNG (cartella gfx/): lettura e scrittura.
+Grafica in PNG (cartella gfx/): lettura e scrittura.
 
-Un foglio e' una griglia di celle tutte uguali (8x8, 16x16 o 8x10 pixel),
-da sinistra a destra e dall'alto in basso, senza bordi fra le celle. Una
-cella e' una lista di righe di cifre '0'..'3' (gli indici di colore del
-Game Boy), come nei generatori.
+Ogni sprite o tile ha il suo file; un'animazione e' un file solo, con i
+fotogrammi (8x8, 16x16 o 8x10 pixel) affiancati da sinistra a destra senza
+bordi (strip, one). Il font e' un foglio: una griglia di celle lette da
+sinistra a destra e dall'alto in basso (load). Una cella e' una lista di
+righe di cifre '0'..'3' (gli indici di colore del Game Boy), come nei
+generatori.
 
 I colori del PNG sono quelli che si vedono sullo schermo di giorno:
   sfondo (tile BG)   0 grigio chiaro, 1 bianco, 2 grigio scuro, 3 nero
@@ -52,6 +54,39 @@ def load(name, cw, ch, count, sprite=False):
         cells.append([''.join(_index(px[ox + x, oy + y], sprite, '%s.png (%d,%d)' % (name, ox + x, oy + y))
                               for x in range(cw)) for y in range(ch)])
     return cells
+
+
+def strip(rel, cw, ch, frames=1, sprite=False):
+    """-> lista dei `frames` fotogrammi cw x ch di gfx/<rel>.png, affiancati
+    da sinistra a destra. Il PNG deve essere esattamente frames*cw x ch."""
+    name = rel + '.png'
+    im = Image.open(os.path.join(GFX, name)).convert('RGBA')
+    if im.size != (frames * cw, ch):
+        raise ValueError('gfx/%s: e\' %dx%d, deve essere %dx%d (%d fotogramm%s %dx%d affiancat%s)'
+                         % (name, im.width, im.height, frames * cw, ch, frames,
+                            'o' if frames == 1 else 'i', cw, ch, 'o' if frames == 1 else 'i'))
+    px = im.load()
+    return [[''.join(_index(px[f * cw + x, y], sprite, 'gfx/%s (%d,%d)' % (name, f * cw + x, y))
+                     for x in range(cw)) for y in range(ch)] for f in range(frames)]
+
+
+def one(rel, cw=8, ch=8, sprite=False):
+    """una sola immagine cw x ch"""
+    return strip(rel, cw, ch, 1, sprite)[0]
+
+
+def save_strip(rel, frames, cw, ch, sprite=False):
+    """Scrive i fotogrammi affiancati in gfx/<rel>.png (serve solo per esportare)"""
+    im = Image.new('RGBA', (len(frames) * cw, ch), CLEAR if sprite else SHADES['0'] + (255,))
+    px = im.load()
+    for f, cell in enumerate(frames):
+        assert len(cell) == ch and all(len(r) == cw for r in cell), (rel, f)
+        for y, r in enumerate(cell):
+            for x, c in enumerate(r):
+                px[f * cw + x, y] = CLEAR if sprite and c == '0' else SHADES[c] + (255,)
+    full = os.path.join(GFX, rel + '.png')
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    im.save(full)
 
 
 def save(name, cells, cw, ch, cols, sprite=False):

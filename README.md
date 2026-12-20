@@ -14,9 +14,9 @@ Il risultato è `megamaze.gb`: 64 KB di ROM (4 banchi da 16 KB) con un header **
 
 ### Grafica: i PNG di `gfx/`
 
-Tutta la grafica disegnata a mano sta in fogli PNG nella cartella `gfx/`, da modificare con qualsiasi editor (Aseprite, GIMP, Piskel…). `make` li riconverte in `src/*.inc` quando cambiano, con gli script di `tools/` (serve Python 3 con Pillow: `pip install pillow`); i `.inc` generati sono comunque nel repository, quindi senza modifiche ai PNG basta RGBDS.
+Tutta la grafica disegnata a mano sta in PNG nella cartella `gfx/`, da modificare con qualsiasi editor (Aseprite, GIMP, Piskel…). `make` li riconverte in `src/*.inc` quando cambiano, con gli script di `tools/` (serve Python 3 con Pillow: `pip install pillow`); i `.inc` generati sono comunque nel repository, quindi senza modifiche ai PNG basta RGBDS.
 
-Un foglio è una griglia di celle tutte uguali, lette da sinistra a destra e dall'alto in basso, senza bordi fra le celle. Si usano solo quattro colori:
+Ogni sprite o tile ha il suo PNG. Le animazioni stanno in un solo file, con i fotogrammi affiancati da sinistra a destra senza bordi: un file di 2 fotogrammi 8×8 è largo 16 e alto 8. Le dimensioni sono fisse: un file della misura sbagliata ferma la compilazione dicendo quella giusta. Non si possono aggiungere file o fotogrammi, perché gli indici delle tile sono nel codice; i nomi dei file sono elencati negli script di `tools/`. Si usano solo quattro colori:
 
 | colore | sfondo (tile BG) | sprite |
 |---|---|---|
@@ -26,23 +26,23 @@ Un foglio è una griglia di celle tutte uguali, lette da sinistra a destra e dal
 | nero `000000` | nero | nero |
 | trasparente (o magenta `FF00FF`) | — (errore) | trasparente |
 
-Ogni pixel prende il colore più vicino, quindi una leggera sfumatura dell'editor non fa danni; un colore vietato ferma la compilazione indicando file e pixel. Non si possono aggiungere celle: numero e ordine sono fissi (gli indici delle tile sono nel codice).
+Ogni pixel prende il colore più vicino, quindi una leggera sfumatura dell'editor non fa danni; un colore vietato ferma la compilazione indicando file e pixel.
 
-| foglio | celle | contenuto |
+| cartella | misura, tipo | file |
 |---|---|---|
-| `tiles.png` | 8×8, sfondo | penombra, forzieri, masso, ponti, acqua, lava, icone dell'HUD, pietre sacre, lampione e fuoco (2 fotogrammi), teletrasporto, i terreni dei castelli (ghiaccio, voragine, sabbia, tempesta ×2, fulmini, ombra, rovi, palude). Acqua e lava sono la tile "in mezzo al lago": le 16 varianti con la riva si calcolano da quella |
-| `plants.png` | 8×10, sfondo | le piante dei 6 biomi vegetali (foresta, pineta, deserto, palude, neve, funghi), una riga ciascuno; 8 colonne: primavera A e B, estate A e B, autunno A e B, inverno A e B. Le prime due righe sforano nella tile sopra |
-| `giants.png` | 16×16, sfondo | albero gigante (prima riga) e fungo gigante (seconda), con le stesse 8 colonne di `plants.png` |
-| `biome_walls.png` | 8×10, sfondo | il muro dei 4 biomi senza piante (rocce, vulcano, cristalli, rovine); le prime due righe sforano nella tile sopra |
-| `biome_floors.png` | 8×8, sfondo | il pavimento dei 10 biomi (quasi tutto grigio chiaro: l'omino ci passa dietro) |
-| `hud.png` | 8×8, sfondo | tile base 0..9: pavimento, nero, cuori |
-| `sprites.png` | 8×8, sprite | stella, marcatore, chiave, spada, diavoletto, nuvoletta, omino (6 pose), castello, cursore |
-| `enemies.png` | 8×8, sprite | pipistrello, melma, melmina, scheletro (2 fotogrammi ciascuno), osso, scudo |
-| `guardians.png` | 16×16, sprite | i 4 guardiani delle radure, una riga ciascuno, fotogrammi A e B |
-| `items.png` | 8×8, sprite | i 9 oggetti dei terreni, in ordine di terreno (vedi «I nove terreni») |
-| `bosses.png` | 16×16, sprite | i 9 boss, una riga ciascuno in ordine di terreno, 4 fotogrammi (A, B, C, D) |
-| `boss_shots.png` | 8×8, sprite | il proiettile di ogni boss |
-| `font.png` | 8×8, 16 per riga | i caratteri da spazio a `Z`; il font è a 1 bit: il nero è acceso, il resto spento |
+| `sprites/` | 8×8, sprite | `stella`, `marcatore`, `chiave`, `spada_orizzontale`, `spada_verticale`, `nuvoletta`, `castello`, `castello_conquistato`, `cursore`; con 2 fotogrammi: `diavoletto`, `omino_fronte`, `omino_spalle`, `omino_lato` (fermo, passo; l'omino di lato guarda a destra, a sinistra si specchia) |
+| `nemici/` | 8×8, sprite | 2 fotogrammi: `pipistrello`, `melma`, `melmina`, `scheletro`; 1: `osso`, `scudo` (del cavaliere) |
+| `guardiani/` | 16×16, sprite, 2 fotogrammi | `diavolo`, `pipistrello`, `melma`, `scheletro` |
+| `boss/` | 16×16, sprite, 4 fotogrammi | `kraken` (acqua), `demone` (lava), `golem` (ghiaccio), `arpia` (voragine), `verme` (sabbia), `cavaliere` (fulmini), `ombra`, `albero` (rovi), `rospo` (palude); ognuno con `<boss>_proiettile`, 8×8 |
+| `oggetti/` | 8×8, sprite | `pinne`, `trampoli`, `ramponi`, `palloncino`, `occhiali`, `stivali`, `effige`, `machete`, `maschera` |
+| `tiles/` | 8×8, sfondo | `penombra`, `forziere`, `forziere_aperto`, `masso`, `ponte_orizzontale`, `ponte_verticale`, `acqua`, `lava`, `icona_piccone`, `icona_pozione`, `icona_vuota`, `pietra_sacra`, `pietra_sacra_usata`, `teletrasporto`, `teletrasporto_attivo`; 2 fotogrammi: `lampione`, `fuoco`. Acqua e lava sono la tile "in mezzo al lago": le 16 varianti con la riva si calcolano da quella |
+| `tiles/terreni/` | 8×8, sfondo | `ghiaccio`, `voragine`, `sabbia`, `fulmini`, `ombra`, `rovi`, `palude`; `tempesta` ha 2 fotogrammi |
+| `biomi/piante/` | 8×10, sfondo, 8 fotogrammi | `foresta`, `pineta`, `deserto`, `palude`, `neve`, `funghi`. Fotogrammi: primavera A e B, estate A e B, autunno A e B, inverno A e B. Le prime due righe sforano nella tile sopra |
+| `biomi/giganti/` | 16×16, sfondo, 8 fotogrammi | `albero`, `fungo`, con gli stessi fotogrammi delle piante |
+| `biomi/muri/` | 8×10, sfondo | il muro dei biomi senza piante: `rocce`, `vulcano`, `cristalli`, `rovine`; le prime due righe sforano nella tile sopra |
+| `biomi/pavimenti/` | 8×8, sfondo | il pavimento dei 10 biomi (quasi tutto grigio chiaro: l'omino ci passa dietro) |
+| `hud/` | 8×8, sfondo | tile base 0..9: `pavimento`, `nero`, `cuore_pieno`, `cuore_vuoto`, `mezzo_cuore`, `cancello_aperto`, e `muro_grezzo`, `acqua_grezza`, `lava_grezza`, `libera` (mai mostrate) |
+| `font.png` | 8×8, 16 per riga | i caratteri da spazio a `Z`, in un foglio unico; il font è a 1 bit: il nero è acceso, il resto spento |
 
 ### Compatibilità con l'hardware vero
 
@@ -441,7 +441,7 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 - `src/save.asm`: salvataggio nella RAM della cartuccia
 - `tools/gen_gametiles.py`: genera `src/gametiles.inc` (forzieri, massi, ponti, acqua e lava con le rive, alberi giganti, icone)
 - `tools/gen_sprites.py`: genera `src/sprites.inc` (tile base, sprite dell'omino e della mappa, font); `tools/gen_biomes.py` genera `src/biomes.inc`
-- `tools/tiles.py`: lettura e scrittura dei fogli PNG di `gfx/`
+- `tools/tiles.py`: lettura e scrittura dei PNG di `gfx/` (immagini singole, fotogrammi affiancati, il foglio del font)
 - `tools/verify.py`: verifica **l'intero mondo**. Legge il labirinto 100×100 dalla RAM della cartuccia e controlla che fuori dai castelli sia un albero di tutte le 9.750 stanze esterne, che ogni castello sia un quadrato 5×5 connesso con due ingressi su lati diversi, che i castelli siano lontani fra loro e che il bordo del mondo sia chiuso. Poi chiama le routine di generazione della ROM su tutte le 10.000 schermate (circa 50 secondi) e controlla che i varchi coincidano fra schermate vicine e che sul confine di ogni castello il varco sia il terreno giusto (pavimento per il primo). Fuori dai castelli il pavimento deve restare tutto connesso anche senza oggetti (il terreno non chiude strade; dove c'è ghiaccio si contano le mosse vere, scivolate comprese). Davanti ai castelli di ghiaccio simula la scivolata senza ramponi partendo da ogni tile di pavimento: non si deve mai passare sul varco, e da ogni punto in cui ci si ferma sul ghiaccio si deve poter tornare sul pavimento. Controlla anche che l'ordine dei terreni sia una permutazione. Controlla anche che i bordi coincidano fra stanze vicine (acqua compresa) e che ogni stanza sia connessa con laghi, ponti e forzieri. Confronta inoltre livelli e biomi di ogni stanza con un modello di riferimento in Python, e salva le mappe in `build/levels.png` (con i castelli numerati) e `build/biomes.png`.
 - `tools/explore.py`: test automatico con [PyBoy](https://github.com/Baekalfen/PyBoy). Gioca da solo attraversando le aperture e controlla che ogni varco corrisponda a un lato aperto della stanza nel labirinto del mondo, che i varchi combacino fra schermate vicine e che ogni schermata sia connessa. Il giocatore ha tutti gli oggetti dei terreni.
 

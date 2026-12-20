@@ -3,33 +3,47 @@ sprite dell'omino e degli oggetti della mappa, e il font.
 
 uso: python3 tools/gen_sprites.py > src/sprites.inc   (lo fa `make`)
 
-Fogli:
-  gfx/hud.png      8x8, tile BG 0..9 (grigio chiaro, bianco, grigio scuro, nero)
-  gfx/sprites.png  8x8, tile sprite 96..112 (trasparente, bianco, scuro, nero)
-  gfx/font.png     8x8, 16 per riga, caratteri ASCII da ' ' a 'Z': il font e'
-                   a 1 bit, ogni pixel nero e' acceso, gli altri sono spenti
+File:
+  gfx/hud/*.png      8x8, tile BG 0..9 (grigio chiaro, bianco, grigio scuro, nero)
+  gfx/sprites/*.png  8x8, tile sprite 96..112 (trasparente, bianco, scuro, nero);
+                     le animazioni hanno i fotogrammi affiancati
+  gfx/font.png       8x8, 16 per riga, caratteri ASCII da ' ' a 'Z': il font e'
+                     a 1 bit, ogni pixel nero e' acceso, gli altri sono spenti
 """
-from tiles import load, dw
+from tiles import load, strip, dw
 
-HUD = ['0: pavimento', '1: (muro grezzo, mai mostrato)', '2: cancello aperto (grata alzata)',
-       '3: acqua grezza, mai mostrata', '4: lava grezza, mai mostrata', '5: libera',
-       '6: nero', '7: cuore pieno (su nero)', '8: cuore vuoto', '9: mezzo cuore']
-SPRITES = ['traguardo (stella)', 'marcatore mappa', 'chiave', 'spada orizzontale',
-           'spada verticale', 'diavoletto A', 'diavoletto B (schiacciato)', 'nuvoletta',
-           'omino di fronte, fermo', "omino di fronte, passo (specchiato = l'altro piede)",
-           'omino di spalle, fermo', 'omino di spalle, passo',
-           'omino di lato (verso destra), fermo', 'omino di lato, passo',
-           'castello (mappa del mondo)', "castello gia' conquistato", 'cursore']
+# (file, commenti dei fotogrammi), nell'ordine delle tile
+HUD = [('pavimento', ['0: pavimento']), ('muro_grezzo', ['1: (muro grezzo, mai mostrato)']),
+       ('cancello_aperto', ['2: cancello aperto (grata alzata)']),
+       ('acqua_grezza', ['3: acqua grezza, mai mostrata']),
+       ('lava_grezza', ['4: lava grezza, mai mostrata']), ('libera', ['5: libera']),
+       ('nero', ['6: nero']), ('cuore_pieno', ['7: cuore pieno (su nero)']),
+       ('cuore_vuoto', ['8: cuore vuoto']), ('mezzo_cuore', ['9: mezzo cuore'])]
+SPRITES = [('stella', ['traguardo (stella)']), ('marcatore', ['marcatore mappa']),
+           ('chiave', ['chiave']), ('spada_orizzontale', ['spada orizzontale']),
+           ('spada_verticale', ['spada verticale']),
+           ('diavoletto', ['diavoletto A', 'diavoletto B (schiacciato)']),
+           ('nuvoletta', ['nuvoletta']),
+           ('omino_fronte', ['omino di fronte, fermo',
+                             "omino di fronte, passo (specchiato = l'altro piede)"]),
+           ('omino_spalle', ['omino di spalle, fermo', 'omino di spalle, passo']),
+           ('omino_lato', ['omino di lato (verso destra), fermo', 'omino di lato, passo']),
+           ('castello', ['castello (mappa del mondo)']),
+           ('castello_conquistato', ["castello gia' conquistato"]), ('cursore', ['cursore'])]
 FIRST, LAST = ' ', 'Z'
 
 out = ['; Generato da tools/gen_sprites.py (da gfx/*.png): non modificare a mano', '',
        '; nel banco 3: si leggono solo a LCD spento (LoadGraphics, LoadTextTiles)',
        'SECTION "Sprite tiles", ROMX, BANK[3]', 'BGTilesGfx:']
-for name, rows in zip(HUD, load('hud', 8, 8, len(HUD))):
-    out += dw(rows, name)
+for f, names in HUD:
+    for name, rows in zip(names, strip('hud/' + f, 8, 8, len(names))):
+        out += dw(rows, name)
 out += ['.end', '', 'SpriteGfx:']
-for i, (name, rows) in enumerate(zip(SPRITES, load('sprites', 8, 8, len(SPRITES), sprite=True))):
-    out += dw(rows, '%d: %s' % (96 + i, name))
+i = 0
+for f, names in SPRITES:
+    for name, rows in zip(names, strip('sprites/' + f, 8, 8, len(names), sprite=True)):
+        out += dw(rows, '%d: %s' % (96 + i, name))
+        i += 1
 out += ['.end', '', 'Font:']
 n = ord(LAST) - ord(FIRST) + 1
 for i, rows in enumerate(load('font', 8, 8, n)):

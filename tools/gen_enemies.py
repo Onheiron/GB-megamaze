@@ -3,22 +3,24 @@ guardiani, icone degli oggetti (tile sprite 0..) e i nove boss (BossGfx).
 
 uso: python3 tools/gen_enemies.py > src/enemies.inc   (lo fa `make`)
 
-Fogli (sprite: trasparente, bianco, grigio scuro, nero):
-  gfx/enemies.png     8x8:   pipistrello A/B, melma A/B, melmina A/B,
-                             scheletro A/B, osso, scudo del cavaliere
-  gfx/guardians.png   16x16: una riga per guardiano (diavolo, pipistrello,
-                             melma, scheletro), fotogrammi A e B
-  gfx/items.png       8x8:   oggetti dei terreni, in ordine di terreno
-  gfx/bosses.png      16x16: una riga per boss, in ordine di terreno,
-                             4 fotogrammi (si alternano ogni 16 frame)
-  gfx/boss_shots.png  8x8:   proiettile di ogni boss, in ordine di terreno
+File (sprite: trasparente, bianco, grigio scuro, nero; i fotogrammi di
+un'animazione sono affiancati da sinistra a destra):
+  gfx/nemici/*.png             8x8:   pipistrello, melma, melmina, scheletro
+                                      (2 fotogrammi), osso, scudo del cavaliere
+  gfx/guardiani/*.png          16x16: diavolo, pipistrello, melma, scheletro
+                                      (2 fotogrammi)
+  gfx/oggetti/*.png            8x8:   oggetti dei terreni
+  gfx/boss/<boss>.png          16x16: 4 fotogrammi (si alternano ogni 16 frame)
+  gfx/boss/<boss>_proiettile.png  8x8
 I 16x16 diventano quattro tile: alto-sinistra, alto-destra, basso-sinistra,
 basso-destra.
 """
-from tiles import load, quads, dw
+from tiles import strip, one, quads, dw
 
 TERRAINS = ['kraken', 'demone', 'golem', 'arpia', 'verme', 'cavaliere', 'ombra',
             'albero', 'rospo']   # in ordine di terreno
+ITEMS = ['pinne', 'trampoli', 'ramponi', 'palloncino', 'occhiali', 'stivali', 'effige',
+         'machete', 'maschera']  # in ordine di terreno
 BOSS_TILES = 17
 tiles = []          # (nome, righe)
 
@@ -32,22 +34,23 @@ def add16(name, rows):
         add('%s_%d' % (name, i), q)
 
 
-SMALL = ['BAT', 'BAT_B', 'SLIME', 'SLIME_B', 'SLIMES', 'SLIMES_B', 'SKEL', 'SKEL_B',
-         'BONE', 'SHIELD']
-for name, rows in zip(SMALL, load('enemies', 8, 8, len(SMALL), sprite=True)):
-    add(name, rows)
+SMALL = [('pipistrello', ['BAT', 'BAT_B']), ('melma', ['SLIME', 'SLIME_B']),
+         ('melmina', ['SLIMES', 'SLIMES_B']), ('scheletro', ['SKEL', 'SKEL_B']),
+         ('osso', ['BONE']), ('scudo', ['SHIELD'])]
+for f, names in SMALL:
+    for name, rows in zip(names, strip('nemici/' + f, 8, 8, len(names), sprite=True)):
+        add(name, rows)
 # posto per il boss della stanza (17 tile: corpo in quattro fotogrammi e
 # proiettile), caricato da BossGfx quando serve
 for i in range(BOSS_TILES):
     add('BOSS_%d' % i, ['00000000'] * 8)
-g = load('guardians', 16, 16, 8, sprite=True)
-for k, name in enumerate(('BDEVIL', 'BBAT', 'BSLIME', 'BSKEL')):
-    add16(name, g[2 * k])
-    add16(name + '_B', g[2 * k + 1])
-for i, rows in enumerate(load('items', 8, 8, 9, sprite=True)):
-    add('ITEM_%d' % i, rows)
-bosses = load('bosses', 16, 16, 36, sprite=True)
-shots = load('boss_shots', 8, 8, 9, sprite=True)
+for f, name in (('diavolo', 'BDEVIL'), ('pipistrello', 'BBAT'), ('melma', 'BSLIME'),
+                ('scheletro', 'BSKEL')):
+    a, b = strip('guardiani/' + f, 16, 16, 2, sprite=True)
+    add16(name, a)
+    add16(name + '_B', b)
+for i, f in enumerate(ITEMS):
+    add('ITEM_%d' % i, one('oggetti/' + f, sprite=True))
 
 out = ['; Generato da tools/gen_enemies.py (da gfx/*.png): non modificare a mano']
 for i, (name, _) in enumerate(tiles):
@@ -69,9 +72,10 @@ out += ['.end', '',
         'DEF BOSS_TILES EQU %d' % BOSS_TILES,
         'SECTION "Boss tiles", ROMX, BANK[3]   ; letto a LCD spento (MemcpyBank3)',
         'BossGfx:                ; 17 tile per boss (272 byte)']
-for k, name in enumerate(TERRAINS):
+for name in TERRAINS:
     out.append('    ; ' + name)
-    for q in sum((quads(bosses[4 * k + f]) for f in range(4)), []) + [shots[k]]:
+    frames = strip('boss/' + name, 16, 16, 4, sprite=True)
+    for q in sum((quads(fr) for fr in frames), []) + [one('boss/%s_proiettile' % name, sprite=True)]:
         out += dw(q)
 out.append('.end')
 assert len(tiles) <= 96

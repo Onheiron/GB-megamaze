@@ -11,19 +11,19 @@ Per ogni bioma b si generano:
   T_BWALL     + b  muro
   T_BWALL_OV  + b  muro con davanti la cima del muro di b sotto
 
-Fogli:
-  gfx/biome_floors.png  8x8, i pavimenti dei 10 biomi (ordine di NAMES)
-  gfx/biome_walls.png   8x10, i muri dei biomi che non sono piante (STONES)
-  gfx/plants.png        8x10, una riga per pianta (PLANTS), 8 colonne:
-                        primavera A, B, estate A, B, autunno A, B, inverno A, B
-  gfx/giants.png        16x16, albero gigante e fungo gigante, stesse colonne
+File:
+  gfx/biomi/pavimenti/<bioma>.png  8x8, il pavimento di ognuno dei 10 biomi
+  gfx/biomi/muri/<bioma>.png       8x10, i muri dei biomi che non sono piante
+  gfx/biomi/piante/<bioma>.png     8x10, 8 fotogrammi affiancati: primavera A, B,
+                                   estate A, B, autunno A, B, inverno A, B
+  gfx/biomi/giganti/albero.png, fungo.png  16x16, stessi 8 fotogrammi
 Nella ROM restano tutte le stagioni (PlantGfx, banco 1); in VRAM c'e' quella
 corrente, e i due fotogrammi si alternano (plants.asm).
 
 uso: python3 tools/gen_biomes.py > src/biomes.inc   (lo fa `make`)
 """
 import random
-from tiles import load, quads, dw
+from tiles import strip, one, quads, dw
 
 NAMES = ["foresta", "pineta", "deserto", "palude", "neve", "rocce", "funghi", "vulcano",
          "cristalli", "rovine"]
@@ -32,12 +32,11 @@ STONES = [n for n in NAMES if n not in PLANTS]
 SETS = 8                    # 4 stagioni x 2 fotogrammi
 BASE = 2                    # estate A: quella caricata all'inizio
 
-plants = load('plants', 8, 10, len(PLANTS) * SETS)
-walls = {n: plants[i * SETS:(i + 1) * SETS] for i, n in enumerate(PLANTS)}
-for n, w in zip(STONES, load('biome_walls', 8, 10, len(STONES))):
-    walls[n] = [w] * SETS
-floors = dict(zip(NAMES, load('biome_floors', 8, 8, len(NAMES))))
-giants = load('giants', 16, 16, 2 * SETS)
+walls = {n: strip('biomi/piante/' + n, 8, 10, SETS) for n in PLANTS}
+for n in STONES:
+    walls[n] = [one('biomi/muri/' + n, 8, 10)] * SETS
+floors = {n: one('biomi/pavimenti/' + n) for n in NAMES}
+giants = strip('biomi/giganti/albero', 16, 16, SETS) + strip('biomi/giganti/fungo', 16, 16, SETS)
 
 
 def comp(top, under):

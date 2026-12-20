@@ -3,23 +3,39 @@
 uso: python3 tools/gen_gametiles.py > src/gametiles.inc   (lo fa `make`)
 
 Colori: 0 grigio chiaro (pavimento), 1 bianco, 2 grigio scuro, 3 nero.
-Fogli:
-  gfx/tiles.png     8x8, 8 per riga, nell'ordine di NAMES qui sotto
-  gfx/giants.png    16x16: albero e fungo giganti, 8 colonne (stagioni x 2
-                    fotogrammi, vedi gen_biomes.py): qui serve l'estate A
+File:
+  gfx/tiles/*.png           8x8, uno per tile (FILES qui sotto); lampione,
+                            fuoco e tempesta hanno 2 fotogrammi affiancati
+  gfx/biomi/giganti/*.png   16x16: albero e fungo giganti, 8 fotogrammi
+                            (stagioni x 2, vedi gen_biomes.py): qui serve l'estate A
 Acqua e lava nel foglio sono la tile "in mezzo al lago"; le 16 varianti si
 ricavano qui: il bit del lato (N=1, E=2, S=4, W=8) e' acceso quando su quel
 lato c'e' la riva (bordo nero per l'acqua, grigio scuro per la lava).
 I fotogrammi B (LAMP_1, FIRE_1, THAZEB) si copiano sopra il primo in VRAM.
 """
-from tiles import load, quads, dw
+from tiles import strip, quads, dw
 
 T_GAME = 10
 NAMES = ['PEN', 'CHEST', 'CHEST_OPEN', 'BOULDER', 'BRIDGE_H', 'BRIDGE_V', 'WATER', 'LAVA',
          'ICON_PICK', 'ICON_POTION', 'ICON_NONE', 'SHRINE', 'SHRINE_USED', 'LAMP_0', 'LAMP_1',
          'FIRE_0', 'FIRE_1', 'TELE', 'TELE_ON', 'TICE', 'TCHASM', 'TSAND', 'THAZE', 'TBOLT',
          'TSHADOW', 'TTHORN', 'TSWAMP', 'THAZEB']
-sheet = dict(zip(NAMES, load('tiles', 8, 8, len(NAMES))))
+FILES = [('penombra', ['PEN']), ('forziere', ['CHEST']), ('forziere_aperto', ['CHEST_OPEN']),
+         ('masso', ['BOULDER']), ('ponte_orizzontale', ['BRIDGE_H']),
+         ('ponte_verticale', ['BRIDGE_V']), ('acqua', ['WATER']), ('lava', ['LAVA']),
+         ('icona_piccone', ['ICON_PICK']), ('icona_pozione', ['ICON_POTION']),
+         ('icona_vuota', ['ICON_NONE']), ('pietra_sacra', ['SHRINE']),
+         ('pietra_sacra_usata', ['SHRINE_USED']), ('lampione', ['LAMP_0', 'LAMP_1']),
+         ('fuoco', ['FIRE_0', 'FIRE_1']), ('teletrasporto', ['TELE']),
+         ('teletrasporto_attivo', ['TELE_ON']),
+         ('terreni/ghiaccio', ['TICE']), ('terreni/voragine', ['TCHASM']),
+         ('terreni/sabbia', ['TSAND']), ('terreni/tempesta', ['THAZE', 'THAZEB']),
+         ('terreni/fulmini', ['TBOLT']), ('terreni/ombra', ['TSHADOW']),
+         ('terreni/rovi', ['TTHORN']), ('terreni/palude', ['TSWAMP'])]
+sheet = {}
+for f, keys in FILES:
+    sheet.update(zip(keys, strip('tiles/' + f, 8, 8, len(keys))))
+assert sorted(sheet) == sorted(NAMES)
 tiles = []          # (nome, 8 righe da 8 caratteri)
 
 
@@ -61,8 +77,8 @@ for i, t in enumerate(liquid(sheet['WATER'], '3')):
     add('WATER_%d' % i, t)
 for i, t in enumerate(liquid(sheet['LAVA'], '2')):
     add('LAVA_%d' % i, t)
-g = load('giants', 16, 16, 16)
-big, shroom = g[2], g[8 + 2]
+big = strip('biomi/giganti/albero', 16, 16, 8)[2]
+shroom = strip('biomi/giganti/fungo', 16, 16, 8)[2]
 for i, q in enumerate(quads(big)):
     add('BIGTREE_%d' % i, q)
 for i, q in enumerate(quads(shroom)):
