@@ -8,7 +8,7 @@ DEF TOOLB_PICK    EQU 2     ; piccone: rompe i massi
 ; =============================================================================
 ;
 ; Il mondo si rigenera dal seme, quindi si salva pochissimo:
-;   $A000  "MZ08"                       firma (cambia se cambia il formato)
+;   $A000  "MZ09"                       firma (cambia se cambia il formato)
 ;   $A004  campi di SaveFields, in ordine
 ;   $A0FF  checksum dei campi
 ;   $A100  1250 byte: un bit per stanza (forziere aperto)
@@ -16,6 +16,7 @@ DEF TOOLB_PICK    EQU 2     ; piccone: rompe i massi
 ;   $A700  1250 byte: un bit per stanza (guardiano sconfitto)
 ;   $AC00, $B100  labirinto del mondo (maze.asm): si rigenera, non si salva
 ;   $B600  1250 byte: un bit per stanza (gia' visitata: fuori dalla nebbia)
+;   $BB00  1250 byte: un bit per stanza (forziere della fortuna)
 ;
 ; La RAM della cartuccia si abilita solo per il tempo dell'accesso, come
 ; vuole l'MBC1: cosi' un reset o lo spegnimento a meta' gioco non la sporca.
@@ -30,7 +31,9 @@ DEF SAVE_MINI    EQU _SRAM + $700   ; un bit per stanza: guardiano sconfitto
     ASSERT SAVE_MINI + CHEST_BYTES <= MAZE_EPLANE
 DEF SAVE_SEEN    EQU _SRAM + $1600  ; un bit per stanza: visitata
     ASSERT MAZE_SPLANE + WORLD_BYTES <= SAVE_SEEN
-    ASSERT SAVE_SEEN + CHEST_BYTES <= _SRAM + $2000
+DEF SAVE_LUCK    EQU _SRAM + $1B00  ; un bit per stanza: forziere della fortuna
+    ASSERT SAVE_SEEN + CHEST_BYTES <= SAVE_LUCK
+    ASSERT SAVE_LUCK + CHEST_BYTES <= _SRAM + $2000
 DEF TELE_MAX     EQU 14
     ASSERT SAVE_CHESTS + CHEST_BYTES <= SAVE_TELE
 
@@ -60,16 +63,14 @@ SaveFields:
     db 1
     dw wClock
     db 2
-    dw hMaxHP
-    db 1
-    dw wSwordDmg
-    db 1
     dw wBosses
     db 2
+    dw wPStats
+    db wPStatsEnd - wPStats
     dw 0
 
 SaveMagic:
-    db "MZ08"
+    db "MZ09"
 
 RamOn:
     ld a, CART_RAM_ON
@@ -220,6 +221,10 @@ ClearChests:
     xor a
     call Memset
     ld hl, SAVE_SEEN
+    ld bc, CHEST_BYTES
+    xor a
+    call Memset
+    ld hl, SAVE_LUCK
     ld bc, CHEST_BYTES
     xor a
     call Memset

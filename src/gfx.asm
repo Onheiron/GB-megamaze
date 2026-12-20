@@ -192,6 +192,7 @@ LoadGameTiles:
     ld b, 2                     ; riva grigio scuro
     call GenLiquid
     call Bank1
+    call GenBarTiles            ; barra della stamina (stats.asm)
     jp PlantsAll                ; piante e giganti della stagione
 
 ; Le 16 varianti di un liquido (indice = lati con la riva: N=1 E=2 S=4 W=8),

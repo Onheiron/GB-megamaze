@@ -90,25 +90,21 @@ PlayMusic::
 
 ; Umore della musica dal livello e dall'ora (ogni frame: costa poco)
 UpdateMood::
-    ldh a, [hLevel]
-    ld b, 6
+    ldh a, [hLevel]             ; 1..10
+    dec a
+    ld c, a
+    ld b, 3
     call DivB
-    cp 12
-    jr c, .t
-    ld a, 12
-.t
+    ld [wGTrans], a             ; (L - 1) / 3
+    add c                       ; tempo: (L - 1) * 4 / 3, fino a 12
     ld [wTempoAdd], a
-    ldh a, [hLevel]
-    ld b, 25
-    call DivB
-    ld [wGTrans], a
     ; percussioni
     ldh a, [hLevel]
     ld c, 1
-    cp 10
+    cp 2
     jr c, .d
     inc c
-    cp 30
+    cp 4
     jr c, .d
     inc c
 .d

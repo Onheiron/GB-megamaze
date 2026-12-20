@@ -17,9 +17,21 @@
 ; che li separa il livello e' una progressione lineare fra i due. Il taglio
 ; a 4 * e1 rende i pesi locali e continui: un castello entra nella media con
 ; peso zero, senza salti.
+;
+; Questo valore S (1..100) da' il livello di base della stanza, 1..10:
+; base = 1 + (S + 4) / 11, cioe' il castello k ha livello k + 1. Sopra al
+; gradiente ci sono le "macchie": il mondo e' diviso in celle di 7x7 stanze
+; e ogni cella ha (con probabilita' 1/2, da un hash del seme) un centro di
+; pericolo di forza 2 o 3. Una stanza a distanza di Chebyshev d da un centro
+; riceve max(0, forza - d) livelli in piu' (vale il centro piu' forte), fino
+; a 10. Niente macchie a meno di SPOT_SAFE stanze dal castello di partenza.
 
 DEF LCUT_SHIFT EQU 2     ; taglio: contano le ancore con e_j < 4 * e1
 DEF NUM_ANCH   EQU NUM_CASTLES
+DEF TAG_SPOT   EQU $B7
+DEF SPOT_CELL  EQU 7
+DEF SPOT_SAFE  EQU CASTLE_R + 4  ; distanza minima del centro dal castello 0
+DEF MAX_RLEVEL EQU 10
 
 SECTION "Level vars", WRAM0
 wE1:        ds 2
@@ -28,6 +40,9 @@ wSWL:       ds 3
 wLim:       ds 2
 wDvd:       ds 3
 wEBuf:      ds NUM_ANCH * 2
+wSpotB:     ds 1            ; bonus delle macchie
+wSpotC:     ds 2            ; cella in esame
+wRngSave:   ds 2
 
 SECTION "Level code", ROM0
 
@@ -111,7 +126,7 @@ ComputeLevel:
     ldh a, [hCurCastle]
     cp $FF
     jr z, .field
-    call CastleLevel
+    inc a
     ldh [hLevel], a
     ret
 .field
@@ -285,8 +300,152 @@ ComputeLevel:
     inc c
     jr .div
 .done
-    ld a, c
+    ld a, c                 ; S
+    add 4
+    ld b, 11
+    call DivB
+    inc a                   ; base 1..10
+    push af
+    call SpotBonus          ; a = bonus
+    pop bc
+    add b
+    cp MAX_RLEVEL + 1
+    jr c, .lok
+    ld a, MAX_RLEVEL
+.lok
     ldh [hLevel], a
+    ret
+
+; Bonus delle macchie di pericolo per la stanza (hGX, hGY) -> a.
+; Il PRNG (wRng) e' conservato.
+SpotBonus:
+    ld a, [wRng]
+    ld [wRngSave], a
+    ld a, [wRng+1]
+    ld [wRngSave+1], a
+    xor a
+    ld [wSpotB], a
+    ldh a, [hGY]
+    ld b, SPOT_CELL
+    call DivB
+    dec a
+    ld [wSpotC+1], a        ; cy - 1
+    ld e, 3
+.row
+    ldh a, [hGX]
+    ld b, SPOT_CELL
+    call DivB
+    dec a
+    ld [wSpotC], a          ; cx - 1
+    ld a, 3
+.col
+    push af
+    push de
+    call SpotCell
+    pop de
+    ld hl, wSpotC
+    inc [hl]
+    pop af
+    dec a
+    jr nz, .col
+    ld hl, wSpotC+1
+    inc [hl]
+    dec e
+    jr nz, .row
+    ld a, [wRngSave]
+    ld [wRng], a
+    ld a, [wRngSave+1]
+    ld [wRng+1], a
+    ld a, [wSpotB]
+    ret
+
+; Centro della cella wSpotC (se c'e'): aggiorna wSpotB.
+SpotCell:
+    ld a, [wSpotC]
+    cp 100 / SPOT_CELL + 1
+    ret nc                  ; anche -1 = $FF
+    ld c, a
+    ld a, [wSpotC+1]
+    cp 100 / SPOT_CELL + 1
+    ret nc
+    ld d, a
+    ld b, TAG_SPOT
+    call SeedRng
+    rst RstRand
+    rra
+    ret nc                  ; meta' delle celle senza macchia
+    and 1
+    add 2
+    ld e, a                 ; forza 2..3
+    ld b, SPOT_CELL
+    rst RstRandMod
+    ld c, a
+    ld a, [wSpotC]
+    ld b, a
+    add a
+    add a
+    add a
+    sub b                   ; 7 * cx
+    add c
+    ld c, a                 ; centro x
+    ld b, SPOT_CELL
+    rst RstRandMod
+    ld d, a
+    ld a, [wSpotC+1]
+    ld b, a
+    add a
+    add a
+    add a
+    sub b
+    add d
+    ld d, a                 ; centro y
+    ; lontano dal castello di partenza
+    ld a, [wCastleG]
+    sub c
+    jr nc, .a1
+    cpl
+    inc a
+.a1
+    cp SPOT_SAFE
+    jr nc, .far
+    ld a, [wCastleG+1]
+    sub d
+    jr nc, .a2
+    cpl
+    inc a
+.a2
+    cp SPOT_SAFE
+    ret c
+.far
+    ; distanza di Chebyshev dalla stanza
+    ldh a, [hGX]
+    sub c
+    jr nc, .b1
+    cpl
+    inc a
+.b1
+    ld c, a
+    ldh a, [hGY]
+    sub d
+    jr nc, .b2
+    cpl
+    inc a
+.b2
+    cp c
+    jr nc, .b3
+    ld a, c
+.b3
+    ld c, a                 ; d
+    ld a, e
+    sub c
+    ret c
+    ret z
+    ld c, a
+    ld a, [wSpotB]
+    cp c
+    ret nc
+    ld a, c
+    ld [wSpotB], a
     ret
 
 ; wDvd (24 bit) / de (16 bit, > 0) -> quoziente in wDvd. Usa a, bc, hl.

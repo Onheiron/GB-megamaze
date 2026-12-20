@@ -59,18 +59,19 @@ Il codice segue le regole del DMG originale, non solo quelle degli emulatori:
 | Tasto | Azione |
 |---|---|
 | Croce | muove l'omino (tenere premuto per camminare) |
-| B tenuto | corsa (doppia velocità) |
-| A | fendente di spada: respinge e stordisce i diavoletti. Davanti a un masso, col piccone, lo rompe |
-| (urtando) | un forziere lo apre; una pietra sacra fa pregare: A un mezzo cuore in più, B mezzo cuore di danno in più; una pietra del teletrasporto apre la lista delle pietre attive (A ci va, B torna) |
-| START | zaino: oggetti dei terreni (con l'icona), strumenti, pozioni, giorno. A beve una pozione (cuori pieni), B torna al gioco |
+| B tenuto | corsa (doppia velocità, consuma stamina) |
+| A | fendente di spada: colpisce solo davanti, fino al primo muro, respinge e stordisce. Davanti a un masso, col piccone, lo rompe |
+| (urtando) | un forziere lo apre; una pietra sacra fa pregare: A un mezzo cuore in più, B un punto di attacco in più (al massimo 2 volte ciascuno, poi dà esperienza); una pietra del teletrasporto apre la lista delle pietre attive (A ci va, B torna) |
+| START | zaino: oggetti dei terreni (con l'icona), strumenti, pozioni, giorno. A beve una pozione (cuori pieni), SELECT apre la pagina delle statistiche, B torna al gioco |
+| (statistiche) | livello, esperienza, punti da spendere e le 11 statistiche: su/giù sceglie, A spende un punto, SELECT torna allo zaino, B al gioco |
 | SELECT | mappa dei dintorni: le frecce la scorrono, SELECT passa alla mappa del mondo, B torna al gioco |
 | (mappa del mondo) | le frecce muovono un cursore, A apre la mappa dei dintorni attorno al cursore, SELECT quella attorno al giocatore, B torna al gioco |
 
 Il gioco si salva da solo a ogni cambio di schermata e quando si apre un forziere. Se c'è un salvataggio, il titolo propone CONTINUE o NEW GAME.
 
-Si parte nel centro del primo castello, che è aperto. Ci sono 10 castelli sparsi nel labirinto. Il centro di ogni castello custodisce l'oggetto che serve per attraversare il terreno che protegge il castello successivo (dal secondo in poi, prima bisogna battere il boss); l'ultimo custodisce la stella finale. I diavoletti tolgono mezzo cuore o più al contatto, secondo il livello della stanza. Persi tutti i cuori, si ricomincia dall'ingresso della schermata, senza perdere gli oggetti.
+Si parte nel centro del primo castello, che è aperto. Ci sono 10 castelli sparsi nel labirinto. Il centro di ogni castello custodisce l'oggetto che serve per attraversare il terreno che protegge il castello successivo (dal secondo in poi, prima bisogna battere il boss); l'ultimo custodisce la stella finale. Il personaggio parte debolissimo: uccidendo i mostri guadagna esperienza e sale di livello (vedi «Personaggio»). I nemici tolgono cuori al contatto secondo tipo e livello della stanza. Persi tutti i cuori, si ricomincia dall'ingresso della schermata, senza perdere gli oggetti.
 
-HUD: `LV` livello della stanza, `K` castelli conquistati, pozioni (se ce ne sono), cuori (anche mezzi, fino a 7 contenitori). La mappa dei dintorni mostra 18×11 stanze; quelle mai visitate sono nella nebbia, quelle di castello sono in bianco (dentro un castello, la scritta OPEN o LOCKED). Le stanze visitate sono un bit per stanza nella RAM della cartuccia (`$B600`). Scorrendo, la finestra si ricalcola in un buffer in RAM a LCD acceso e si copia in VRAM in tre VBlank, quattro righe alla volta. La mappa del mondo mostra tutti i castelli: pieni quelli conquistati, la chiave sul prossimo da aprire, la stella sull'ultimo.
+HUD: `L` e il livello della stanza, `P` e il livello del personaggio (`+` al posto di `P` se ci sono punti da spendere), la barra della stamina, pozioni (se ce ne sono), cuori (anche mezzi, fino a 7 contenitori). La mappa dei dintorni mostra 18×11 stanze; quelle mai visitate sono nella nebbia, quelle di castello sono in bianco (dentro un castello, la scritta OPEN o LOCKED). Le stanze visitate sono un bit per stanza nella RAM della cartuccia (`$B600`). Scorrendo, la finestra si ricalcola in un buffer in RAM a LCD acceso e si copia in VRAM in tre VBlank, quattro righe alla volta. La mappa del mondo mostra tutti i castelli: pieni quelli conquistati, la chiave sul prossimo da aprire, la stella sull'ultimo.
 
 ### I nove terreni
 
@@ -127,7 +128,7 @@ Il seme del mondo nasce dal tempo che il giocatore impiega a premere START, quin
 - Le **16 varianti con la riva** di acqua e lava non stanno in ROM: `GenLiquid` le calcola a LCD spento dalla tile base, come faceva lo script.
 - Il **posto del boss** negli sprite non si copia vuoto dalla ROM: lo riempie `PrepareBoss`.
 - **Pila da 256 byte** (`$DF00`-`$DFFF`): misurata in gioco (stanze, menu, boss, generazione del mondo) non supera i 60 byte.
-- **Variabili calde in HRAM.** Le ~55 variabili più usate (posizione dell'omino e della stanza, boss, terreno, cuori…) e il mostro corrente (`hCur`, un blocco unico che si copia da e verso gli slot) stanno in HRAM: `ldh` costa un byte e un ciclo in meno di `ld`.
+- **Variabili calde in HRAM.** Le ~55 variabili più usate (posizione dell'omino e della stanza, boss, terreno, cuori…) e il mostro corrente (`hCur`, 18 byte in un blocco unico che si copia da e verso gli slot) stanno in HRAM: `ldh` costa un byte e un ciclo in meno di `ld`.
 - **Vettori RST** per le routine più chiamate: `TileClass` ($00), `AddAToHL` ($08), `RandMod` ($10), `PrintStr` ($18), `Rand` ($20), `PlaySfx` ($28), `BufAddr` ($30). `rst` è un byte invece di tre; le routine corte stanno intere nel vettore, le altre ci saltano. Il $38 resta libero (è quello che esegue il byte $FF).
 - **Terreno davanti ai castelli.** La potatura dello scheletro usa una coda (gradi e coda in `wQueue`, libera mentre si dipinge il terreno) invece di ripassare tutte le celle; il risultato non dipende dall'ordine, quindi le stanze sono identiche a prima. `Featured` calcola l'indirizzo della tile una volta sola e poi si sposta ai vicini.
 
@@ -162,14 +163,14 @@ Poi `CarveCastles` dà a ogni castello un suo labirinto 5×5 (Eller) e due **ing
 
 ### Livelli
 
-Ogni stanza ha un livello da 1 a 100 (`src/level.asm`). Le stanze del castello k (0..9) hanno livello 1 + 11·k. Fuori dai castelli il livello è una media pesata con l'inverso della distanza (interpolazione di Shepard) di 10 ancore, i castelli:
+Ogni stanza ha un livello da 1 a 10 (`src/level.asm`). Le stanze del castello k (0..9) hanno livello k + 1. Fuori dai castelli si parte da una media pesata con l'inverso della distanza (interpolazione di Shepard) di 10 ancore, i castelli, su una scala S da 1 a 100 (ancora k: 1 + 11·k):
 
 - d_j: passi dalla stanza al castello (al suo bordo), almeno 1;
 - e_j = d_j·k_j, con k_j = 128 + 12·j: le ancore basse hanno più forza espansiva;
 - w_j = (4·e1 − e_j) / e_j per le ancore con e_j < 4·e1, dove e1 è il minimo;
-- L = Σw_j·L_j / Σw_j.
+- S = Σw_j·L_j / Σw_j.
 
-Fra due ancore il peso è proporzionale a 1/e_j, quindi le stanze che le separano formano una progressione lineare fra i due livelli. Il taglio a 4·e1 tiene la media locale e fa entrare ogni ancora con peso zero, quindi non ci sono salti dove si incontrano più aree. Fra stanze vicine il livello cambia in media di circa 1. Il livello di una stanza si calcola quando la si carica.
+Il livello di base è 1 + (S + 4)/11, quindi segue il gradiente fra i castelli. Sopra ci sono le **macchie**: il mondo è diviso in celle di 7×7 stanze, e ogni cella ha, metà delle volte, una macchia in un punto casuale (dal seme, `SeedRng`), con forza 2 o 3. Una macchia alza il livello di forza − distanza (distanza di Chebyshev in stanze, si prende il massimo fra le macchie delle 9 celle vicine), quindi un rilievo a piramide di 3×3 o 5×5 stanze. Non ci sono macchie attorno al primo castello. Il massimo è 10. Fra stanze vicine il livello cambia in media di 0,2, al massimo di 3 (al bordo di una macchia). Il livello di una stanza si calcola quando la si carica.
 
 ### Biomi
 
@@ -183,45 +184,58 @@ Grafica: i biomi occupano 40 tile (216..255): pavimento, pavimento con la chioma
 
 ### Nemici
 
-Il livello della stanza decide numero, salute e forza dei nemici. La salute e il danno sono in mezzi cuori:
+Ogni tipo di nemico ha le sue statistiche, che crescono con il livello L della stanza (`MonStats` in `src/monsters.asm`, tabella `MonTypeTab`; l = L − 1). Salute e danno sono in mezzi cuori, la velocità in 1/64 di pixel per frame (l'omino parte da 40):
 
-| | formula | livello 1 | livello 50 | livello 100 |
+| | diavoletto | pipistrello | melma | scheletro |
 |---|---|---|---|---|
-| numero | 1 + (L≥30) + (L≥65), +1 nei castelli, +1 di notte (massimo 4) | 1 | 2 | 3 |
-| salute | (1 + L/20)·2 | 2 | 6 | 12 |
-| danno | 1 + L/34 | 1 | 2 | 3 |
+| salute | 2 + 2l | 1 + l | 3 + 2l | 2 + 2l |
+| armatura | l/3 | l/3 | l/3 | 1 + l/3 |
+| danno | 1 + 3l/4 | 1 + l/2 | 1 + l/2 | 1 + l/2 |
+| velocità | 20 + 3L | 22 + 3L | 12 + 2L | 16 + 2L |
+| aggressività (tile) | 5 + L | 4 + L | 3 + L | 6 + L |
+| stazza | l/3 | 0 | 1 + l/3 | 1 + l/3 |
+| esperienza | 2·X(L) | X(L) | X(L) | 3·X(L) |
+
+X(L) = L(L+1)/2. Fra un morso e l'altro passano 50 − 3L frame, lo scheletro lancia un osso ogni 118 − 8L frame. Quanti: 1 + (L≥4) + (L≥7), +1 nei castelli, +1 di notte. A livello 10 un diavoletto ha 20 di salute e toglie 3 cuori e mezzo: con il personaggio a livello 1 la stanza non si sopravvive.
+
+**Intelligenza** (`src/ai.asm`): una mappa delle distanze dal giocatore (BFS sulle tile di pavimento) si ricalcola a pezzi, 16 tile per frame, in due buffer che si alternano, solo quando l'omino cambia tile. I buffer sono quelli che servono solo durante la generazione della stanza, quindi non costano RAM. Arrivato su una tile, un nemico entro la sua aggressività (in passi veri, non in linea d'aria) scende lungo la mappa verso il giocatore, aggirando i muri; fuori portata vaga, e se è vicino in linea d'aria a volte prova la via diretta. Il pipistrello punta l'omino solo se è entro la sua portata, altrimenti vola verso punti a caso.
 
 Il tipo si sceglie quando il nemico compare, dal bioma della sua tile (`src/enemies.asm`):
 
 | Nemico | Dove | Comportamento |
 |---|---|---|
-| **Diavoletto** | ovunque | di tile in tile a un quarto della velocità dell'omino; a ogni incrocio insegue circa 6 volte su 10 |
-| **Pipistrello** | di notte ovunque (35%), vulcano | vola in diagonale verso un punto vicino all'omino, sopra muri e acqua; metà salute |
+| **Diavoletto** | ovunque | di tile in tile; insegue seguendo la mappa delle distanze |
+| **Pipistrello** | di notte ovunque (35%), vulcano | vola in diagonale sopra muri e acqua, verso l'omino se è vicino; fragile e senza stazza |
 | **Melma** | palude e funghi (50%), raro altrove | va a metà velocità; la grande, colpita a morte, si divide in due piccole |
-| **Scheletro** | rocce, cristalli, rovine e castelli, dal livello 8 | allineato con l'omino (stessa riga o colonna, entro 9 tile) si ferma e lancia un osso. L'osso vola sopra acqua e lava, si ferma sui muri, e la spada lo rompe |
+| **Scheletro** | rocce, cristalli, rovine e castelli, dal livello 2 | allineato con l'omino (stessa riga o colonna, entro 9 tile) si ferma e lancia un osso. L'osso vola sopra acqua e lava, si ferma sui muri, e la spada lo rompe |
 
 Compaiono uno dopo l'altro lontano dal giocatore, e ricompaiono qualche secondo dopo essere stati sconfitti. Di notte di diavoletti, melme e pipistrelli si vedono solo gli occhi.
 
-La spada colpisce la tile davanti all'omino. Il colpo stordisce il nemico e lo spinge verso la tile più lontana dal giocatore fra quella da cui arriva e quella verso cui va. Se è fermo, lo spinge di una tile intera nella direzione del colpo, così resta sempre allineato alla griglia e non finisce mai in un muro. Il pipistrello invece vola via di due tile.
+La spada colpisce una striscia davanti all'omino, larga quanto lui e lunga quanto la sua portata, che si ferma al primo muro (`SwordBox` in `src/stats.asm`): niente colpi dietro, di lato o attraverso i muri. Il danno è attacco − max(0, armatura − perforazione), almeno 1. Il colpo stordisce e respinge il nemico di 1 + stazza dell'omino − stazza del nemico tile (da 0 a 3); con 0 lo stordisce solo per metà del tempo. Il pipistrello vola via di due tile. Anche l'omino, colpito, è respinto di 1 + stazza del nemico − la sua stazza tile (al massimo 2), solo su tile libere.
 
 ### Mini boss: i guardiani delle radure
 
-Nelle radure, dal livello 4, circa 6 volte su 10 c'è un guardiano: la variante grande (16×16, la grafica del nemico ingrandita 2×) del nemico che comparirebbe lì, quindi dipende dal bioma e dall'ora. Il posto è un 3×3 tutto pavimento lontano dall'ingresso. Il guardiano si muove solo dove il suo corpo ci sta (controlla gli angoli): non entra nei corridoi larghi una tile e resta nella zona aperta. Il pipistrello vola sopra i muri.
+Nelle radure, dal livello 2, circa 6 volte su 10 c'è un guardiano: la variante grande (16×16, la grafica del nemico ingrandita 2×) del nemico che comparirebbe lì, quindi dipende dal bioma e dall'ora. Il posto è un 3×3 tutto pavimento lontano dall'ingresso, e quel posto è la sua **casa**. Il guardiano si muove solo dove il suo corpo ci sta (controlla gli angoli): non entra nei corridoi larghi una tile. Il pipistrello vola sopra i muri.
 
-| Guardiano | Abilità |
+Il guardiano ha tre stati:
+- **a casa**: sta fermo al centro della radura finché l'omino non esce allo scoperto (entro 8 tile da casa, su una tile dove il suo corpo ci starebbe);
+- **combattimento**: insegue e attacca con il suo schema, ogni 90/110/120/70 frame (− 4 per livello);
+- **salto**: se l'omino resta nei corridoi per più di mezzo secondo, o il guardiano resta incastrato per un secondo lontano da lui, fa un balzo a parabola (mezzo secondo) e torna al centro di casa. In aria non colpisce e non si colpisce.
+
+| Guardiano | Attacco |
 |---|---|
-| Diavolo grande | ogni 2 secondi scatta a velocità doppia per un terzo di secondo |
-| Pipistrello grande | vola sopra i muri, si muove a ogni frame |
-| Melma grande | lenta; sconfitta si divide in due melme normali |
-| Scheletro grande | ogni 1,3 secondi lancia un osso verso l'omino |
+| Diavolo grande | scatto verso l'omino |
+| Pipistrello grande | picchiata verso l'omino, sopra i muri |
+| Melma grande | balzo sopra l'omino; sconfitta si divide in due melme normali |
+| Scheletro grande | lancia un osso verso l'omino |
 
-Salute 4 volte quella dei nemici della stanza (massimo 60 mezzi cuori), forza +1. I nemici normali ci sono lo stesso, uno in meno. Sconfitto dà una pozione e non torna più: un bit per stanza nella RAM della cartuccia (`$A700`). Grandi e mini boss condividono il codice: salute, danno, passo della barra e velocità stanno in variabili.
+Salute 4 volte quella del nemico della stanza (massimo 200 mezzi cuori), armatura e danno +1, stazza +2. I nemici normali ci sono lo stesso, uno in meno. Sconfitto dà una pozione e 8·X(L) di esperienza, e non torna più: un bit per stanza nella RAM della cartuccia (`$A700`). Grandi e mini boss condividono il codice: salute, danno, armatura, stazza, passo della barra e velocità stanno in variabili.
 
 ### Boss
 
 `src/boss.asm`. Stanno nella stanza centrale dei castelli dal secondo al decimo, al posto dell'oggetto (o della stella), che compare quando il boss è sconfitto. Queste stanze sono sempre un'arena senza muri interni. Un boss è 16×16 (quattro sprite) e durante il combattimento l'HUD mostra una barra di 10 cuori al posto di livello e castelli.
 
-Il boss ha il tema del terreno del suo castello, quindi l'ordine dei boss cambia con il seme; la difficoltà invece segue il castello k: salute 14 + 6k mezzi cuori (20..68), forza 1 + k/3. Ognuno è una riga di tabella (`BossThTab`): ogni quanti frame si muove, e due abilità con il loro periodo, scelte fra evocare un diavoletto o una melma, sparare verso il giocatore, scattare, sparire e ricomparire lontano o vicino.
+Il boss ha il tema del terreno del suo castello, quindi l'ordine dei boss cambia con il seme; la difficoltà invece segue il castello k: salute 20 + 12k mezzi cuori (32..128), danno 1 + 2k/3, armatura k/3, stazza 2 + k/3. Sconfitto dà 20·X(L) di esperienza. Ognuno è una riga di tabella (`BossThTab`): ogni quanti frame si muove, e due abilità con il loro periodo, scelte fra evocare un diavoletto o una melma, sparare verso il giocatore, scattare, sparire e ricomparire lontano o vicino.
 
 | Terreno | Boss | Come si combatte |
 |---|---|---|
@@ -305,7 +319,7 @@ Ci sono 16 brani: titolo, uno per bioma, castello, tre per i boss e i guardiani.
 | Ombra | locrio | campanelle con l'eco, cupo |
 | Guardiani | dorico | veloce |
 
-Il brano segue il gioco: si sceglie entrando in una stanza (boss, guardiano, castello, oppure il bioma prevalente) e riparte solo se cambia. Con il livello diventa un po' più veloce, sale di un semitono ogni 25 livelli e le percussioni si arricchiscono (fino al livello 9 solo il charleston, dal 30 tutte). Di notte rallenta, si abbassa e perde le percussioni, tranne nei castelli e nei combattimenti.
+Il brano segue il gioco: si sceglie entrando in una stanza (boss, guardiano, castello, oppure il bioma prevalente) e riparte solo se cambia. Con il livello diventa un po' più veloce, sale di un semitono ogni 3 livelli e le percussioni si arricchiscono (al livello 1 solo il charleston, dal 4 tutte). Di notte rallenta, si abbassa e perde le percussioni, tranne nei castelli e nei combattimenti.
 
 Effetti: spada, colpo, nemico sconfitto, ferita, morte, chiave, forziere, pozione, preghiera, pietra del teletrasporto e teletrasporto, masso rotto, scudo del cavaliere, boss sconfitto, cursore e conferma nei menu. Versi: ogni nemico ne ha uno quando compare (diavoletto, pipistrello, melma, scheletro), e i boss ruggiscono entrando in scena.
 
@@ -316,10 +330,32 @@ Un'interruzione LYC alla riga 136 (inizio dell'HUD) rimette la palette del giorn
 ### Pietre sacre
 
 In circa una stanza su 25 (fuori dai castelli) c'è una pietra sacra, in un vicolo cieco come i forzieri. Urtandola si prega, e si sceglie una benedizione:
-- **A**: un mezzo cuore in più (massimo 7 cuori), e i cuori tornano pieni;
-- **B**: mezzo cuore di danno in più per la spada (da 1 a 6 cuori).
+- **A**: un mezzo cuore in più, e i cuori tornano pieni;
+- **B**: un punto di attacco in più.
 
-La salute dei diavoletti si misura in mezzi cuori, (1 + L/20)·2. La spada iniziale fa 1 cuore di danno, quindi senza benedizioni servono gli stessi colpi di prima. Ogni pietra si usa una volta sola: lo stato è nello stesso bit per stanza dei forzieri.
+Ognuna vale al massimo 2 volte in tutta la partita: sono un piccolo extra rispetto ai livelli. Dopo, pregare dà solo esperienza (4·X(L), scritta BLESSED). Ogni pietra si usa una volta sola: lo stato è nello stesso bit per stanza dei forzieri.
+
+### Personaggio
+
+`src/stats.asm`. Il personaggio ha un livello (massimo 30) e parte con 2 cuori, attacco 1 e tutto il resto al minimo. Uccidere un nemico dà esperienza secondo tipo e livello della stanza (tabella dei nemici). Per passare dal livello n al successivo servono 8 + 3n² punti, quindi pochi nemici forti valgono quanto molti deboli e si sale in fretta solo nelle stanze del proprio livello. Ogni livello dà un punto, che si accumula e si spende nella pagina delle statistiche (START, poi SELECT):
+
+| Statistica | per punto | massimo |
+|---|---|---|
+| cuori | mezzo cuore (da 2 a 7 cuori, altari compresi) | 10 |
+| attacco | +1 al danno della spada | 9 |
+| difesa | −1 al danno ricevuto (minimo 1) | 5 |
+| portata | +3 pixel alla spada (da 6) | 5 |
+| visione | +1 al raggio della luce di notte | 3 |
+| velocità | +6/64 di pixel per frame (da 40) | 4 |
+| stamina | +15 (da 30) | 8 |
+| perforazione | −1 all'armatura nemica | 5 |
+| fortuna | +12/256 di probabilità di un forziere in più nelle stanze mai viste | 5 |
+| stazza | respinge di più e viene respinto di meno | 5 |
+| velocità d'attacco | −3 frame di attesa fra due colpi (da 20) | 5 |
+
+**Stamina**: correre costa 2 a passo, camminare su un terreno speciale (acqua, lava, ghiaccio, sabbia…) costa 3; un passo normale ricarica 1, e da fermi si ricarica 1 ogni 10 frame. Se finisce, ogni passo che la richiede toglie mezzo cuore. La barra è nell'HUD; durante il combattimento con un boss resta nascosta.
+
+**Fortuna**: entrando in una stanza mai vista senza forziere, con probabilità fortuna·12/256 compare un forziere (il tiro usa `rDIV`, non il PRNG, così la posizione resta quella del seme). Il risultato è un bit per stanza (`$BB00`), quindi il forziere resta anche tornando.
 
 ### Luci fisse
 
@@ -333,7 +369,7 @@ Alla fine di `RenderScreen` si dipinge una mappa della luce fissa per la stanza,
 
 ### Salvataggio
 
-`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori e cuori massimi, danno, strumenti, pozioni, orologio, boss sconfitti), un checksum, i bit di forzieri e pietre (`$A100`), la lista delle pietre del teletrasporto attive (`$A600`) e i bit dei guardiani sconfitti (`$A700`), i bit delle stanze visitate (`$B600`). La firma è `MZ08`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme, compreso il labirinto del mondo (`$AC00`-`$B5E1`), che sta nella stessa RAM ma non fa parte del salvataggio.
+`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori, strumenti, pozioni, orologio, boss sconfitti, e il blocco del personaggio: livello, esperienza, punti, statistiche, altari, stamina), un checksum, i bit di forzieri e pietre (`$A100`), la lista delle pietre del teletrasporto attive (`$A600`) e i bit dei guardiani sconfitti (`$A700`), i bit delle stanze visitate (`$B600`) e i forzieri della fortuna (`$BB00`). La firma è `MZ09`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme, compreso il labirinto del mondo (`$AC00`-`$B5E1`), che sta nella stessa RAM ma non fa parte del salvataggio.
 
 ### Algoritmo di Eller (schermate e interni dei castelli)
 
@@ -350,9 +386,11 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 - `src/maze.asm`: PRNG, hash dei semi, Eller, aperture, labirinto del mondo nella RAM della cartuccia, schermate
 - `src/castle.asm`: posizioni dei castelli, interni, ingressi
 - `src/terrain.asm`: i nove terreni (ordine, barriere, chiazze, disegno, movimento), nomi degli oggetti
-- `src/level.asm`: livello di ogni stanza
+- `src/level.asm`: livello di ogni stanza (gradiente e macchie)
 - `src/biome.asm`: campo dei biomi
-- `src/monsters.asm`: nemici (movimento, spada, comparsa), cuori
+- `src/monsters.asm`: nemici (statistiche, movimento, spada, comparsa), cuori
+- `src/stats.asm`: personaggio (livello, esperienza, statistiche e loro pagina, stamina, respinta, area della spada, fortuna)
+- `src/ai.asm`: mappa delle distanze dal giocatore per l'inseguimento
 - `src/gfx.asm`: caricamento delle tile, classi delle tile, tile delle mappe e font invertito (generati a runtime)
 - `src/feature.asm`: laghi, lava, radure, ponti, alberi giganti
 - `src/daynight.asm`: orologio, palette, buio e luce, coda di scritture in VRAM

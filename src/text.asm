@@ -14,7 +14,6 @@ strStart:      db "PRESS START", 0
 strContinue:   db "CONTINUE", 0
 strNewGame:    db "NEW GAME", 0
 strLv:         db "LV", 0
-strKeys:       db " K", 0
 strCastle:     db "CASTLE ", 0
 strOpen:       db " OPEN", 0
 strLocked:     db " LOCKED", 0
@@ -30,6 +29,7 @@ strGotLantern: db "GOT LANTERN", 0
 strGotPick:    db "GOT PICK", 0
 strGotPotion:  db "+1 ", 0
 strPray:       db "A HEART  B ATTACK", 0
+strBlessed:    db "BLESSED", 0
 strHeartUp:    db "HEART UP", 0
 strAttackUp:   db "ATTACK UP", 0
 strBackpack:   db "BACKPACK", 0
@@ -42,7 +42,26 @@ strSpring:     db "SPRING", 0
 strSummer:     db "SUMMER", 0
 strAutumn:     db "AUTUMN", 0
 strWinter:     db "WINTER", 0
-strBpHint1:    db "A:DRINK  B:BACK", 0
+strBpHint1:    db "A:DRINK SELECT:STATS", 0
+
+; stats.asm
+strLevelUp:    db "LEVEL UP!", 0
+strStats:      db "STATS", 0
+strStLv:       db "LV ", 0
+strStXP:       db " XP ", 0
+strStPts:      db "POINTS ", 0
+strStHint:     db "A:+1 SEL:BAG B:BACK", 0
+strStHP:       db "HEARTS", 0
+strStAtk:      db "ATTACK", 0
+strStDef:      db "DEFENSE", 0
+strStRng:      db "REACH", 0
+strStVis:      db "VISION", 0
+strStSpd:      db "SPEED", 0
+strStSta:      db "STAMINA", 0
+strStPrc:      db "PIERCE", 0
+strStLck:      db "LUCK", 0
+strStMas:      db "MASS", 0
+strStAsp:      db "ATK SPEED", 0
 
 ; boss.asm
 strBossDown:   db "BOSS DEFEATED", 0

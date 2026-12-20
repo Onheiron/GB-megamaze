@@ -191,7 +191,11 @@ PlaceChest:
     jr c, .kind
     ld b, SP_CHEST
     cp SHRINE_P + TELE_P + CHEST_P
-    ret nc
+    jr c, .kind
+    push bc
+    call LuckChest              ; stats.asm: il forziere della fortuna
+    pop bc
+    ret z
 .kind
     ld a, b
     ld [wShrine], a
@@ -406,21 +410,29 @@ Pray:
     jr nz, .heart
     bit PADB_B, a
     jr z, .wait
-    ld a, [wSwordDmg]
-    cp MAX_DMG
-    jr nc, .wait
-    inc a
-    ld [wSwordDmg], a
-    ld hl, strAttackUp
-    jr .done
+    ld hl, wAltarAtk
+    ld de, strAttackUp
+    jr .bless
 .heart
+    ld hl, wAltarHP
+    ld de, strHeartUp
+.bless
+    ; al massimo ALTAR_MAX volte ciascuna: poi solo esperienza
+    ld a, [hl]
+    cp ALTAR_MAX
+    jr nc, .xp
+    inc [hl]
+    jr .applied
+.xp
+    ld a, 4
+    call XPTimesL
+    ld de, strBlessed
+.applied
+    push de
+    call ApplyStats
     ldh a, [hMaxHP]
-    cp MAX_HP_CAP
-    jr nc, .wait
-    inc a
-    ldh [hMaxHP], a
     ldh [hHearts], a             ; e cuori pieni
-    ld hl, strHeartUp
+    pop hl
 .done
     push hl
     ld a, SFX_PRAY
@@ -543,12 +555,12 @@ TickToast:
     ld [wToastNext+1], a
     jp ShowToast
 
-; Pozioni nell'HUD (colonne 9-10)
+; Pozioni nell'HUD (colonne 10-11)
 DrawPotionsHUD:
     ldh a, [hPotions]
     and a
     ret z
-    ld de, wBGBuf + HUD_ROW * BUF_W + 9
+    ld de, wBGBuf + HUD_ROW * BUF_W + 10
     ld a, T_ICON_POTION
     ld [de], a
     inc de
@@ -563,7 +575,7 @@ DrawPotionsHUD:
 ; -----------------------------------------------------------------------------
 ; Zaino (SELECT)
 ; -----------------------------------------------------------------------------
-ShowBackpack:
+ShowBackpack::
     call LCDOff
     call SetDayPalette
     call LoadTextTiles
@@ -604,7 +616,7 @@ ShowBackpack:
     ld de, _SCRN0 + 15 * 32 + 12
     rst RstPrintStr
     ld hl, strBpHint1
-    ld de, _SCRN0 + 17 * 32 + 1
+    ld de, _SCRN0 + 17 * 32 + 0
     rst RstPrintStr
     call LCDOn
 .loop
@@ -613,7 +625,9 @@ ShowBackpack:
     ldh a, [hJoyPressed]
     bit PADB_A, a
     jr nz, .drink
-    and PADF_B | PADF_SELECT | PADF_START
+    bit PADB_SELECT, a
+    jp nz, ShowStats
+    and PADF_B | PADF_START
     jr z, .loop
     call DrawHUD
     call ShowGameScreen

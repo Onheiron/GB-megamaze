@@ -117,7 +117,61 @@ def ref_level(gx, gy):
             w = ((lim - ei) << 8) // ei
             sw += w
             swl += w * li
-    return (swl + sw // 2) // sw
+    S = (swl + sw // 2) // sw
+    return min(10, 1 + (S + 4) // 11 + spot_bonus(gx, gy))
+
+
+SEED = M[sym['wWorldSeed']] | M[sym['wWorldSeed'] + 1] << 8
+
+
+def xorshift(v):
+    l, h = v & 255, v >> 8
+    cy = h & 1
+    a = (cy << 7) | (l >> 1)
+    h = a ^ h
+    cy = l & 1
+    a = (cy << 7) | (h >> 1)
+    l = a ^ l
+    h = l ^ h
+    return h << 8 | l
+
+
+class Rng:
+    def __init__(self, tag, x, y):
+        l, h = SEED & 255, SEED >> 8
+        h = (h + tag) & 255; v = xorshift(h << 8 | l)
+        v = (v & 0xFF00) | ((v + x) & 255); v = xorshift(v)
+        v = (((v >> 8) + y) & 255) << 8 | (v & 255); v = xorshift(xorshift(v))
+        v = (v & 0xFF00) | ((v + tag) & 255); v = xorshift(xorshift(v))
+        if v == 0:
+            v = 1
+        self.v = v
+
+    def rand(self):
+        self.v = xorshift(self.v)
+        return (self.v & 255) ^ (self.v >> 8)
+
+    def mod(self, n):
+        return self.rand() % n
+
+
+def spot_bonus(gx, gy):
+    best = 0
+    for cy in range(gy // 7 - 1, gy // 7 + 2):
+        for cx in range(gx // 7 - 1, gx // 7 + 2):
+            if not (0 <= cx <= 14 and 0 <= cy <= 14):
+                continue
+            r = Rng(0xB7, cx, cy)
+            a = r.rand()
+            if not a & 1:
+                continue
+            k = 2 + ((a >> 1) & 1)
+            sx = 7 * cx + r.mod(7)
+            sy = 7 * cy + r.mod(7)
+            if abs(CASTLES[0][0] - sx) < 6 and abs(CASTLES[0][1] - sy) < 6:
+                continue
+            best = max(best, k - max(abs(gx - sx), abs(gy - sy)))
+    return best
 
 
 levels = {}
@@ -312,7 +366,7 @@ for gy in range(100):
                 # livello
                 lv = M[sym['hLevel']]
                 levels[(gx, gy)] = lv
-                want = 1 + 11 * incastle if incastle is not None else ref_level(gx, gy)
+                want = 1 + incastle if incastle is not None else ref_level(gx, gy)
                 if lv != want:
                     errors.append(('livello', gx, gy, lv, want))
                 # biomi: semi condivisi e campo per tile
@@ -376,7 +430,7 @@ try:
     os.makedirs(os.path.join(ROOT, 'build'), exist_ok=True)
     im = Image.new('RGB', (100, 100))
     for (x, y), lv in levels.items():
-        t = (lv - 1) / 99
+        t = (lv - 1) / 9
         im.putpixel((x, y), (int(40 + 215 * t), int(200 - 170 * t), int(255 - 215 * t)))
     for cx, cy in CASTLES:
         im.putpixel((cx, cy), (255, 255, 255))

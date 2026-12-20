@@ -46,8 +46,44 @@ ClampPix:
     ld a, c
     ret
 
-; Pipistrello: nuovo punto vicino al giocatore
+; Pipistrello: se sente il giocatore (entro l'aggro, in linea d'aria) un
+; punto vicino a lui, altrimenti un punto a caso della stanza
 BatTarget:
+    ld a, MT_BAT
+    call MonStatPtr
+    ld a, MS_AGG
+    rst AddAToHL
+    ld a, [hl]
+    add a
+    add a
+    add a
+    jr nc, .r
+    ld a, $FF
+.r
+    ld e, a                     ; raggio in pixel
+    ldh a, [hCX]
+    ld b, a
+    ldh a, [hPX]
+    call DiffAbs
+    cp e
+    jr nc, .wander
+    ldh a, [hCY]
+    ld b, a
+    ldh a, [hPY]
+    call DiffAbs
+    cp e
+    jr c, .near
+.wander
+    ld b, (MAZE_TW - 3) * 8
+    rst RstRandMod
+    add 8
+    ldh [hCTX], a
+    ld b, (MAZE_TH - 3) * 8
+    rst RstRandMod
+    add 8
+    ldh [hCTY], a
+    ret
+.near
     ld b, 32
     rst RstRandMod
     ld b, a
@@ -149,7 +185,7 @@ SkelThrow:
     ld c, a
     call SpawnProj
     ret c                       ; nessun posto: cammina
-    ld a, SKEL_COOLDOWN
+    ld a, [wSkelCD]
     ldh [hCAux], a
     ld a, 24                    ; fermo mentre lancia
     ldh [hCTimer], a
@@ -160,7 +196,7 @@ SkelThrow:
 SlimeSplit:
     ld a, 1
     ldh [hCAux], a
-    ld a, [wMonHP]
+    ld a, [wMS + MT_SLIME * MS_SIZE + MS_HP]
     srl a
     jr nz, .hp
     inc a
@@ -455,24 +491,9 @@ UpdateProj:
     cp TC_SOLID
     jr z, .kill
     ; spada
-    ldh a, [hSword]
-    and a
-    jr z, .noSword
-    ld a, [wSwordX]
-    ld d, a
-    ld a, b
-    sub d
-    call Abs
-    cp 8
-    jr nc, .noSword
-    ld a, [wSwordY]
-    ld d, a
-    ld a, c
-    sub d
-    call Abs
-    cp 8
+    ld d, 8
+    call InSwordBox
     jr c, .kill
-.noSword
     ; giocatore
     ldh a, [hPX]
     ld d, a
@@ -492,7 +513,8 @@ UpdateProj:
     and a
     jr nz, .kill
     push hl
-    call HurtPlayer
+    ld a, [wProjDmg]
+    call HurtBy
     pop hl
 .kill
     ld [hl], 0

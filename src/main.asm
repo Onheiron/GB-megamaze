@@ -39,8 +39,7 @@ DEF MAZE_TH   EQU L2_H * 2 + 1   ; 17
 DEF HUD_ROW   EQU 17
 DEF HUD_BGP   EQU %11100001 ; = palette del giorno
 DEF GAME_SCX  EQU 252       ; -4 px: centra le 19 colonne nei 160 px
-DEF WALK_FRAMES EQU 8       ; camminata: 8 frame x 1 px = 1 tile
-DEF RUN_FRAMES  EQU 4       ; corsa (B tenuto): 4 frame x 2 px
+DEF STEP_PX   EQU 8         ; un passo = una tile; la velocita' e' in stats.asm
 DEF OAMF_PRI   EQU $80      ; sprite dietro ai colori 1-3 dello sfondo
 DEF OAMF_XFLIP EQU $20
 DEF ITEM_TX    EQU L2_W     ; oggetto (chiave/stella) nella cella centrale (4,3)
@@ -51,6 +50,8 @@ INCLUDE "castle.asm"
 INCLUDE "level.asm"
 INCLUDE "biome.asm"
 INCLUDE "monsters.asm"
+INCLUDE "stats.asm"
+INCLUDE "ai.asm"
 INCLUDE "save.asm"
 INCLUDE "feature.asm"
 INCLUDE "daynight.asm"
@@ -140,7 +141,10 @@ hCDir:      ds 1
 hCHit:      ds 1                ; gia' colpito dal fendente corrente
 hCType:     ds 1                ; MT_*
 hCAux:      ds 1                ; melma: 1 = piccola; scheletro: attesa del lancio
-hCPad:      ds MON_SIZE - 15
+hCAcc:      ds 1                ; frazione di pixel del passo
+hCCool:     ds 1                ; frame prima del prossimo morso
+hCKnock:    ds 1                ; tile di spinta ancora da fare
+    ASSERT @ - hCur == MON_SIZE
 hMsx:       ds 1
 hMsy:       ds 1
 hMtmp:      ds 1
@@ -568,11 +572,7 @@ NewGame:
     ld [wClock+1], a
     ld a, START_HOUR
     ld [wClock], a
-    ld a, START_HP
-    ldh [hHearts], a
-    ldh [hMaxHP], a
-    ld a, START_DMG
-    ld [wSwordDmg], a
+    call InitStats
     xor a
     ld [wBosses], a
     ld [wBosses+1], a
@@ -584,6 +584,7 @@ NewGame:
 
 ContinueGame:
     call LoadGame
+    call ApplyStats
     call StartWorld
     ld a, [wEntryPX]
     ldh [hPX], a
@@ -603,6 +604,10 @@ EnterGame:
     ld [wTeleReq], a
     ldh [hSlideB], a
     ldh [hSlideC], a
+    ld [wKnockN], a
+    ld [wKnockMv], a
+    ld [wSwordCool], a
+    ld [wMoveAcc], a
     call UpdateTerrTools
     call LoadScreen
     jr GameLoop
@@ -663,14 +668,23 @@ GameLoop:
     bit PADB_A, a
     call nz, PressA
     call TickToast
+    call StaminaTick
 
+    ; spinta ricevuta: prima di tutto
+    ldh a, [hSteps]
+    and a
+    jr nz, .move
+    ld a, [wKnockN]
+    and a
+    jr z, .noKnock
+    call KnockStep
+    jr .move
+.noKnock
     ; durante il fendente l'omino non inizia nuovi passi
     ldh a, [hSword]
     and a
     jr nz, .move
-    ldh a, [hSteps]
-    and a
-    call z, HandleInput
+    call HandleInput
     ld a, [wTeleReq]        ; ha toccato una pietra del teletrasporto
     and a
     jp nz, ShowTeleMenu
@@ -678,8 +692,11 @@ GameLoop:
     ldh a, [hSteps]
     and a
     jr z, .world
-    dec a
-    ldh [hSteps], a
+    call StepPixels         ; 0..2 pixel in questo frame
+    and a
+    jr z, .world
+    ld c, a
+.px
     ld a, [wDX]
     ld b, a
     ldh a, [hPX]
@@ -690,13 +707,21 @@ GameLoop:
     ldh a, [hPY]
     add b
     ldh [hPY], a
-    ldh a, [hSteps]
-    and a
-    call z, Landed
+    ld hl, hSteps
+    dec [hl]
+    jr z, .landed
+    dec c
+    jr nz, .px
+    jr .world
+.landed
+    xor a
+    ld [wKnockMv], a
+    call Landed
 .world
     call UpdateSword
     call UpdateMonsters
     call UpdateBoss
+    call FlowTick
     ldh a, [hInvuln]
     and a
     jr z, .noInv
@@ -717,8 +742,12 @@ GameLoop:
     ldh [hSword], a
     ldh [hSlideB], a
     ldh [hSlideC], a
+    ld [wKnockN], a
+    ld [wKnockMv], a
     ldh a, [hMaxHP]
     ldh [hHearts], a
+    ld a, [wMaxSta]
+    ld [wStamina], a
     ld a, INVULN_TIME
     ldh [hInvuln], a
     ld a, [wEntryPX]
@@ -840,6 +869,7 @@ TryMove:
     jp z, ExitSouth
     call TileAtNT
     rst TileClass
+    ld [wMoveCls], a
     cp TC_WALL              ; muri e il resto sono solidi
     jr c, .free
     cp TC_WATER             ; terreni: dipende dall'oggetto
@@ -862,23 +892,20 @@ TryMove:
     ld a, [wWalkPhase]
     xor 1
     ld [wWalkPhase], a
-    ; B tenuto: corsa (2 px per frame), altrimenti camminata (1 px)
+    ; B tenuto: corsa (velocita' doppia, costa stamina)
     ldh a, [hJoyHeld]
-    bit PADB_B, a
-    ld a, WALK_FRAMES
-    jr z, .walk
-    sla b
-    sla c
-    ld a, RUN_FRAMES
-.walk
+    and PADF_B
+    ld [wRun], a
+    ld a, STEP_PX
     ldh [hSteps], a
-    srl a
+    ld a, STEP_PX / 2
     ld [wStepHalf], a
     ld a, b
     ld [wDX], a
     ld a, c
     ld [wDY], a
-    jp LightMove
+    call LightMove
+    jp StepStamina
 
 ; a = tile del buffer in (hNTX, hNTY). Usa de, hl.
 TileAtNT:
@@ -1287,6 +1314,8 @@ RenderScreen:
 
 ; Riga di stato: "LV nn  Knn" e cuori
 DrawHUD:
+    ; L livello della stanza, P (o + con punti da spendere) livello
+    ; dell'omino, barra della stamina, pozioni, cuori
     ld hl, wBGBuf + HUD_ROW * BUF_W
     ld bc, 20
     ld a, T_BLACK
@@ -1294,16 +1323,23 @@ DrawHUD:
     ld a, FONT_INV
     ldh [hFontOfs], a
     ld de, wBGBuf + HUD_ROW * BUF_W
-    ld hl, strLv
-    rst RstPrintStr
+    ld a, "L"
+    call PutChar
     ldh a, [hLevel]
-    call PutNum3
-    ld hl, strKeys
-    rst RstPrintStr
-    ldh a, [hKeys]
-    call PutNum2
+    call PutNum2S
+    inc de
+    ld a, [wPoints]
+    and a
+    ld a, "P"
+    jr z, .p
+    ld a, "+"
+.p
+    call PutChar
+    ld a, [wPLevel]
+    call PutNum2S
     xor a
     ldh [hFontOfs], a
+    call DrawStaBar
     ld de, wBGBuf + HUD_ROW * BUF_W + 12
     ldh a, [hHearts]
     ld b, a

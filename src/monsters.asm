@@ -2,34 +2,47 @@
 ; monsters.asm - diavoletti e colpi di spada
 ; =============================================================================
 ;
-; Fino a MON_N diavoletti per schermata (uno in piu' nelle stanze di castello).
-; Si muovono di tile in tile come l'omino, a un quarto della sua velocita': a ogni
-; incrocio scelgono spesso la direzione verso il giocatore, altrimenti una a
-; caso (evitando di tornare indietro).
+; Fino a MON_N mostri per schermata. Si muovono di tile in tile come l'omino.
+; Le loro statistiche (salute, armatura, danno, velocita', raggio d'aggro,
+; stazza, esperienza) dipendono dal tipo e dal livello della stanza: le
+; calcola SetupMonsters in wMS, una riga per tipo.
+; A ogni incrocio un mostro che "sente" il giocatore (distanza di cammino
+; entro il suo raggio, dalla mappa delle distanze di ai.asm) scende lungo la
+; mappa verso di lui; gli altri girano a caso (evitando di tornare indietro).
 ; Ogni slot e' una struttura di MON_SIZE byte: per lavorarci la si copia in
 ; hCur*, si aggiorna con indirizzi fissi e la si ricopia nello slot.
 
 DEF MON_N         EQU 4         ; fino a 3 + 1 nelle stanze di castello
-DEF MON_SIZE      EQU 16
+DEF MON_SIZE      EQU 18
 DEF MON_OAM       EQU 3         ; primo sprite OAM dei mostri
 DEF SPAWN_DELAY   EQU 40        ; frame fra la comparsa di un mostro e l'altro
 DEF RESPAWN_TIME  EQU 240       ; frame prima che uno sconfitto ricompaia
 DEF POOF_TIME     EQU 16
 DEF STUN_TIME     EQU 20
 DEF SWORD_TIME    EQU 10
-DEF INVULN_TIME   EQU 90
-DEF START_HP      EQU 6         ; in mezzi cuori (3 cuori)
+DEF INVULN_TIME   EQU 45
 DEF MAX_HP_CAP    EQU 14        ; 7 cuori: quanti ne stanno nell'HUD
-DEF START_DMG     EQU 2         ; danno della spada in mezzi cuori
-DEF MAX_DMG       EQU 12        ; abbatte in un colpo anche i mostri di livello 100
+DEF KNOCK_SPD     EQU 128       ; velocita' della spinta (2 px a frame)
+DEF SPAWN_COOL    EQU 30        ; appena comparso non morde subito
 
 ; tipi
 DEF MT_DEVIL EQU 0          ; insegue di tile in tile
 DEF MT_BAT   EQU 1          ; vola sopra muri e acqua, in diagonale
 DEF MT_SLIME EQU 2          ; lenta; la grande colpita a morte si divide in due
 DEF MT_SKEL  EQU 3          ; allineato col giocatore si ferma e lancia un osso
-DEF SKEL_COOLDOWN EQU 100
-DEF SKEL_MIN_LEVEL EQU 8
+DEF SKEL_MIN_LEVEL EQU 2
+DEF NUM_MT   EQU 4
+
+; statistiche per tipo nella stanza (wMS)
+DEF MS_HP    EQU 0          ; salute (la melma grande; la piccola ne ha meta')
+DEF MS_ARM   EQU 1          ; armatura: si toglie dal danno della spada
+DEF MS_DMG   EQU 2          ; mezzi cuori a ogni morso
+DEF MS_SPD   EQU 3          ; velocita' in 1/64 di pixel a frame
+DEF MS_AGG   EQU 4          ; raggio d'aggro in tile (di cammino)
+DEF MS_MASS  EQU 5          ; stazza: resiste alla spinta, spinge l'omino
+DEF MS_XP    EQU 6
+DEF MS_COOL  EQU 7          ; frame fra un morso e l'altro
+DEF MS_SIZE  EQU 8
 
 DEF MS_EMPTY EQU 0
 DEF MS_ALIVE EQU 1
@@ -44,12 +57,10 @@ wMonMax:    ds 1
 wMdx:       ds 1
 wMdy:       ds 1
 ; giocatore
-wMonHP:     ds 1                ; salute dei mostri (mezzi cuori)
-wSwordDmg:: ds 1                ; danno della spada (mezzi cuori)
-wMonDmg:    ds 1                ; mezzi cuori tolti a ogni contatto
+wMS::       ds NUM_MT * MS_SIZE
+wProjDmg::  ds 1                ; danno di ossi e proiettili
+wSkelCD:    ds 1                ; frame fra due lanci dello scheletro
 wDead::     ds 1
-wSwordX:    ds 1
-wSwordY:    ds 1
 
 SECTION "Monster code", ROMX, BANK[1]
 
@@ -74,11 +85,14 @@ InitMonsters:
     jr nz, .t
     ret
 
-; Inizia un fendente (se non ce n'e' gia' uno)
+; Inizia un fendente (se e' passata la pausa dal precedente: cadenza)
 StartSword:
-    ldh a, [hSword]
+    ld a, [wSwordCool]
     and a
     ret nz
+    ld a, [wSwordCD]
+    add SWORD_TIME
+    ld [wSwordCool], a
     ld a, SWORD_TIME
     ldh [hSword], a
     ld a, SFX_SWORD
@@ -96,8 +110,14 @@ StartSword:
     jr nz, .c
     ret
 
-; Posizione e sprite della spada (sprite 1)
+; Riquadro colpito e sprite della spada (sprite 1)
 UpdateSword:
+    ld a, [wSwordCool]
+    and a
+    jr z, .cool
+    dec a
+    ld [wSwordCool], a
+.cool
     ldh a, [hSword]
     and a
     jr nz, .on
@@ -106,27 +126,26 @@ UpdateSword:
 .on
     dec a
     ldh [hSword], a
+    call SwordBox
     ldh a, [hFacing]
     add a
     add a                   ; 4 byte per orientamento
     ld hl, SwordTable
     rst AddAToHL
-    ldh a, [hPX]
-    add [hl]
-    ld [wSwordX], a
+    ld de, wShadowOAM + 4
     inc hl
     ldh a, [hPY]
     add [hl]
-    ld [wSwordY], a
-    inc hl
-    ld de, wShadowOAM + 4
-    ld a, [wSwordY]
     add 16
     ld [de], a
     inc de
-    ld a, [wSwordX]
+    dec hl
+    ldh a, [hPX]
+    add [hl]
     add 8 + 4
     ld [de], a
+    inc hl
+    inc hl
     inc de
     ld a, [hl+]
     ld [de], a
@@ -142,12 +161,40 @@ SwordTable:
     db 8, 0, T_SWORD_H, 0
     db -8, 0, T_SWORD_H, $20
 
-; Toglie un cuore; a zero segnala la morte (gestita dal loop di gioco)
+; Morso del mostro corrente: danno e spinta dalla sua riga di wMS
 HurtPlayer:
-    ld a, [wMonDmg]
+    ldh a, [hCType]
+    call MonStatPtr
+    inc hl
+    inc hl
+    ld a, [hl+]             ; MS_DMG
+    push af
+    inc hl
+    inc hl
+    ld a, [hl]              ; MS_MASS
+    inc a
+    ld d, a
+    ldh a, [hCX]
+    ld b, a
+    ldh a, [hCY]
+    ld c, a
+    ld a, d
+    call SetKnock
+    pop af
     ; fall-through
-; a = mezzi cuori tolti
+; a = mezzi cuori tolti, meno la difesa (almeno uno); a zero segnala la
+; morte (gestita dal loop di gioco)
 HurtBy:
+    ld b, a
+    ld a, [wDef]
+    ld c, a
+    ld a, b
+    sub c
+    jr z, .min
+    jr nc, .dmg
+.min
+    ld a, 1
+.dmg
     ld b, a
     ld a, INVULN_TIME
     ldh [hInvuln], a
@@ -168,33 +215,25 @@ HurtBy:
     ld [wDead], a
     jp DrawHUD
 
-; Mostri in base al livello della stanza (hLevel, 1..100):
-;   numero     = 1 + (L >= 30) + (L >= 65) + 1 nelle stanze di castello
-;   resistenza = 1 + L/20 colpi           (1..6)
-;   forza      = 1 + L/34 mezzi cuori     (1..3)
+; Mostri in base al livello della stanza L (hLevel, 1..10):
+;   numero = 1 + (L >= 4) + (L >= 7) + 1 nelle stanze di castello (+1 di notte)
+; e la tabella wMS delle statistiche di ogni tipo (vedi MonTypeTab).
 SetupMonsters:
     call CurCellMask
     ld c, a
     inc c
     ldh a, [hLevel]
-    cp 30
+    cp 4
     jr c, .n
     inc c
-    cp 65
+    cp 7
     jr c, .n
     inc c
 .n
-    ldh a, [hLevel]
-    ld b, 20
-    call DivB
-    inc a
-    add a                   ; in mezzi cuori: 1 + L/20 colpi della spada base
-    ld [wMonHP], a
-    ldh a, [hLevel]
-    ld b, 34
-    call DivB
-    inc a
-    ld [wMonDmg], a
+    push bc
+    call MonStats
+    call FlowReset              ; ai.asm: mappa delle distanze da rifare
+    pop bc
     ; di notte uno in piu'
     ldh a, [hPhase]
     cp PH_NIGHT
@@ -221,6 +260,167 @@ SetupMonsters:
 .normal
     ld a, c
     jp InitMonsters
+
+; per tipo: salute base e crescita a livello, armatura base, crescita del
+; danno (in quarti a livello), velocita' base e crescita, aggro base,
+; stazza base, esperienza base. Con l = L - 1 (0..9):
+;   salute = hp + hpG * l        armatura = arm + l / 3
+;   danno  = 1 + dmgG * l / 4    velocita' = spd + spdG * L
+;   aggro  = agg + L             stazza = mass + l / 3 (i pipistrelli 0)
+;   XP     = xp * L(L+1)/2       pausa fra i morsi = 50 - 3L
+MonTypeTab:
+    ;  hp hpG arm dmgG spd spdG agg mass xp
+    db 2, 2,  0,  3,   20, 3,   5,  0,   2     ; diavoletto
+    db 1, 1,  0,  2,   22, 3,   4,  0,   1     ; pipistrello
+    db 3, 2,  0,  2,   12, 2,   3,  1,   1     ; melma
+    db 2, 2,  1,  2,   16, 2,   6,  1,   3     ; scheletro
+DEF MTT_SIZE EQU 9
+
+; a = tipo -> hl = sua riga di wMS. Preserva bc, de.
+MonStatPtr::
+    add a
+    add a
+    add a
+    ld hl, wMS
+    jp AddAToHL
+
+; Tabella wMS per il livello della stanza
+MonStats:
+    ld hl, MonTypeTab
+    ld de, wMS
+    ld c, NUM_MT
+.type
+    ldh a, [hLevel]
+    dec a
+    ld b, a                     ; l
+    ; salute
+    ld a, [hl+]
+    ld [wTmp2], a
+    ld a, [hl+]                 ; crescita
+    push hl
+    ld h, a
+    ld a, [wTmp2]
+    inc b
+    jr .hpm
+.hpl
+    add h
+.hpm
+    dec b
+    jr nz, .hpl
+    pop hl
+    ld [de], a                  ; MS_HP
+    inc de
+    ldh a, [hLevel]
+    dec a
+    ld b, a
+    push bc
+    ld a, b
+    ld b, 3
+    push de
+    call DivB
+    pop de
+    pop bc
+    ld [wTmp3], a               ; l / 3
+    add [hl]
+    inc hl
+    ld [de], a                  ; MS_ARM
+    inc de
+    ; danno = 1 + dmgG * l / 4
+    ld a, [hl+]
+    push hl
+    ld h, a
+    xor a
+    inc b
+    jr .dm
+.dl
+    add h
+.dm
+    dec b
+    jr nz, .dl
+    pop hl
+    srl a
+    srl a
+    inc a
+    ld [de], a                  ; MS_DMG
+    inc de
+    ; velocita'
+    ld a, [hl+]
+    ld [wTmp2], a
+    ld a, [hl+]
+    push hl
+    ld h, a
+    ldh a, [hLevel]
+    ld b, a
+    ld a, [wTmp2]
+.sl
+    add h
+    dec b
+    jr nz, .sl
+    pop hl
+    ld [de], a                  ; MS_SPD
+    inc de
+    ldh a, [hLevel]
+    add [hl]
+    inc hl
+    ld [de], a                  ; MS_AGG
+    inc de
+    ld a, c
+    cp NUM_MT - MT_BAT
+    ld a, [wTmp3]
+    jr nz, .mass
+    xor a                       ; i pipistrelli non hanno stazza
+.mass
+    add [hl]
+    inc hl
+    ld [de], a                  ; MS_MASS
+    inc de
+    ; XP
+    ld a, [hl+]
+    push hl
+    push de
+    push bc
+    ld b, a
+    ldh a, [hLevel]
+    dec a
+    ld hl, XPLTab
+    rst AddAToHL
+    ld a, [hl]
+    call Mul8
+    ld a, h
+    and a
+    ld a, l
+    jr z, .xp
+    ld a, $FF
+.xp
+    pop bc
+    pop de
+    pop hl
+    ld [de], a                  ; MS_XP
+    inc de
+    ; pausa fra i morsi
+    ldh a, [hLevel]
+    ld b, a
+    add a
+    add b
+    cpl
+    inc a
+    add 50
+    ld [de], a                  ; MS_COOL
+    inc de
+    dec c
+    jp nz, .type
+    ; ossi: il danno dello scheletro; lanci piu' fitti ai livelli alti
+    ld a, [wMS + MT_SKEL * MS_SIZE + MS_DMG]
+    ld [wProjDmg], a
+    ldh a, [hLevel]
+    add a
+    add a
+    add a
+    cpl
+    inc a
+    add 118                     ; 110..30
+    ld [wSkelCD], a
+    ret
 
 ; a / b -> a (usa d)
 DivB:
@@ -260,7 +460,13 @@ UpdateMonsters:
 
 MonPtr:
     ld a, [wMonSlot]
-    swap a                  ; * 16 = MON_SIZE
+    ld b, a
+    add a
+    add a
+    add a
+    add b
+    add a                   ; * 18 = MON_SIZE
+    ASSERT MON_SIZE == 18
     ld hl, wMon
     jp AddAToHL
 
@@ -296,6 +502,12 @@ UpdateMonster:
     dec a
     ldh [hCStun], a
 .notStunned
+    ldh a, [hCCool]
+    and a
+    jr z, .noCool
+    dec a
+    ldh [hCCool], a
+.noCool
     ldh a, [hCAux]               ; attesa del lancio (scheletro)
     and a
     jr z, .noAux
@@ -320,39 +532,31 @@ UpdateMonster:
     call MonMove
     call AtTarget
     jr nz, .checks
-    ld a, 1
-    ldh [hCSpd], a
+    call MonBaseSpd
     call BatTarget
     jr .checks
 .walker
-    cp MT_SLIME
-    jr nz, .move
-    ldh a, [hCSpd]
-    dec a
-    jr nz, .move                ; spinta: veloce
-    ldh a, [hFrame]
-    and 2
-    jr nz, .arrived            ; meta' dei passi di un diavoletto
-.move
     call MonMove
-.arrived
     ; arrivato alla destinazione?
-    ldh a, [hCX]
-    ld b, a
-    ldh a, [hCTX]
-    cp b
-    jr nz, .checks
-    ldh a, [hCY]
-    ld b, a
-    ldh a, [hCTY]
-    cp b
+    call AtTarget
     jr nz, .checks
     ldh a, [hCX]
     ldh [hCPX], a
     ldh a, [hCY]
     ldh [hCPY], a
-    ld a, 1
-    ldh [hCSpd], a
+    ; spinta ancora da fare: un'altra tile nella stessa direzione
+    ldh a, [hCKnock]
+    and a
+    jr z, .noKnock
+    dec a
+    ldh [hCKnock], a
+    ldh a, [hCDir]
+    call TryDirAny
+    jr nc, .checks
+    xor a
+    ldh [hCKnock], a
+.noKnock
+    call MonBaseSpd
     ldh a, [hCStun]
     and a
     jr nz, .checks
@@ -365,8 +569,11 @@ UpdateMonster:
     ldh a, [hCState]
     cp MS_ALIVE
     ret nz
-    ; contatto con il giocatore
+    ; morso: se e' passata la pausa dall'ultimo
     ldh a, [hInvuln]
+    and a
+    ret nz
+    ldh a, [hCCool]
     and a
     ret nz
     ldh a, [hCX]
@@ -383,7 +590,23 @@ UpdateMonster:
     call Abs
     cp 6
     ret nc
+    ldh a, [hCType]
+    call MonStatPtr
+    ld a, MS_COOL
+    rst AddAToHL
+    ld a, [hl]
+    ldh [hCCool], a
     jp HurtPlayer
+
+; Velocita' normale del mostro corrente (finita la spinta)
+MonBaseSpd:
+    ldh a, [hCType]
+    call MonStatPtr
+    ld a, MS_SPD
+    rst AddAToHL
+    ld a, [hl]
+    ldh [hCSpd], a
+    ret
 
 ; a, b -> a = |a - b| senza segno; carry se a < b
 DiffAbs:
@@ -401,17 +624,25 @@ Abs:
     inc a
     ret
 
-; Avvicina (hCX, hCY) a (hCTX, hCTY) di hCSpd pixel
+; Avvicina (hCX, hCY) a (hCTX, hCTY): hCSpd sessantaquattresimi di pixel
+; a frame (la frazione si accumula in hCAcc)
 MonMove:
     ldh a, [hCSpd]
+    ld b, a
+    ldh a, [hCAcc]
+    add b
+    ld b, a
+    jr nc, .nc
+    ld b, $FF                   ; (non succede: spd <= 128)
+.nc
+    and 63
+    ldh [hCAcc], a
+    ld a, b
+    rlca
+    rlca
+    and 3
+    ret z
     ld c, a
-    ; a velocita' normale si muovono un frame si' e uno no (1/4 dell'omino)
-    dec a
-    jr nz, .go
-    ldh a, [hFrame]
-    and 1
-    ret nz
-.go
     ldh a, [hCTX]
     ld b, a
     ldh a, [hCX]
@@ -527,9 +758,17 @@ TryDirAny:
     ret
 
 MonChooseDir:
+    ; sente il giocatore? scende lungo la mappa delle distanze
+    call FlowDir
+    ret nc
+    ; vicinissimo (sulla stessa tile) o mappa non pronta: a volte insegue
+    ; in linea d'aria, altrimenti gira a caso
     rst RstRand
-    cp 160                  ; ~60%: insegue
+    cp 64
     jr nc, .random
+    ld a, [wFlowNear]
+    and a
+    jr z, .random
     ; distanze assolute e versi (le differenze possono superare 127)
     ldh a, [hCX]
     ld b, a
@@ -603,30 +842,24 @@ MonChooseDir:
 
 ; Colpito dalla spada?
 MonSwordCheck:
-    ldh a, [hSword]
-    and a
-    ret z
     ldh a, [hCHit]
     and a
     ret nz
-    ld a, [wSwordX]
-    ld b, a
     ldh a, [hCX]
-    sub b
-    call Abs
-    cp 9
-    ret nc
-    ld a, [wSwordY]
     ld b, a
     ldh a, [hCY]
-    sub b
-    call Abs
-    cp 9
+    ld c, a
+    ld d, 8
+    call InSwordBox
     ret nc
     ; colpito
     ld a, 1
     ldh [hCHit], a
-    ld a, [wSwordDmg]
+    ldh a, [hCType]
+    call MonStatPtr
+    inc hl
+    ld a, [hl]                  ; MS_ARM
+    call SwordDamage
     ld b, a
     ld hl, hCHP
     ld a, [hl]
@@ -654,14 +887,30 @@ MonSwordCheck:
     ldh [hCState], a
     ld a, POOF_TIME
     ldh [hCTimer], a
-    ret
+    ldh a, [hCType]
+    jp MonsterXP
 .knock
     ; Spinta: il mostro va (veloce) verso la tile piu' lontana dal giocatore
-    ; lungo la direzione del colpo, fra quella di partenza e quella di arrivo.
-    ; Se e' fermo su una tile, prova a spostarlo di una tile.
+    ; lungo la direzione del colpo, fra quella di partenza e quella di arrivo;
+    ; se e' fermo su una tile, prova a spostarlo di una tile. Le tile in piu'
+    ; (stazza dell'omino contro quella del mostro) le fa arrivato (hCKnock).
     ld a, STUN_TIME
     ldh [hCStun], a
-    ld a, 2
+    ldh a, [hCType]
+    call MonStatPtr
+    ld a, MS_MASS
+    rst AddAToHL
+    ld a, [hl]
+    call KnockGiven
+    and a
+    jr nz, .push
+    ld a, STUN_TIME / 2         ; troppo pesante: solo un attimo fermo
+    ldh [hCStun], a
+    ret
+.push
+    dec a
+    ldh [hCKnock], a
+    ld a, KNOCK_SPD
     ldh [hCSpd], a
     ldh a, [hCType]
     cp MT_BAT
@@ -771,28 +1020,22 @@ MonSpawn:
     ldh [hCPY], a
     ld a, MS_ALIVE
     ldh [hCState], a
-    ld a, 1
-    ldh [hCSpd], a
     xor a
     ldh [hCHit], a
     ldh [hCAux], a
     ldh [hCTimer], a
+    ldh [hCAcc], a
+    ldh [hCKnock], a
+    ld a, SPAWN_COOL
+    ldh [hCCool], a
     call PickType
     ldh [hCType], a
     add SFX_CRY_DEVIL           ; il verso del mostro (MT_* nello stesso ordine)
     rst PlaySfx
+    call MonBaseSpd
     ldh a, [hCType]
-    ld b, a
-    ld a, [wMonHP]
-    ld c, a
-    ld a, b
-    cp MT_BAT                   ; i pipistrelli hanno meta' salute
-    jr nz, .hp
-    srl c
-    jr nz, .hp
-    inc c
-.hp
-    ld a, c
+    call MonStatPtr
+    ld a, [hl]                  ; MS_HP
     ldh [hCHP], a
     ld a, 12                ; appena comparso resta fermo un attimo
     ldh [hCStun], a

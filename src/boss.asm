@@ -5,8 +5,9 @@
 ; della stella): l'oggetto compare quando il boss e' sconfitto. La stanza e'
 ; sempre un'arena senza muri interni. Un boss e' 16x16 (quattro sprite); la
 ; sua grafica (due fotogrammi e il proiettile) si carica entrando.
-; Il boss ha il tema del terreno del suo castello; salute e forza crescono
-; con il castello (salute 14 + 6k mezzi cuori, forza 1 + k/3).
+; Il boss ha il tema del terreno del suo castello; salute, forza e armatura
+; crescono con il castello k (salute 20 + 12k, forza 1 + 2k/3 mezzi cuori,
+; armatura k/3). Sconfitto da' 20 * XPL(livello) di esperienza.
 ;   acqua     kraken      si immerge e riemerge vicino; spara bolle
 ;   lava      demone      evoca diavoletti; palle di fuoco
 ;   ghiaccio  golem       lento, ma scatta come su una lastra di ghiaccio
@@ -22,14 +23,18 @@
 ;
 ; Mini boss (tipi 4..7): nelle radure, dal livello MINI_MIN_LEVEL, puo'
 ; esserci un guardiano: la variante grande (16x16) del nemico tipico del
-; bioma. Si muove come un nemico normale ma solo dove ci sta tutto (resta
-; nelle zone larghe), tranne il pipistrello che vola.
-;   4 diavolo grande    ogni tanto scatta a velocita' doppia
-;   5 pipistrello gr.   vola sopra i muri, veloce
-;   6 melma grande      lenta; sconfitta si divide in due melme
+; bioma. Aspetta al centro della sua piazzetta finche' il giocatore non esce
+; allo scoperto (una tile con le 3x3 attorno libere, vicino alla piazzetta);
+; allora attacca, muovendosi solo dove ci sta tutto (il pipistrello vola).
+; Se il giocatore torna nei corridoi, o se resta incastrato, salta indietro
+; al centro della piazzetta (sopra i muri) e aspetta di nuovo.
+;   4 diavolo grande    scatta a velocita' doppia verso il giocatore
+;   5 pipistrello gr.   vola sopra i muri; ogni tanto picchia (scatto)
+;   6 melma grande      salta addosso al giocatore; sconfitta si divide
 ;   7 scheletro grande  lancia ossi verso il giocatore
-; Salute 4x quella dei nemici (max 60), un mezzo cuore di forza in piu'.
-; Sconfitto da' una pozione e non torna (un bit per stanza in SRAM).
+; Salute 4x quella del nemico (max 200), forza, armatura e stazza in piu'.
+; Le pause fra gli attacchi si accorciano con il livello. Sconfitto da'
+; una pozione, 8 * XPL(livello) di esperienza, e non torna (bit in SRAM).
 ; =============================================================================
 
 DEF BOSS_OAM    EQU 9           ; 9..12 corpo, 13 scudo
@@ -47,9 +52,15 @@ DEF AB_SHOOT    EQU 3           ; proiettile verso il giocatore
 DEF AB_DASH     EQU 4           ; scatto
 DEF AB_FAR      EQU 5           ; sparisce e ricompare lontano
 DEF AB_BURROW   EQU 6           ; sparisce e ricompare vicino
-DEF MINI_MIN_LEVEL EQU 4
+DEF MINI_MIN_LEVEL EQU 2
 DEF MINI_P      EQU 160         ; su 256: radure con un guardiano
-DEF MINI_HP_MAX EQU 60
+DEF MINI_HP_MAX EQU 200
+DEF JUMP_T      EQU 32          ; frame di un salto
+DEF MI_HOME     EQU 0           ; stati del guardiano (wMiniSt)
+DEF MI_FIGHT    EQU 1
+DEF MI_JUMP     EQU 2
+DEF MINI_LOST   EQU 40          ; frame col giocatore nei corridoi
+DEF MINI_STUCK  EQU 60          ; frame fermo lontano dal giocatore
 DEF TAG_MINI    EQU $E3
 
 SECTION "Boss code", ROMX, BANK[1]
@@ -187,8 +198,9 @@ InitBoss:
     ld b, a
     add a
     add b
-    add a                       ; 6k
-    add 14
+    add a
+    add a                       ; 12k
+    add 20
     ldh [hBossHP], a
     add 9
     ld b, 10
@@ -197,8 +209,16 @@ InitBoss:
     ld a, [wBossK]
     ld b, 3
     call DivB
+    ld [wBossArm], a
+    add 2
+    ld [wBossMass], a
+    ld a, [wBossK]
+    add a
+    ld b, 3
+    call DivB
     inc a
     ld [wBossDmg], a
+    ld [wProjDmg], a
     ldh a, [hBossTh]
     ld b, a
     add a
@@ -233,6 +253,10 @@ InitBoss:
 .roared
     xor a
     ld [wBossDash], a
+    ld [wMiniSt], a
+    ld [wJumpT], a
+    ld [wMiniLost], a
+    ld [wMiniStuck], a
     ld a, 60                    ; un attimo di respiro
     ldh [hBossInv], a
     ld a, 150
@@ -272,16 +296,36 @@ UpdateBoss:
     ldh [hBossHide], a
     jp DrawBoss
 .shown
-    call BossAbility
-    call BossMoveStep
-    call BossContact
-    call BossSword
-    jp DrawBoss
-
-BossAbility:
     ldh a, [hBossT]
     cp BT_MINI
-    jp nc, MiniAbility
+    jr c, .big
+    call MiniThink
+    jr .acts
+.big
+    call BossAbility
+    call BossMoveStep
+.acts
+    call BossContact
+    call BossSword
+    ; in volo si disegna piu' in alto
+    ld a, [wMiniSt]
+    cp MI_JUMP
+    jp nz, DrawBoss
+    call JumpZ
+    ld b, a
+    ldh a, [hBossY]
+    push af
+    sub b
+    jr nc, .zy
+    xor a
+.zy
+    ldh [hBossY], a
+    call DrawBoss
+    pop af
+    ldh [hBossY], a
+    ret
+
+BossAbility:
     ldh a, [hBossTh]
     cp TERR_BOLT
     call z, KnightTurn
@@ -459,6 +503,9 @@ BossContact:
     ldh a, [hInvuln]
     and a
     ret nz
+    ld a, [wMiniSt]
+    cp MI_JUMP
+    ret z                       ; in volo
     call BossDelta
     ld a, d
     cp 11
@@ -466,29 +513,32 @@ BossContact:
     ld a, e
     cp 11
     ret nc
+    ldh a, [hBossX]
+    add 4
+    ld b, a
+    ldh a, [hBossY]
+    add 4
+    ld c, a
+    ld a, [wBossMass]
+    call SetKnock
     ld a, [wBossDmg]
     jp HurtBy
 
 BossSword:
-    ldh a, [hSword]
-    and a
-    ret z
     ld a, [wBossHit]
     and a
     ret nz
+    ld a, [wMiniSt]
+    cp MI_JUMP
+    ret z                       ; in volo
     ldh a, [hBossX]
-    add 4
+    add 2
     ld b, a
-    ld a, [wSwordX]
-    call DiffAbs
-    cp 12
-    ret nc
     ldh a, [hBossY]
-    add 4
-    ld b, a
-    ld a, [wSwordY]
-    call DiffAbs
-    cp 12
+    add 2
+    ld c, a
+    ld d, 12
+    call InSwordBox
     ret nc
     ld a, 1
     ld [wBossHit], a
@@ -517,7 +567,8 @@ BossSword:
     ld a, SFX_GATE              ; clang sullo scudo
     jp PlaySfx
 .hit
-    ld a, [wSwordDmg]
+    ld a, [wBossArm]
+    call SwordDamage
     ld b, a
     ldh a, [hBossHP]
     sub b
@@ -601,9 +652,17 @@ SummonMon:
     inc hl
     ld [hl], c                  ; hCPY
     inc hl
-    ld [hl], 1                  ; hCSpd
-    inc hl
-    ld a, [wMonHP]
+    push hl
+    ldh a, [hMtmp]
+    call MonStatPtr
+    ld a, [hl]                  ; MS_HP
+    ld c, a
+    ld a, MS_SPD
+    rst AddAToHL
+    ld a, [hl]
+    pop hl
+    ld [hl+], a                 ; hCSpd
+    ld a, c
     ld [hl+], a                 ; hCHP
     ld [hl], 20                 ; hCStun
     ASSERT hCStun - hCur == 9
@@ -798,6 +857,8 @@ BossFinish:
     call BossBit
     or [hl]
     ld [hl], a
+    ld a, 20
+    call XPTimesL
     ldh a, [hBossTh]
     cp TERR_SWAMP
     jr nz, .noSplit             ; il rospo si divide in due melme
@@ -898,6 +959,8 @@ wBossDmg:   ds 1                ; mezzi cuori tolti al contatto
 wBossStep:  ds 1                ; mezzi cuori per cuore della barra
 wBossMask:  ds 1                ; si muove nei frame con (hFrame & mask) = 0
 wBossDash:  ds 1                ; frame di scatto rimasti
+wBossArm:   ds 1                ; armatura
+wBossMass:  ds 1                ; tile di spinta inflitte (prima della stazza)
 
 ; =============================================================================
 ; Mini boss
@@ -1004,25 +1067,43 @@ Fits3:
     xor a
     ret
 
-; InitBoss per un mini boss
+; InitBoss per un mini boss: statistiche dalla riga del suo tipo in wMS
 InitMini:
-    ; salute: 4x quella dei mostri, al massimo MINI_HP_MAX
-    ld a, [wMonHP]
-    add a
-    add a
-    cp MINI_HP_MAX
-    jr c, .hp
+    ldh a, [hBossT]
+    sub BT_MINI
+    call MonStatPtr
+    ; salute: 4x quella del mostro, al massimo MINI_HP_MAX
+    ld a, [hl+]                 ; MS_HP
+    cp MINI_HP_MAX / 4 + 1
+    ld b, a
     ld a, MINI_HP_MAX
+    jr nc, .hp
+    ld a, b
+    add a
+    add a
 .hp
     ldh [hBossHP], a
+    ld a, [hl+]                 ; MS_ARM
+    inc a
+    ld [wBossArm], a
+    ld a, [hl+]                 ; MS_DMG
+    inc a
+    ld [wBossDmg], a
+    ld [wProjDmg], a
+    inc hl
+    inc hl
+    ld a, [hl]                  ; MS_MASS
+    add 2
+    ld [wBossMass], a
     ; passo della barra: salute / 10 arrotondato in su
+    ldh a, [hBossHP]
     add 9
+    jr nc, .st
+    ld a, $FF
+.st
     ld b, 10
     call DivB
     ld [wBossStep], a
-    ld a, [wMonDmg]
-    inc a
-    ld [wBossDmg], a
     ldh a, [hBossT]
     sub BT_MINI
     add a
@@ -1030,8 +1111,16 @@ InitMini:
     ld hl, MiniTab
     rst AddAToHL
     ld a, [hl]
+    and a
+    jr z, .mask
+    ldh a, [hLevel]             ; dal livello 6 a piedi va al doppio
+    cp 6
+    ld a, 1
+    jr c, .mask
+    xor a
+.mask
     ld [wBossMask], a
-    ; in alto a sinistra del 3x3, centrato
+    ; in alto a sinistra del 3x3, centrato: e' la "casa"
     ld a, [wMiniTX]
     dec a
     add a
@@ -1039,6 +1128,7 @@ InitMini:
     add a
     add 4
     ldh [hBossX], a
+    ld [wMiniHX], a
     ld a, [wMiniTY]
     dec a
     add a
@@ -1046,28 +1136,235 @@ InitMini:
     add a
     add 4
     ldh [hBossY], a
+    ld [wMiniHY], a
     ld a, 90
     ld [wBossTimer], a
     ret
 
-MiniAbility:
+; pausa fra due attacchi per tipo (meno 4 per livello)
+MiniPeriod:
+    db 90, 110, 120, 70
+
+; Il guardiano: a casa, in lotta o in volo
+MiniThink:
+    ld a, [wMiniSt]
+    cp MI_JUMP
+    jp z, MiniJump
+    and a
+    jr nz, .fight
+    ; a casa: aspetta che il giocatore esca allo scoperto
+    call PlayerOpen
+    ret nz
+    ld a, MI_FIGHT
+    ld [wMiniSt], a
+    xor a
+    ld [wMiniLost], a
+    ld [wMiniStuck], a
+    ld a, 30
+    ld [wBossTimer], a
+    ret
+.fight
+    call PlayerOpen
+    ld hl, wMiniLost
+    jr nz, .lost
+    ld [hl], 0
+    jr .seen
+.lost
+    inc [hl]
+    ld a, [hl]
+    cp MINI_LOST
+    jr nc, .goHome
+.seen
+    ; attacco
     ld hl, wBossTimer
     dec [hl]
-    ret nz
-    cp BT_MINI + MT_DEVIL
-    jr z, .dash
-    cp BT_MINI + MT_SKEL
-    jr z, .throw
-    ld [hl], 200
-    ret
+    jr nz, .move
+    ldh a, [hBossT]
+    sub BT_MINI
+    ld e, a
+    ld hl, MiniPeriod
+    rst AddAToHL
+    ldh a, [hLevel]
+    add a
+    add a
+    ld b, a
+    ld a, [hl]
+    sub b
+    ld [wBossTimer], a
+    ld a, e
+    and a
+    jr z, .dash                 ; MT_DEVIL
+    dec a
+    jr z, .dash                 ; MT_BAT: picchiata
+    dec a
+    jr z, .leap                 ; MT_SLIME
+    call BossShoot              ; MT_SKEL
+    jr .move
 .dash
-    ld [hl], 120
     ld a, 20
     ld [wBossDash], a
+    jr .move
+.leap
+    ; salto addosso al giocatore
+    ldh a, [hPX]
+    add 16 - 4
+    ld c, BOSS_MAXX
+    call ClampPix
+    ld b, a
+    ldh a, [hPY]
+    add 16 - 4
+    push bc
+    ld c, BOSS_MAXY
+    call ClampPix
+    pop bc
+    ld c, a
+    ld a, MI_FIGHT
+    jp StartJump
+.move
+    ldh a, [hBossX]
+    ld b, a
+    ldh a, [hBossY]
+    ld c, a
+    push bc
+    call BossMoveStep
+    pop bc
+    ldh a, [hBossT]
+    cp BT_MINI + MT_BAT
+    ret z                       ; vola: non s'incastra
+    ldh a, [hBossX]
+    cp b
+    jr nz, .moved
+    ldh a, [hBossY]
+    cp c
+    jr nz, .moved
+    call BossDelta
+    ld a, d
+    cp 16
+    jr nc, .stuck
+    ld a, e
+    cp 16
+    ret c                       ; fermo perche' e' gia' addosso
+.stuck
+    ld hl, wMiniStuck
+    inc [hl]
+    ld a, [hl]
+    cp MINI_STUCK
+    ret c
+.goHome
+    ld a, [wMiniHX]
+    ld b, a
+    ld a, [wMiniHY]
+    ld c, a
+    ld a, MI_HOME
+    jp StartJump
+.moved
+    xor a
+    ld [wMiniStuck], a
     ret
-.throw
-    ld [hl], 80
-    ; fall-through
+
+; b, c = dove atterrare, a = stato all'arrivo: salto (sopra i muri)
+StartJump:
+    ld [wJumpNext], a
+    ld a, b
+    ld [wJumpTX], a
+    ld a, c
+    ld [wJumpTY], a
+    ld a, JUMP_T
+    ld [wJumpT], a
+    ld a, MI_JUMP
+    ld [wMiniSt], a
+    xor a
+    ld [wBossDash], a
+    ld [wMiniLost], a
+    ld [wMiniStuck], a
+    ld a, SFX_ROAR_SMALL
+    jp PlaySfx
+
+; Un frame di salto: ogni asse copre la distanza che resta in parti uguali
+MiniJump:
+    ld a, [wJumpT]
+    and a
+    jr nz, .fly
+    ld a, [wJumpNext]
+    ld [wMiniSt], a
+    ld a, 20                    ; un attimo fermo dopo l'atterraggio
+    ld [wBossTimer], a
+    ret
+.fly
+    ld c, a
+    ld a, [wJumpTX]
+    ld b, a
+    ldh a, [hBossX]
+    call .axis
+    ldh [hBossX], a
+    ld a, [wJumpTY]
+    ld b, a
+    ldh a, [hBossY]
+    call .axis
+    ldh [hBossY], a
+    ld hl, wJumpT
+    dec [hl]
+    ret
+; a = posizione, b = arrivo, c = frame rimasti -> a. Preserva c.
+.axis
+    push af
+    call DiffAbs
+    add c
+    dec a
+    push bc
+    ld b, c
+    call DivB                   ; passo = distanza / frame, per eccesso
+    pop bc
+    ld e, a
+    pop af
+    push bc
+    ld c, e
+    call Approach
+    pop bc
+    ret
+
+; -> a = altezza del salto (parabola, 16 px a meta')
+JumpZ:
+    ld a, [wJumpT]
+    ld b, a
+    ld a, JUMP_T
+    sub b
+    call Mul8                   ; hl = t * (T - t)
+    srl h
+    rr l
+    srl h
+    rr l
+    srl h
+    rr l
+    srl h
+    rr l
+    ld a, l
+    ret
+
+; z se il giocatore e' allo scoperto: vicino alla casa del guardiano, su una
+; tile con le 3x3 attorno libere (dove il guardiano lo puo' raggiungere)
+PlayerOpen:
+    ld a, [wMiniHX]
+    ld b, a
+    ldh a, [hPX]
+    call DiffAbs
+    cp 64
+    jr nc, .no
+    ld a, [wMiniHY]
+    ld b, a
+    ldh a, [hPY]
+    call DiffAbs
+    cp 64
+    jr nc, .no
+    call PlayerTile
+    ld a, b
+    ld [wMiniTX], a
+    ld a, c
+    ld [wMiniTY], a
+    jp Fits3
+.no
+    or 1
+    ret
 
 ; Proiettile verso il giocatore, nella direzione principale
 BossShoot:
@@ -1178,10 +1475,12 @@ BodyFits:
     cp TC_GATE_OPEN
     ret
 
-; Mini boss sconfitto: pozione, bit in SRAM, la melma si divide
+; Mini boss sconfitto: pozione, esperienza, bit in SRAM, la melma si divide
 MiniFinish:
     ld a, SFX_BOSSDOWN
     rst PlaySfx
+    ld a, 8
+    call XPTimesL
     ldh a, [hBossT]
     cp BT_MINI + MT_SLIME
     jr nz, .noSplit
@@ -1236,5 +1535,14 @@ MiniBit:
 SECTION "Mini boss vars", WRAM0
 wMiniTX:    ds 1
 wMiniTY:    ds 1
+wMiniHX:    ds 1                ; casa: centro della piazzetta
+wMiniHY:    ds 1
+wMiniSt:    ds 1                ; MI_*
+wMiniLost:  ds 1
+wMiniStuck: ds 1
+wJumpT:     ds 1
+wJumpTX:    ds 1
+wJumpTY:    ds 1
+wJumpNext:  ds 1
 wMiniL:     ds 1
 wMiniR:     ds 1

@@ -109,20 +109,32 @@ RadiusChanged:
     ldh [hRepaint], a
     ret
 
-; Raggio della luce (con la lanterna e' piu' ampio)
-SetLightRadius:
+; Raggio della luce: H = 2 + visione (+2 con la lanterna), al massimo 5.
+; Dentro (H-1)^2 + 1 la luce e' piena, fino a H^2 + 1 la penombra.
+SetLightRadius::
+    ld a, [wStat + ST_VIS]
+    add 2
+    ld b, a
     ldh a, [hTools]
     bit TOOLB_LANTERN, a
-    ld bc, (5 << 8) | 10
-    ld a, 3
-    jr z, .set
-    ld bc, (17 << 8) | 26
+    ld a, b
+    jr z, .n
+    add 2
+.n
+    cp 6
+    jr c, .set
     ld a, 5
 .set
     ld [wLightH], a
-    ld a, b
+    ld b, a
+    dec a
+    ld hl, SqTab
+    rst AddAToHL
+    ld a, [hl+]
+    inc a
     ld [wLitR2], a
-    ld a, c
+    ld a, [hl]
+    inc a
     ld [wPenR2], a
     ret
 
