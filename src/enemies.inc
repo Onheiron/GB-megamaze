@@ -18,7 +18,9 @@ DEF T_ITEM_7     EQU 66
 DEF T_ITEM_8     EQU 67
 DEF ENEMY_TILES EQU 68
 
-SECTION "Enemy tiles", ROMX, BANK[1]
+; letti a LCD spento (LoadGraphics); il posto del boss resta fuori: lo
+; riempie PrepareBoss
+SECTION "Enemy tiles", ROMX, BANK[3]
 EnemyGfx:
     ; BAT
     dw `30000003
@@ -110,159 +112,8 @@ EnemyGfx:
     dw `03122130
     dw `00311300
     dw `00033000
-    ; BOSS_0
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    ; BOSS_1
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    ; BOSS_2
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    ; BOSS_3
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    ; BOSS_4
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    ; BOSS_5
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    ; BOSS_6
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    ; BOSS_7
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    ; BOSS_8
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    ; BOSS_9
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    ; BOSS_10
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    ; BOSS_11
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    ; BOSS_12
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    ; BOSS_13
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    ; BOSS_14
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    ; BOSS_15
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    ; BOSS_16
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
-    dw `00000000
+.end
+EnemyGfx2:
     ; BDEVIL_0
     dw `00330000
     dw `00330000
@@ -635,7 +486,7 @@ EnemyGfx:
 .end
 
 DEF BOSS_TILES EQU 17
-SECTION "Boss tiles", ROMX, BANK[3]   ; letto a LCD spento (MemcpyBank)
+SECTION "Boss tiles", ROMX, BANK[3]   ; letto a LCD spento (MemcpyBank3)
 BossGfx:                ; 17 tile per boss (272 byte)
     ; kraken
     dw `00000333

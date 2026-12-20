@@ -133,10 +133,10 @@ BossArena:
 ; LoadScreen, dopo l'oggetto: c'e' un boss da combattere?
 PrepareBoss:
     xor a
-    ld [wBossT], a
+    ldh [hBossT], a
     ld [wDarkRoom], a
     ld a, $FF
-    ld [wBossTh], a
+    ldh [hBossTh], a
     ld a, T_BONE
     ld [wProjTile], a
     call BossRoomType
@@ -147,16 +147,16 @@ PrepareBoss:
     and [hl]
     ret nz                      ; gia' sconfitto
     ld a, [wBossK]
-    ld [wBossT], a
+    ldh [hBossT], a
     call CastleTerr
-    ld [wBossTh], a
+    ldh [hBossTh], a
     cp TERR_SHADOW
     jr nz, .lit
     ld a, 1
     ld [wDarkRoom], a           ; l'ombra: sempre buio
 .lit
     ; la grafica del boss (l'LCD qui e' spento)
-    ld a, [wBossTh]
+    ldh a, [hBossTh]
     ld h, a
     ld l, 0                     ; * 256
     swap a
@@ -173,11 +173,11 @@ PrepareBoss:
     ld bc, BOSS_TILES * 16
     call MemcpyBank3
     xor a
-    ld [wItem], a
+    ldh [hItem], a
     ret
 
 InitBoss:
-    ld a, [wBossT]
+    ldh a, [hBossT]
     cp BT_MINI
     jr c, .big
     call InitMini
@@ -189,7 +189,7 @@ InitBoss:
     add b
     add a                       ; 6k
     add 14
-    ld [wBossHP], a
+    ldh [hBossHP], a
     add 9
     ld b, 10
     call DivB
@@ -199,13 +199,13 @@ InitBoss:
     call DivB
     inc a
     ld [wBossDmg], a
-    ld a, [wBossTh]
+    ldh a, [hBossTh]
     ld b, a
     add a
     add a
     add b
     ld hl, BossThTab
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl+]
     ld [wBossMask], a
     ld a, [hl+]
@@ -221,25 +221,25 @@ InitBoss:
     ld a, T_BOSS + BOSS_TILES - 1
     ld [wProjTile], a
     ld a, 8 * 8
-    ld [wBossX], a
+    ldh [hBossX], a
     ld a, 3 * 8
-    ld [wBossY], a
+    ldh [hBossY], a
     ld a, SFX_ROAR
-    call PlaySfx
+    rst PlaySfx
     jr .roared
 .common
     ld a, SFX_ROAR_SMALL
-    call PlaySfx
+    rst PlaySfx
 .roared
     xor a
     ld [wBossDash], a
     ld a, 60                    ; un attimo di respiro
-    ld [wBossInv], a
+    ldh [hBossInv], a
     ld a, 150
     ld [wBossTimer], a
     xor a
-    ld [wBossDie], a
-    ld [wBossHide], a
+    ldh [hBossDie], a
+    ldh [hBossHide], a
     ld [wBossHit], a
     ld [wBossTurn], a
     ld a, 2                     ; guarda in basso
@@ -248,28 +248,28 @@ InitBoss:
 
 ; Ogni frame
 UpdateBoss:
-    ld a, [wBossT]
+    ldh a, [hBossT]
     and a
     ret z
-    ld a, [wBossDie]
+    ldh a, [hBossDie]
     and a
     jr z, .alive
     dec a
-    ld [wBossDie], a
+    ldh [hBossDie], a
     jp z, BossFinish
     jp DrawBoss
 .alive
-    ld a, [wBossInv]
+    ldh a, [hBossInv]
     and a
     jr z, .noInv
     dec a
-    ld [wBossInv], a
+    ldh [hBossInv], a
 .noInv
-    ld a, [wBossHide]
+    ldh a, [hBossHide]
     and a
     jr z, .shown
     dec a
-    ld [wBossHide], a
+    ldh [hBossHide], a
     jp DrawBoss
 .shown
     call BossAbility
@@ -279,10 +279,10 @@ UpdateBoss:
     jp DrawBoss
 
 BossAbility:
-    ld a, [wBossT]
+    ldh a, [hBossT]
     cp BT_MINI
     jp nc, MiniAbility
-    ld a, [wBossTh]
+    ldh a, [hBossTh]
     cp TERR_BOLT
     call z, KnightTurn
     ld hl, wBossTimer
@@ -329,27 +329,27 @@ DoAbility:
 ; Sparisce e ricompare a 18..33 px dal giocatore (verme, kraken)
 Burrow:
     ld a, 40
-    ld [wBossHide], a
-    ld a, [wPX]
+    ldh [hBossHide], a
+    ldh a, [hPX]
     call .near
     ld c, BOSS_MAXX
     call ClampPix
-    ld [wBossX], a
-    ld a, [wPY]
+    ldh [hBossX], a
+    ldh a, [hPY]
     call .near
     ld c, BOSS_MAXY
     call ClampPix
-    ld [wBossY], a
+    ldh [hBossY], a
     ret
 ; a = coordinata del giocatore -> a + 16 +- (18..33), per ClampPix
 .near
     add 16 - 4
     ld c, a
-    call Rand
+    rst RstRand
     and 15
     add 18
     ld b, a
-    call Rand
+    rst RstRand
     rrca
     ld a, c
     jr c, .neg
@@ -373,18 +373,18 @@ KnightTurn:
     ret
 .turn
     ld [hl], 45
-    call BossDelta              ; d = |dx|, e = |dy|, wMsx/wMsy = versi
+    call BossDelta              ; d = |dx|, e = |dy|, hMsx/hMsy = versi
     ld a, d
     cp e
     jr c, .vert
-    ld a, [wMsx]
+    ldh a, [hMsx]
     and a
     ld a, 1                     ; E
     jr z, .face
     ld a, 3                     ; W
     jr .face
 .vert
-    ld a, [wMsy]
+    ldh a, [hMsy]
     and a
     ld a, 2                     ; S
     jr z, .face
@@ -394,24 +394,24 @@ KnightTurn:
     ret
 
 ; d = |dx|, e = |dy| fra il centro del boss e il giocatore;
-; wMsx/wMsy = $FF se il giocatore sta a sinistra/in alto
+; hMsx/hMsy = $FF se il giocatore sta a sinistra/in alto
 BossDelta:
-    ld a, [wBossX]
+    ldh a, [hBossX]
     add 4
     ld b, a
-    ld a, [wPX]
+    ldh a, [hPX]
     call DiffAbs
     ld d, a
     sbc a
-    ld [wMsx], a
-    ld a, [wBossY]
+    ldh [hMsx], a
+    ldh a, [hBossY]
     add 4
     ld b, a
-    ld a, [wPY]
+    ldh a, [hPY]
     call DiffAbs
     ld e, a
     sbc a
-    ld [wMsy], a
+    ldh [hMsy], a
     ret
 
 BossMoveStep:
@@ -425,38 +425,38 @@ BossMoveStep:
 .noDash
     ld a, [wBossMask]
     ld b, a
-    ld a, [wFrame]
+    ldh a, [hFrame]
     and b
     ret nz
 .once
-    ld a, [wBossT]
+    ldh a, [hBossT]
     cp BT_MINI
     jr c, .free
     cp BT_MINI + MT_BAT
     jp nz, MiniWalk
 .free
-    ld a, [wPX]
+    ldh a, [hPX]
     add 16 - 4
     ld c, BOSS_MAXX
     call ClampPix
     ld b, a
-    ld a, [wBossX]
+    ldh a, [hBossX]
     ld c, 1
     call Approach
-    ld [wBossX], a
-    ld a, [wPY]
+    ldh [hBossX], a
+    ldh a, [hPY]
     add 16 - 4
     ld c, BOSS_MAXY
     call ClampPix
     ld b, a
-    ld a, [wBossY]
+    ldh a, [hBossY]
     ld c, 1
     call Approach
-    ld [wBossY], a
+    ldh [hBossY], a
     ret
 
 BossContact:
-    ld a, [wInvuln]
+    ldh a, [hInvuln]
     and a
     ret nz
     call BossDelta
@@ -470,20 +470,20 @@ BossContact:
     jp HurtBy
 
 BossSword:
-    ld a, [wSword]
+    ldh a, [hSword]
     and a
     ret z
     ld a, [wBossHit]
     and a
     ret nz
-    ld a, [wBossX]
+    ldh a, [hBossX]
     add 4
     ld b, a
     ld a, [wSwordX]
     call DiffAbs
     cp 12
     ret nc
-    ld a, [wBossY]
+    ldh a, [hBossY]
     add 4
     ld b, a
     ld a, [wSwordY]
@@ -492,10 +492,10 @@ BossSword:
     ret nc
     ld a, 1
     ld [wBossHit], a
-    ld a, [wBossInv]
+    ldh a, [hBossInv]
     and a
     ret nz
-    ld a, [wBossTh]
+    ldh a, [hBossTh]
     cp TERR_SHADOW
     jr nz, .notShadow
     call BossLit
@@ -505,47 +505,47 @@ BossSword:
     cp TERR_BOLT
     jr nz, .hit
     ; Cavaliere: di fronte para
-    ld a, [wFacing]
+    ldh a, [hFacing]
     ld hl, FacingToDir
-    call AddAToHL
+    rst AddAToHL
     ld a, [wBossFace]
     xor 2
     cp [hl]
     jr nz, .hit
     ld a, 12
-    ld [wBossInv], a
+    ldh [hBossInv], a
     ld a, SFX_GATE              ; clang sullo scudo
     jp PlaySfx
 .hit
     ld a, [wSwordDmg]
     ld b, a
-    ld a, [wBossHP]
+    ldh a, [hBossHP]
     sub b
     jr z, .dead
     jr c, .dead
-    ld [wBossHP], a
+    ldh [hBossHP], a
     ld a, SFX_HIT
-    call PlaySfx
+    rst PlaySfx
     ld a, BOSS_INV
-    ld [wBossInv], a
+    ldh [hBossInv], a
     jp DrawHUD
 .dead
     xor a
-    ld [wBossHP], a
+    ldh [hBossHP], a
     ld a, BOSS_DIE
-    ld [wBossDie], a
+    ldh [hBossDie], a
     jp DrawHUD
 
 ; z se il centro del boss e' illuminato
 BossLit:
-    ld a, [wBossX]
+    ldh a, [hBossX]
     add 8
     rrca
     rrca
     rrca
     and 31
     ld b, a
-    ld a, [wBossY]
+    ldh a, [hBossY]
     add 8
     rrca
     rrca
@@ -561,7 +561,7 @@ SummonDevil:
     xor a                       ; MT_DEVIL
 ; a = tipo: un mostro in uno slot libero, sulla tile del boss
 SummonMon:
-    ld [wMtmp], a
+    ldh [hMtmp], a
     ld hl, wMon
     ld b, MON_N
 .find
@@ -579,55 +579,55 @@ SummonMon:
     xor a
     call Memset
     pop hl
-    ld a, [wBossX]
+    ldh a, [hBossX]
     add 4
     and $F8
     ld b, a
-    ld a, [wBossY]
+    ldh a, [hBossY]
     add 4
     and $F8
     ld c, a
     ld [hl], MS_ALIVE
     inc hl
-    ld [hl], b                  ; wCX
+    ld [hl], b                  ; hCX
     inc hl
-    ld [hl], c                  ; wCY
+    ld [hl], c                  ; hCY
     inc hl
-    ld [hl], b                  ; wCTX
+    ld [hl], b                  ; hCTX
     inc hl
-    ld [hl], c                  ; wCTY
+    ld [hl], c                  ; hCTY
     inc hl
-    ld [hl], b                  ; wCPX
+    ld [hl], b                  ; hCPX
     inc hl
-    ld [hl], c                  ; wCPY
+    ld [hl], c                  ; hCPY
     inc hl
-    ld [hl], 1                  ; wCSpd
+    ld [hl], 1                  ; hCSpd
     inc hl
     ld a, [wMonHP]
-    ld [hl+], a                 ; wCHP
-    ld [hl], 20                 ; wCStun
-    ASSERT wCStun - wCur == 9
-    ld de, wCType - wCStun
+    ld [hl+], a                 ; hCHP
+    ld [hl], 20                 ; hCStun
+    ASSERT hCStun - hCur == 9
+    ld de, hCType - hCStun
     add hl, de
-    ld a, [wMtmp]
+    ldh a, [hMtmp]
     ld [hl], a
     ret
 
 ; Ombra: sparisce e ricompare lontano dal giocatore
 ShadowTeleport:
     ld a, 24
-    ld [wBossHide], a
+    ldh [hBossHide], a
     ld a, 8
-    ld [wMtmp], a
+    ldh [hMtmp], a
 .try
     ld b, BOSS_MAXX - 7
-    call RandMod
+    rst RstRandMod
     add 8
-    ld [wBossX], a
+    ldh [hBossX], a
     ld b, BOSS_MAXY - 7
-    call RandMod
+    rst RstRandMod
     add 8
-    ld [wBossY], a
+    ldh [hBossY], a
     call BossDelta
     ld a, d
     cp 40
@@ -635,7 +635,7 @@ ShadowTeleport:
     ld a, e
     cp 40
     ret nc
-    ld hl, wMtmp
+    ld hl, hMtmp
     dec [hl]
     jr nz, .try
     ret
@@ -643,20 +643,20 @@ ShadowTeleport:
 DrawBoss:
     ld hl, wShadowOAM + BOSS_OAM * 4
     ; nascosto?
-    ld a, [wBossHide]
+    ldh a, [hBossHide]
     and a
     jp nz, .hide
-    ld a, [wBossDie]
+    ldh a, [hBossDie]
     and a
     jr nz, .show
-    ld a, [wBossInv]
+    ldh a, [hBossInv]
     and a
     jr z, .noBlink
-    ld a, [wFrame]
+    ldh a, [hFrame]
     and 2
     jp nz, .hide
 .noBlink
-    ld a, [wBossTh]
+    ldh a, [hBossTh]
     cp TERR_SHADOW
     jr nz, .show
     push hl
@@ -665,12 +665,12 @@ DrawBoss:
     jp nz, .hide
 .show
     ; prima tile
-    ld a, [wBossDie]
+    ldh a, [hBossDie]
     and a
     ld a, T_POOF
-    ld [wMtmp], a
+    ldh [hMtmp], a
     jr nz, .tiles
-    ld a, [wBossT]
+    ldh a, [hBossT]
     cp BT_MINI
     jr c, .bigT
     sub BT_MINI
@@ -683,14 +683,14 @@ DrawBoss:
     ld d, a
     ld a, [de]
     ld b, a
-    ld a, [wFrame]
+    ldh a, [hFrame]
     and 16
     rrca
     rrca                        ; guardiani: 0 o 4 (due fotogrammi)
     jr .anim
 .bigT
     ld b, T_BOSS
-    ld a, [wFrame]
+    ldh a, [hFrame]
     and 48
     rrca
     rrca                        ; boss: 0, 4, 8 o 12 (quattro fotogrammi)
@@ -699,7 +699,7 @@ DrawBoss:
     ld b, a
 .still
     ld a, b
-    ld [wMtmp], a
+    ldh [hMtmp], a
 .tiles
     ld c, 0                     ; quadrante
 .q
@@ -708,7 +708,7 @@ DrawBoss:
     add a
     add a                       ; 0 o 8
     ld b, a
-    ld a, [wBossY]
+    ldh a, [hBossY]
     add 16
     add b
     ld [hl+], a
@@ -718,13 +718,13 @@ DrawBoss:
     add a
     add a
     ld b, a
-    ld a, [wBossX]
+    ldh a, [hBossX]
     add 8 + 4
     add b
     ld [hl+], a
-    ld a, [wBossDie]
+    ldh a, [hBossDie]
     and a
-    ld a, [wMtmp]
+    ldh a, [hMtmp]
     jr nz, .same
     add c
 .same
@@ -736,10 +736,10 @@ DrawBoss:
     cp 4
     jr nz, .q
     ; scudo del cavaliere
-    ld a, [wBossTh]
+    ldh a, [hBossTh]
     cp TERR_BOLT
     jr nz, .noShield
-    ld a, [wBossDie]
+    ldh a, [hBossDie]
     and a
     jr nz, .noShield
     ld a, [wBossFace]
@@ -753,13 +753,13 @@ DrawBoss:
     ld a, [de]
     ld b, a
     inc de
-    ld a, [wBossY]
+    ldh a, [hBossY]
     add 16
     add b
     ld [hl+], a
     ld a, [de]
     ld b, a
-    ld a, [wBossX]
+    ldh a, [hBossX]
     add 8 + 4
     add b
     ld [hl+], a
@@ -791,14 +791,14 @@ ShieldTab:                      ; dy, dx dello scudo per N, E, S, W
 ; Boss sconfitto: compare la chiave (o la stella)
 BossFinish:
     ld a, SFX_BOSSDOWN
-    call PlaySfx
-    ld a, [wBossT]
+    rst PlaySfx
+    ldh a, [hBossT]
     cp BT_MINI
     jp nc, MiniFinish
     call BossBit
     or [hl]
     ld [hl], a
-    ld a, [wBossTh]
+    ldh a, [hBossTh]
     cp TERR_SWAMP
     jr nz, .noSplit             ; il rospo si divide in due melme
     ld a, MT_SLIME
@@ -807,13 +807,13 @@ BossFinish:
     call SummonMon
 .noSplit
     xor a
-    ld [wBossT], a
+    ldh [hBossT], a
     ld hl, wShadowOAM + BOSS_OAM * 4
     call DrawBoss.hide
     call SelectMusic
     call SaveGame
     call RegionItem
-    ld [wItem], a
+    ldh [hItem], a
     call ShowItemSprite
     call DrawHUD
     ld hl, strBossDown
@@ -821,7 +821,7 @@ BossFinish:
 
 ; Sprite dell'oggetto della stanza (slot 2)
 ShowItemSprite:
-    ld a, [wItem]
+    ldh a, [hItem]
     and a
     ret z
     cp ITEM_STAR
@@ -829,7 +829,7 @@ ShowItemSprite:
     jr z, .tile
     call CastleIndex            ; l'oggetto per il terreno del castello dopo
     ld hl, wTerrOrd
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl]
     add T_ITEM
     ld b, a
@@ -846,22 +846,22 @@ ShowItemSprite:
 
 ; HUD durante il combattimento: "B" e una barra di 10 cuori al posto di LV e K
 DrawBossBar:
-    ld a, [wBossT]
+    ldh a, [hBossT]
     and a
     ret z
     ld a, FONT_INV
-    ld [wFontOfs], a
+    ldh [hFontOfs], a
     ld de, wBGBuf + HUD_ROW * BUF_W
     ld a, "B"
     call PutChar
     xor a
-    ld [wFontOfs], a
+    ldh [hFontOfs], a
     ld a, [wBossStep]
     ld c, a                     ; passo
     ld b, 0                     ; soglia
     ld l, 10
 .seg
-    ld a, [wBossHP]
+    ldh a, [hBossHP]
     cp b
     jr z, .empty
     jr c, .empty
@@ -879,23 +879,14 @@ DrawBossBar:
     jr nz, .seg
     ret
 
-strBossDown: db "BOSS DEFEATED", 0
 
 SECTION "Boss vars", WRAM0
-wBossT::    ds 1                ; boss in corso (0 nessuno)
-wBossX:     ds 1
-wBossY:     ds 1
-wBossHP:    ds 1
-wBossInv:   ds 1
 wBossTimer: ds 1
 wBossTurn:  ds 1
 wBossFace:  ds 1
 wBossHit::  ds 1
-wBossDie:   ds 1
-wBossHide:  ds 1
 wBosses::   ds 2                ; boss sconfitti: bit k (salvato)
 wBossK:     ds 1                ; castello del boss
-wBossTh:    ds 1                ; tema (terreno), $FF per i mini boss
 wBossAb1:   ds 1
 wBossP1:    ds 1
 wBossAb2:   ds 1
@@ -905,7 +896,7 @@ wProjTile:: ds 1                ; tile dei proiettili (ossa o del boss)
 wDarkRoom:: ds 1                ; stanza sempre buia
 wBossDmg:   ds 1                ; mezzi cuori tolti al contatto
 wBossStep:  ds 1                ; mezzi cuori per cuore della barra
-wBossMask:  ds 1                ; si muove nei frame con (wFrame & mask) = 0
+wBossMask:  ds 1                ; si muove nei frame con (hFrame & mask) = 0
 wBossDash:  ds 1                ; frame di scatto rimasti
 
 ; =============================================================================
@@ -918,30 +909,30 @@ PrepareMini:
     ld a, [wHasClear]
     and a
     ret z
-    ld a, [wLevel]
+    ldh a, [hLevel]
     cp MINI_MIN_LEVEL
     ret c
     call IsMiniBeaten
     ret nz
-    ld a, [wGX]
+    ldh a, [hGX]
     ld c, a
-    ld a, [wGY]
+    ldh a, [hGY]
     ld d, a
     ld b, TAG_MINI
     call SeedRng
-    call Rand
+    rst RstRand
     cp MINI_P
     ret nc
     ; un posto 3x3 libero lontano dal giocatore
     ld a, 40
-    ld [wMtmp], a
+    ldh [hMtmp], a
 .try
     ld b, MAZE_TW - 4
-    call RandMod
+    rst RstRandMod
     add 2
     ld [wMiniTX], a
     ld b, MAZE_TH - 4
-    call RandMod
+    rst RstRandMod
     add 2
     ld [wMiniTY], a
     call Fits3
@@ -952,7 +943,7 @@ PrepareMini:
     add a
     add a
     ld b, a
-    ld a, [wPX]
+    ldh a, [hPX]
     call DiffAbs
     cp 48
     jr nc, .found
@@ -961,12 +952,12 @@ PrepareMini:
     add a
     add a
     ld b, a
-    ld a, [wPY]
+    ldh a, [hPY]
     call DiffAbs
     cp 48
     jr nc, .found
 .next
-    ld hl, wMtmp
+    ld hl, hMtmp
     dec [hl]
     jr nz, .try
     ret
@@ -976,15 +967,15 @@ PrepareMini:
     add a
     add a
     add a
-    ld [wCX], a
+    ldh [hCX], a
     ld a, [wMiniTY]
     add a
     add a
     add a
-    ld [wCY], a
+    ldh [hCY], a
     call PickType
     add BT_MINI
-    ld [wBossT], a
+    ldh [hBossT], a
     ret
 
 ; nz se una delle 3x3 tile attorno a (wMiniTX, wMiniTY) non e' pavimento
@@ -1023,7 +1014,7 @@ InitMini:
     jr c, .hp
     ld a, MINI_HP_MAX
 .hp
-    ld [wBossHP], a
+    ldh [hBossHP], a
     ; passo della barra: salute / 10 arrotondato in su
     add 9
     ld b, 10
@@ -1032,12 +1023,12 @@ InitMini:
     ld a, [wMonDmg]
     inc a
     ld [wBossDmg], a
-    ld a, [wBossT]
+    ldh a, [hBossT]
     sub BT_MINI
     add a
     inc a
     ld hl, MiniTab
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl]
     ld [wBossMask], a
     ; in alto a sinistra del 3x3, centrato
@@ -1047,14 +1038,14 @@ InitMini:
     add a
     add a
     add 4
-    ld [wBossX], a
+    ldh [hBossX], a
     ld a, [wMiniTY]
     dec a
     add a
     add a
     add a
     add 4
-    ld [wBossY], a
+    ldh [hBossY], a
     ld a, 90
     ld [wBossTimer], a
     ret
@@ -1085,7 +1076,7 @@ BossShoot:
     cp e
     jr c, .vert
     ld e, 0
-    ld a, [wMsx]
+    ldh a, [hMsx]
     and a
     ld d, PROJ_SPD
     jr z, .go
@@ -1093,57 +1084,57 @@ BossShoot:
     jr .go
 .vert
     ld d, 0
-    ld a, [wMsy]
+    ldh a, [hMsy]
     and a
     ld e, PROJ_SPD
     jr z, .go
     ld e, -PROJ_SPD
 .go
-    ld a, [wBossX]
+    ldh a, [hBossX]
     add 4
     ld b, a
-    ld a, [wBossY]
+    ldh a, [hBossY]
     add 4
     ld c, a
     jp SpawnProj
 
 ; Un passo verso il giocatore, solo dove il corpo (16x16) ci sta
 MiniWalk:
-    ld a, [wPX]
+    ldh a, [hPX]
     add 16 - 4
     ld c, BOSS_MAXX
     call ClampPix
     ld b, a
-    ld a, [wBossX]
+    ldh a, [hBossX]
     ld c, 1
     call Approach
     ld b, a
-    ld a, [wBossY]
+    ldh a, [hBossY]
     ld c, a
     push bc
     call BodyFits
     pop bc
     jr nz, .noX
     ld a, b
-    ld [wBossX], a
+    ldh [hBossX], a
 .noX
-    ld a, [wPY]
+    ldh a, [hPY]
     add 16 - 4
     ld c, BOSS_MAXY
     call ClampPix
     ld b, a
-    ld a, [wBossY]
+    ldh a, [hBossY]
     ld c, 1
     call Approach
     ld c, a
-    ld a, [wBossX]
+    ldh a, [hBossX]
     ld b, a
     push bc
     call BodyFits
     pop bc
     ret nz
     ld a, c
-    ld [wBossY], a
+    ldh [hBossY], a
     ret
 
 ; b, c = posizione in pixel del corpo -> z se gli angoli stanno sul pavimento
@@ -1190,20 +1181,20 @@ BodyFits:
 ; Mini boss sconfitto: pozione, bit in SRAM, la melma si divide
 MiniFinish:
     ld a, SFX_BOSSDOWN
-    call PlaySfx
-    ld a, [wBossT]
+    rst PlaySfx
+    ldh a, [hBossT]
     cp BT_MINI + MT_SLIME
     jr nz, .noSplit
     ld a, MT_SLIME
     call SummonMon
-    ld a, [wBossX]
+    ldh a, [hBossX]
     add 8
-    ld [wBossX], a
+    ldh [hBossX], a
     ld a, MT_SLIME
     call SummonMon
 .noSplit
     xor a
-    ld [wBossT], a
+    ldh [hBossT], a
     ld hl, wShadowOAM + BOSS_OAM * 4
     call DrawBoss.hide
     call SelectMusic
@@ -1214,11 +1205,11 @@ MiniFinish:
     or b
     ld [hl], a
     call RamOff
-    ld a, [wPotions]
+    ldh a, [hPotions]
     cp MAX_POTIONS
     jr nc, .full
     inc a
-    ld [wPotions], a
+    ldh [hPotions], a
 .full
     call SaveGame
     call DrawHUD
@@ -1241,7 +1232,6 @@ MiniBit:
     ld de, SAVE_MINI
     jp RoomBit
 
-strMiniDown: db "GUARDIAN BEATEN", 0
 
 SECTION "Mini boss vars", WRAM0
 wMiniTX:    ds 1

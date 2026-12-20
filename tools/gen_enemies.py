@@ -56,12 +56,18 @@ for i, (name, _) in enumerate(tiles):
         base = name[:-2] if name.endswith('_0') else name
         out.append('DEF T_%-10s EQU %d' % (base, i))
 out += ['DEF ENEMY_TILES EQU %d' % len(tiles), '',
-        'SECTION "Enemy tiles", ROMX, BANK[1]', 'EnemyGfx:']
+        '; letti a LCD spento (LoadGraphics); il posto del boss resta fuori: lo',
+        '; riempie PrepareBoss',
+        'SECTION "Enemy tiles", ROMX, BANK[3]', 'EnemyGfx:']
 for name, rows in tiles:
+    if name.startswith('BOSS_'):
+        if name == 'BOSS_0':
+            out += ['.end', 'EnemyGfx2:']
+        continue
     out += dw(rows, name)
 out += ['.end', '',
         'DEF BOSS_TILES EQU %d' % BOSS_TILES,
-        'SECTION "Boss tiles", ROMX, BANK[3]   ; letto a LCD spento (MemcpyBank)',
+        'SECTION "Boss tiles", ROMX, BANK[3]   ; letto a LCD spento (MemcpyBank3)',
         'BossGfx:                ; 17 tile per boss (272 byte)']
 for k, name in enumerate(TERRAINS):
     out.append('    ; ' + name)

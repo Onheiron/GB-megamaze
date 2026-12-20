@@ -23,22 +23,12 @@ SECTION "Castle vars", WRAM0
 wCastleG::  ds NUM_CASTLES * 2  ; gx, gy del centro di ogni castello, in ordine
 wCastleCX:: ds 1                ; centro del castello della stanza corrente
 wCastleCY:: ds 1
-wCurCastle:: ds 1               ; castello della stanza corrente ($FF = fuori)
-wKeys::     ds 1                ; castelli conquistati (oggetti presi)
-wPK:        ds 1
 wTry:       ds 2
 wCand:      ds 2
 wGateSide:  ds 1
 
 SECTION "Castle code", ROM0
 
-AddAToHL:
-    add l
-    ld l, a
-    adc h
-    sub l
-    ld h, a
-    ret
 
 ; Sceglie i centri dei castelli (wCastleG). Il primo e' la partenza, in un
 ; punto qualsiasi del mondo; ogni altro sta fra 28 e 60 passi dal precedente
@@ -54,7 +44,7 @@ PlaceCastles:
     ld d, 0
     call SeedRng
     xor a
-    ld [wPK], a
+    ldh [hPK], a
 .castle
     xor a
     ld [wTry], a
@@ -67,21 +57,21 @@ PlaceCastles:
     inc [hl]
 .t1
     ld b, WORLD_W - 6
-    call RandMod
+    rst RstRandMod
     add 3
     ld [wCand], a
     ld b, WORLD_H - 6
-    call RandMod
+    rst RstRandMod
     add 3
     ld [wCand+1], a
-    ld a, [wPK]
+    ldh a, [hPK]
     and a
     jr z, .ok               ; il primo: dovunque
     ; distanza dal precedente (per i primi 256 tentativi)
     ld a, [wTry+1]
     and a
     jr nz, .noPrev
-    ld a, [wPK]
+    ldh a, [hPK]
     dec a
     call CandDist
     cp CASTLE_NEAR
@@ -96,7 +86,7 @@ PlaceCastles:
     jr c, .dok
     ld d, CASTLE_MIN_D2
 .dok
-    ld a, [wPK]
+    ldh a, [hPK]
     ld c, a
 .far
     dec c
@@ -108,17 +98,17 @@ PlaceCastles:
     and a
     jr nz, .far
 .ok
-    ld a, [wPK]
+    ldh a, [hPK]
     add a
     ld hl, wCastleG
-    call AddAToHL
+    rst AddAToHL
     ld a, [wCand]
     ld [hl+], a
     ld a, [wCand+1]
     ld [hl], a
-    ld a, [wPK]
+    ldh a, [hPK]
     inc a
-    ld [wPK], a
+    ldh [hPK], a
     cp NUM_CASTLES
     jp nz, .castle
     ret
@@ -127,7 +117,7 @@ PlaceCastles:
 CandDist:
     add a
     ld hl, wCastleG
-    call AddAToHL
+    rst AddAToHL
     ld a, [wCand]
     sub [hl]
     jr nc, .x
@@ -181,22 +171,22 @@ CastleAt::
 ; Interni e ingressi dei castelli, nei piani di bit del mondo.
 CarveCastles:
     xor a
-    ld [wPK], a
+    ldh [hPK], a
 .k
     ld b, TAG_CASTLE2
     ld c, a
     ld d, 0
     call SeedRng
     ld a, CASTLE_SIDE
-    ld [wMW], a
-    ld [wMH], a
+    ldh [hMW], a
+    ldh [hMH], a
     ld hl, wL2
     call SetMazePtr
     call GenEller
-    ld a, [wPK]
+    ldh a, [hPK]
     add a
     ld hl, wCastleG
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl+]
     ld [wCastleCX], a
     ld a, [hl]
@@ -242,12 +232,12 @@ CarveCastles:
     cp CASTLE_SIDE
     jr nz, .y
     ; due ingressi su due lati diversi
-    call Rand
+    rst RstRand
     and 3
     ld [wGateSide], a
     call OpenGate
     ld b, 3
-    call RandMod
+    rst RstRandMod
     inc a
     ld b, a
     ld a, [wGateSide]
@@ -255,9 +245,9 @@ CarveCastles:
     and 3
     call OpenGate
     call RamOff
-    ld a, [wPK]
+    ldh a, [hPK]
     inc a
-    ld [wPK], a
+    ldh [hPK], a
     cp NUM_CASTLES
     jp nz, .k
     ret
@@ -267,7 +257,7 @@ CarveCastles:
 OpenGate:
     push af
     ld b, CASTLE_SIDE - 2
-    call RandMod
+    rst RstRandMod
     sub CASTLE_R - 1
     ld e, a                 ; -1..1 lungo il lato: mai negli angoli, cosi'
                             ; i due varchi stanno in due stanze diverse
@@ -316,14 +306,14 @@ OpenGate:
 
 ; a = castello della stanza corrente ($FF fuori)
 CastleIndex:
-    ld a, [wCurCastle]
+    ldh a, [hCurCastle]
     ret
 
 ; carry se il castello della stanza corrente e' chiuso per il giocatore
 IsCastleClosed:
     call CastleIndex
     ld b, a
-    ld a, [wKeys]
+    ldh a, [hKeys]
     cp b
     ret
 
@@ -340,7 +330,7 @@ RegionItem:
     ret
 .key
     ld b, a
-    ld a, [wKeys]
+    ldh a, [hKeys]
     cp b
     ld a, ITEM_KEY
     ret z

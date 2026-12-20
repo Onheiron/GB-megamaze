@@ -1,0 +1,78 @@
+; =============================================================================
+; text.asm - i testi del gioco, nel banco 3
+; =============================================================================
+; Si leggono solo con PrintStr, che mappa il banco 3 mentre copia. Le tabelle
+; di puntatori (nomi di stagioni, biomi, oggetti) restano accanto al codice
+; che le usa, perche' il codice le legge direttamente.
+
+SECTION "Text", ROMX, BANK[3]
+
+; main.asm
+strTitle:      db "MEGAMAZE", 0
+strSub1:       db "100X100 SCREENS", 0
+strStart:      db "PRESS START", 0
+strContinue:   db "CONTINUE", 0
+strNewGame:    db "NEW GAME", 0
+strLv:         db "LV", 0
+strKeys:       db " K", 0
+strCastle:     db "CASTLE ", 0
+strOpen:       db " OPEN", 0
+strLocked:     db " LOCKED", 0
+strMapT:       db "MAP", 0
+strWorld:      db "WORLD", 0
+strHintL:      db "SELECT:WORLD  B:BACK", 0
+strHintW:      db " A:ZOOM  B:BACK", 0
+strWin:        db "YOU WIN!", 0
+strBuilding:   db "BUILDING WORLD", 0
+
+; items.asm
+strGotLantern: db "GOT LANTERN", 0
+strGotPick:    db "GOT PICK", 0
+strGotPotion:  db "+1 ", 0
+strPray:       db "A HEART  B ATTACK", 0
+strHeartUp:    db "HEART UP", 0
+strAttackUp:   db "ATTACK UP", 0
+strBackpack:   db "BACKPACK", 0
+strLantern:    db "LANTERN", 0
+strPick:       db "PICK", 0
+strNone:       db "-------", 0
+strPotions:    db "POTIONS", 0
+strDay:        db "DAY ", 0
+strSpring:     db "SPRING", 0
+strSummer:     db "SUMMER", 0
+strAutumn:     db "AUTUMN", 0
+strWinter:     db "WINTER", 0
+strBpHint1:    db "A:DRINK  B:BACK", 0
+
+; boss.asm
+strBossDown:   db "BOSS DEFEATED", 0
+strMiniDown:   db "GUARDIAN BEATEN", 0
+
+; tele.asm
+strB0:         db "FOREST", 0
+strB1:         db "PINES", 0
+strB2:         db "DESERT", 0
+strB3:         db "SWAMP", 0
+strB4:         db "SNOW", 0
+strB5:         db "ROCKS", 0
+strB6:         db "SHROOMS", 0
+strB7:         db "VOLCANO", 0
+strB8:         db "CRYSTALS", 0
+strB9:         db "RUINS", 0
+strTeleport:   db "TELEPORT", 0
+strTeleHint:   db "A GO     B BACK", 0
+strTeleDone:   db "TELEPORTED", 0
+
+; terrain.asm
+strFlippers:   db "FLIPPERS", 0
+strStilts:     db "IRON STILTS", 0
+strCrampons:   db "CRAMPONS", 0
+strBalloon:    db "BALLOON", 0
+strGoggles:    db "GOGGLES", 0
+strBoots:      db "RUBBER BOOTS", 0
+strEffigy:     db "HOLY EFFIGY", 0
+strMachete:    db "MACHETE", 0
+strMask:       db "GAS MASK", 0
+strNeed:       db "NEED ", 0
+strGot:        db "GOT ", 0
+strDragged:    db "DRAGGED BACK", 0

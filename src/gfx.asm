@@ -56,10 +56,9 @@ DEF TC_SWAMP     EQU 13
 
 SECTION "Graphics vars", WRAM0
 wMapFill: ds 1
+wLqCol:   ds 1
 
 SECTION "Graphics", ROM0
-
-INCLUDE "sprites.inc"   ; tile base, sprite e font: da gfx/*.png (tools/gen_sprites.py)
 
 ; Genera a runtime le tile delle mappe: indice = base + maschera dei MURI
 ; (bit0 N, bit1 E, bit2 S, bit3 W), disegnati come linee sui bordi.
@@ -114,7 +113,9 @@ GenMapTiles:
     jr nz, .tile
     ret
 
+; La grafica sta nel banco 3: queste routine (ROM0) lo mappano finche' copiano.
 LoadGraphics:
+    call Bank3
     ; tile BG di base (0..9), comuni ai due set
     ld hl, BGTilesGfx
     ld de, _BGLO
@@ -125,10 +126,14 @@ LoadGraphics:
     ld de, _VRAM + T_STAR * 16
     ld bc, SpriteGfx.end - SpriteGfx
     call Memcpy
-    ; nemici e boss: sprite 0..
+    ; nemici: sprite 0.. (il posto del boss lo riempie PrepareBoss)
     ld hl, EnemyGfx
     ld de, _VRAM
     ld bc, EnemyGfx.end - EnemyGfx
+    call Memcpy
+    ld hl, EnemyGfx2
+    ld de, _VRAM + (T_BOSS + BOSS_TILES) * 16
+    ld bc, EnemyGfx2.end - EnemyGfx2
     call Memcpy
     ; tile alte (128..255), condivise: font invertito dell'HUD e biomi
     ld hl, BiomeTiles
@@ -139,11 +144,12 @@ LoadGraphics:
     ld de, _VRAM + (T_FONT + FONT_INV) * 16
     ld bc, (FONT_INV_END - " " + 1) * 8
     call Copy1bppInv
-    jp LoadTextTiles
+    ; fall-through
 
 ; Set "testo" nelle tile BG 10..127: tile delle mappe e font. Per titolo,
 ; mappe, vittoria. Da chiamare a LCD spento.
 LoadTextTiles:
+    call Bank3
     ld de, _BGLO + T_MAP * 16
     xor a
     call GenMapTiles
@@ -157,7 +163,8 @@ LoadTextTiles:
     ld hl, Font
     ld de, _BGLO + T_FONT * 16
     ld bc, Font.end - Font
-    jp Copy1bpp
+    call Copy1bpp
+    jp Bank1
 
 FogTile:
     REPT 4
@@ -167,11 +174,134 @@ FogTile:
 
 ; Set "gioco" nelle tile BG 10..127 (acqua, ponti, forzieri...). LCD spento.
 LoadGameTiles:
+    call Bank3
     ld hl, GameTilesGfx
     ld de, _BGLO + T_GAME * 16
     ld bc, GameTilesGfx.end - GameTilesGfx
     call Memcpy
+    ld hl, GameTilesB
+    ld de, _BGLO + T_GAME_B * 16
+    ld bc, GameTilesB.end - GameTilesB
+    call Memcpy
+    ld hl, WaterBase
+    ld de, _BGLO + T_WATER * 16
+    ld b, 3                     ; riva nera
+    call GenLiquid
+    ld hl, LavaBase
+    ld de, _BGLO + T_LAVA * 16
+    ld b, 2                     ; riva grigio scuro
+    call GenLiquid
+    call Bank1
     jp PlantsAll                ; piante e giganti della stagione
+
+; Le 16 varianti di un liquido (indice = lati con la riva: N=1 E=2 S=4 W=8),
+; come in tools/gen_gametiles.py: la riva e' una riga o colonna del colore b,
+; e negli angoli fra due rive il pixel d'angolo torna pavimento e quello
+; dentro prende la riva. hl = tile base, de = destinazione in VRAM, b = colore.
+; LCD spento (si rilegge la VRAM).
+MACRO LQCORNER   ; lati, y e maschera del pixel d'angolo, y e maschera di quello dentro
+    ld a, e
+    and \1
+    cp \1
+    jr nz, .skip\@
+    ld b, 0
+    ld a, \2
+    ld c, \3
+    call LqPix
+    ld a, [wLqCol]
+    ld b, a
+    ld a, \4
+    ld c, \5
+    call LqPix
+.skip\@
+ENDM
+
+GenLiquid:
+    ld a, b
+    ld [wLqCol], a
+    push de
+    ld c, 16
+.dup
+    push hl
+    push bc
+    ld bc, 16
+    call Memcpy
+    pop bc
+    pop hl
+    dec c
+    jr nz, .dup
+    pop hl                      ; hl = variante 0
+    ld e, 0                     ; e = lati
+.var
+    ld a, [wLqCol]
+    ld b, a
+    bit 0, e
+    jr z, .noN
+    xor a
+    ld c, $FF
+    call LqPix
+.noN
+    bit 2, e
+    jr z, .noS
+    ld a, 7
+    ld c, $FF
+    call LqPix
+.noS
+    bit 3, e
+    ld c, $80
+    call nz, LqCol
+    bit 1, e
+    ld c, $01
+    call nz, LqCol
+    LQCORNER 9, 0, $80, 1, $40      ; N W
+    LQCORNER 3, 0, $01, 1, $02      ; N E
+    LQCORNER 12, 7, $80, 6, $40     ; S W
+    LQCORNER 6, 7, $01, 6, $02      ; S E
+    ld a, 16
+    rst AddAToHL
+    inc e
+    ld a, e
+    cp 16
+    jp nz, .var
+    ret
+
+; tutta la colonna c (maschera) del colore b
+LqCol:
+    xor a
+.l
+    push af
+    call LqPix
+    pop af
+    inc a
+    cp 8
+    jr nz, .l
+    ret
+
+; pixel della riga a, colonne della maschera c, colore b, nella tile hl.
+; Tiene hl, b, c, e; usa a, d.
+LqPix:
+    push hl
+    add a
+    rst AddAToHL
+    ld a, c
+    cpl
+    ld d, a
+    ld a, [hl]
+    and d
+    bit 0, b
+    jr z, .lo
+    or c
+.lo
+    ld [hl+], a
+    ld a, [hl]
+    and d
+    bit 1, b
+    jr z, .hi
+    or c
+.hi
+    ld [hl], a
+    pop hl
+    ret
 
 Copy1bppInv:                ; come Copy1bpp ma con i colori invertiti
     ld a, [hl+]
@@ -190,6 +320,8 @@ INCLUDE "biomes.inc"
 
 INCLUDE "gametiles.inc"
     ASSERT GameTilesGfx.end > GameTilesGfx   ; Memcpy con bc = 0 copierebbe 64 KB
+
+INCLUDE "sprites.inc"   ; tile base, sprite e font: da gfx/*.png (tools/gen_sprites.py)
 
 ; Classe di ogni tile (indice = tile)
 SECTION "Tile classes", ROM0, ALIGN[8]
@@ -224,7 +356,10 @@ FOR I, 256
     ENDC
 ENDR
 
-SECTION "Tile class code", ROM0
+; Vettori RST: le routine chiamate piu' spesso. "rst" e' un byte invece dei
+; tre di "call"; quelle corte stanno tutte nel vettore, le altre ci saltano.
+; Il $38 resta libero: e' quello che esegue il byte $FF.
+SECTION "RST 00", ROM0[$00]
 ; a = tile -> a = classe (TC_*)
 TileClass:
     push hl
@@ -233,3 +368,36 @@ TileClass:
     ld a, [hl]
     pop hl
     ret
+
+SECTION "RST 08", ROM0[$08]
+; hl += a. Usa a.
+AddAToHL:
+    add l
+    ld l, a
+    adc h
+    sub l
+    ld h, a
+    ret
+
+SECTION "RST 10", ROM0[$10]
+RstRandMod:
+    jp RandMod
+
+SECTION "RST 18", ROM0[$18]
+RstPrintStr:
+    jp PrintStr
+
+SECTION "RST 20", ROM0[$20]
+RstRand:
+    jp Rand
+
+SECTION "RST 28", ROM0[$28]
+; a = effetto (SFX_*)
+PlaySfx::
+    inc a
+    ld [wSfxReq], a
+    ret
+
+SECTION "RST 30", ROM0[$30]
+RstBufAddr:
+    jp BufAddr

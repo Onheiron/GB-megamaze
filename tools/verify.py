@@ -43,7 +43,7 @@ for _ in range(2):            # schermata "BUILDING WORLD", poi la prima stanza
 pb.tick(5, False)
 R = pb.register_file
 TRAP = sym['DebugTrap']
-SCRATCH_SP = 0xDE00
+SCRATCH_SP = 0xDFFE
 
 
 def call(name):
@@ -137,7 +137,7 @@ ORD = [M[sym['wTerrOrd'] + i] for i in range(9)]
 print('terreni dei castelli 1..9:', ORD)
 if sorted(ORD) != list(range(9)):
     errors.append(('ordine dei terreni', ORD))
-M[sym['wKeys']] = 9          # tutti gli oggetti: si vedono i terreni come sono
+M[sym['hKeys']] = 9          # tutti gli oggetti: si vedono i terreni come sono
 call('UpdateTerrTools')
 ice_checked = 0
 
@@ -221,8 +221,8 @@ for k, (cx, cy) in enumerate(CASTLES):
 print('castelli:', CASTLES)
 print('distanza minima fra castelli:', min(abs(a[0] - b[0]) + abs(a[1] - b[1])
                                          for i, a in enumerate(CASTLES) for b in CASTLES[:i]))
-if (M[sym['wGX']], M[sym['wGY']]) != CASTLES[0]:
-    errors.append(('partenza fuori dal primo castello', M[sym['wGX']], M[sym['wGY']]))
+if (M[sym['hGX']], M[sym['hGY']]) != CASTLES[0]:
+    errors.append(('partenza fuori dal primo castello', M[sym['hGX']], M[sym['hGY']]))
 print('distanze fra castelli consecutivi:',
       [abs(CASTLES[k][0] - CASTLES[k - 1][0]) + abs(CASTLES[k][1] - CASTLES[k - 1][1]) for k in range(1, 10)])
 # interni e cancelli
@@ -248,18 +248,18 @@ for gy in range(100):
     for gx in range(100):
         if True:
             if True:
-                M[sym['wGX']] = gx
-                M[sym['wGY']] = gy
+                M[sym['hGX']] = gx
+                M[sym['hGY']] = gy
                 call('GenScreen')
                 call('RenderScreen')
                 buf = lambda x, y: M[sym['wBGBuf'] + y * 32 + x]
                 ox0, oy0 = gx * 19, gy * 17
                 bits = G[(gx, gy)]
-                if M[sym['wPBits']] != bits:
-                    errors.append(('wPBits', gx, gy))
+                if M[sym['hPBits']] != bits:
+                    errors.append(('hPBits', gx, gy))
                 incastle = castle_at(gx, gy)
-                if M[sym['wCurCastle']] != (255 if incastle is None else incastle):
-                    errors.append(('wCurCastle', gx, gy))
+                if M[sym['hCurCastle']] != (255 if incastle is None else incastle):
+                    errors.append(('hCurCastle', gx, gy))
                 lines = {'N': [(x, 0) for x in range(19)], 'S': [(x, 16) for x in range(19)],
                          'W': [(0, y) for y in range(17)], 'E': [(18, y) for y in range(17)]}
                 nb = {'N': (gx, gy - 1), 'S': (gx, gy + 1), 'W': (gx - 1, gy), 'E': (gx + 1, gy)}
@@ -310,7 +310,7 @@ for gy in range(100):
                     elif t in (14, 15): feat_count['ponti'] += 1
                     elif 48 <= t < 56: feat_count['alberi giganti'] += 1
                 # livello
-                lv = M[sym['wLevel']]
+                lv = M[sym['hLevel']]
                 levels[(gx, gy)] = lv
                 want = 1 + 11 * incastle if incastle is not None else ref_level(gx, gy)
                 if lv != want:

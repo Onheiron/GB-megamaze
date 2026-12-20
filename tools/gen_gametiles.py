@@ -76,9 +76,24 @@ for i, (name, _) in enumerate(tiles):
         base = name[:-2] if name.endswith('_0') else name
         print('DEF T_%-12s EQU %d' % (base, T_GAME + i))
 print()
-print('SECTION "Game tiles", ROM0')
+# Nel banco 3, letti a LCD spento (e nel VBlank con CopyTilesB3). Le rive di
+# acqua e lava (16 varianti) le calcola GenLiquid a partire dalla tile base;
+# i giganti li scrive PlantsAll (dipendono dalla stagione): qui non servono.
+names = [n for n, _ in tiles]
+w0, g0 = names.index('WATER_0'), names.index('BIGTREE_0')
+g1 = names.index('BIGSHROOM_3') + 1
+print('DEF T_GAME_B         EQU %d' % (T_GAME + g1))
+print('SECTION "Game tiles", ROMX, BANK[3]')
 print('GameTilesGfx:')
-for name, rows in tiles:
+for name, rows in tiles[:w0]:
+    print('\n'.join(dw(rows, name)))
+print('.end')
+print('WaterBase:')
+print('\n'.join(dw(sheet['WATER'], 'acqua')))
+print('LavaBase:')
+print('\n'.join(dw(sheet['LAVA'], 'lava')))
+print('GameTilesB:')
+for name, rows in tiles[g1:]:
     print('\n'.join(dw(rows, name)))
 print('.end')
 assert T_GAME + len(tiles) <= 128

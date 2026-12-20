@@ -11,13 +11,13 @@
 
 SECTION "Teleport", ROMX, BANK[1]
 
-; L'omino urta la pietra in (wNTX, wNTY)
+; L'omino urta la pietra in (hNTX, hNTY)
 TeleTouch:
-    ld a, [wNTX]
+    ldh a, [hNTX]
     ld b, a
-    ld a, [wNTY]
+    ldh a, [hNTY]
     ld c, a
-    call BufAddr
+    rst RstBufAddr
     ld a, [hl]
     cp T_TELE_ON
     jr z, .open
@@ -26,7 +26,7 @@ TeleTouch:
     call Enqueue
     call MarkChestOpened
     ld a, SFX_STONE
-    call PlaySfx
+    rst PlaySfx
     call TeleAdd
     call SaveGame
 .open
@@ -37,7 +37,7 @@ TeleTouch:
 ; Aggiunge la stanza corrente in fondo alla lista
 TeleAdd:
     call RoomBiome
-    ld [wTmp], a
+    ldh [hTmp], a
     call RamOn
     ld a, [SAVE_TELE]
     cp TELE_MAX
@@ -56,14 +56,14 @@ TeleAdd:
     add a
     add a
     ld hl, SAVE_TELE + 1
-    call AddAToHL
-    ld a, [wGX]
+    rst AddAToHL
+    ldh a, [hGX]
     ld [hl+], a
-    ld a, [wGY]
+    ldh a, [hGY]
     ld [hl+], a
-    ld a, [wLevel]
+    ldh a, [hLevel]
     ld [hl+], a
-    ld a, [wTmp]
+    ldh a, [hTmp]
     ld [hl], a
     jp RamOff
 
@@ -85,7 +85,7 @@ RoomBiome:
     jr nc, .skip
     push hl
     ld hl, wHist
-    call AddAToHL
+    rst AddAToHL
     inc [hl]
     pop hl
 .skip
@@ -140,25 +140,25 @@ ShowTeleMenu:
     xor a
     ldh [rSCX], a
     ldh [rSCY], a
-    ld [wTeleSel], a
+    ldh [hTeleSel], a
     ld hl, strTeleport
     ld de, _SCRN0 + 0 * 32 + 6
-    call PrintStr
+    rst RstPrintStr
     ld hl, strTeleHint
     ld de, _SCRN0 + 17 * 32 + 1
-    call PrintStr
+    rst RstPrintStr
     ; righe
     xor a
-    ld [wCnt], a
+    ldh [hCnt], a
 .line
     ld a, [wTeleList]
     ld b, a
-    ld a, [wCnt]
+    ldh a, [hCnt]
     cp b
     jr nc, .lines
     call .entry                 ; hl = voce
     push hl
-    ld a, [wCnt]
+    ldh a, [hCnt]
     call .rowAddr
     ld a, e
     add 2
@@ -173,26 +173,26 @@ ShowTeleMenu:
 .bOk
     add a
     ld hl, BiomeNames
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl+]
     ld h, [hl]
     ld l, a
-    call PrintStr
+    rst RstPrintStr
     pop hl
     push hl
-    ld a, [wCnt]
+    ldh a, [hCnt]
     call .rowAddr
     ld a, e
     add 11
     ld e, a
     ld hl, strLv
-    call PrintStr
+    rst RstPrintStr
     pop hl
     inc hl
     inc hl
     ld a, [hl]
     call PutNum3
-    ld hl, wCnt
+    ld hl, hCnt
     inc [hl]
     jr .line
 .lines
@@ -220,7 +220,7 @@ ShowTeleMenu:
     jr z, .loop
     ld c, a
     call .clearCursor
-    ld a, [wTeleSel]
+    ldh a, [hTeleSel]
     add b
     cp c
     jr c, .selOk
@@ -233,9 +233,9 @@ ShowTeleMenu:
     ld a, c
     dec a
 .selOk
-    ld [wTeleSel], a
+    ldh [hTeleSel], a
     ld a, SFX_BLIP
-    call PlaySfx
+    rst PlaySfx
     call .cursor
     jr .loop
 .back
@@ -246,7 +246,7 @@ ShowTeleMenu:
     ld a, [wTeleList]
     and a
     jr z, .back
-    ld a, [wTeleSel]
+    ldh a, [hTeleSel]
     call .entry
     ld a, [hl+]
     ld b, a                     ; gx
@@ -275,14 +275,14 @@ ShowTeleMenu:
     ld a, [wTeleList]
     and a
     ret z
-    ld a, [wTeleSel]
+    ldh a, [hTeleSel]
     call .rowAddr
     inc e
     ld a, ">"
     ld [de], a
     ret
 .clearCursor
-    ld a, [wTeleSel]
+    ldh a, [hTeleSel]
     call .rowAddr
     inc e
     ld a, " "
@@ -292,17 +292,17 @@ ShowTeleMenu:
 ; b = gx, c = gy: si va nella stanza, davanti alla sua pietra
 TeleportTo:
     ld a, SFX_TELEPORT
-    call PlaySfx
+    rst PlaySfx
     ld a, b
-    ld [wGX], a
+    ldh [hGX], a
     ld a, c
-    ld [wGY], a
+    ldh [hGY], a
     xor a
-    ld [wSteps], a
-    ld [wSword], a
+    ldh [hSteps], a
+    ldh [hSword], a
     ld a, 8
-    ld [wPX], a
-    ld [wPY], a
+    ldh [hPX], a
+    ldh [hPY], a
     call LoadScreen
     ld a, [wChestX]
     cp NO_POS
@@ -311,13 +311,13 @@ TeleportTo:
     add a
     add a
     add a
-    ld [wPX], a
+    ldh [hPX], a
     ld [wEntryPX], a
     ld a, [wPassY]
     add a
     add a
     add a
-    ld [wPY], a
+    ldh [hPY], a
     ld [wEntryPY], a
     call ApplyPhaseNowLCD
     call SaveGame
@@ -331,34 +331,20 @@ TeleportTo:
 ApplyPhaseNowLCD:
     call PlayerTile
     ld a, b
-    ld [wLCX], a
+    ldh [hLCX], a
     ld a, c
-    ld [wLCY], a
+    ldh [hLCY], a
     call IsDark
     ret nz
     call VQReset
     xor a
-    ld [wRepaint], a
+    ldh [hRepaint], a
     ret
 
 BiomeNames:
-    dw .b0, .b1, .b2, .b3, .b4, .b5, .b6, .b7, .b8, .b9
-.b0 db "FOREST", 0
-.b1 db "PINES", 0
-.b2 db "DESERT", 0
-.b3 db "SWAMP", 0
-.b4 db "SNOW", 0
-.b5 db "ROCKS", 0
-.b6 db "SHROOMS", 0
-.b7 db "VOLCANO", 0
-.b8 db "CRYSTALS", 0
-.b9 db "RUINS", 0
-strTeleport: db "TELEPORT", 0
-strTeleHint: db "A GO     B BACK", 0
-strTeleDone: db "TELEPORTED", 0
+    dw strB0, strB1, strB2, strB3, strB4, strB5, strB6, strB7, strB8, strB9
 
 SECTION "Teleport vars", WRAM0
 wTeleReq::  ds 1
-wTeleSel:   ds 1
 wTeleList:  ds 1 + TELE_MAX * 4
 wHist:      ds NUM_BIOMES

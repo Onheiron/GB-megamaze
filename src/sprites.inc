@@ -1,5 +1,7 @@
 ; Generato da tools/gen_sprites.py (da gfx/*.png): non modificare a mano
 
+; nel banco 3: si leggono solo a LCD spento (LoadGraphics, LoadTextTiles)
+SECTION "Sprite tiles", ROMX, BANK[3]
 BGTilesGfx:
     ; 0: pavimento
     dw `00000000

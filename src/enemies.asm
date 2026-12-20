@@ -22,14 +22,14 @@ SECTION "Enemy code", ROMX, BANK[1]
 
 ; z se il mostro corrente e' arrivato a destinazione
 AtTarget:
-    ld a, [wCX]
+    ldh a, [hCX]
     ld b, a
-    ld a, [wCTX]
+    ldh a, [hCTX]
     cp b
     ret nz
-    ld a, [wCY]
+    ldh a, [hCY]
     ld b, a
-    ld a, [wCTY]
+    ldh a, [hCTY]
     cp b
     ret
 
@@ -49,45 +49,45 @@ ClampPix:
 ; Pipistrello: nuovo punto vicino al giocatore
 BatTarget:
     ld b, 32
-    call RandMod
+    rst RstRandMod
     ld b, a
-    ld a, [wPX]
+    ldh a, [hPX]
     add b
     ld c, (MAZE_TW - 2) * 8
     call ClampPix
-    ld [wCTX], a
+    ldh [hCTX], a
     ld b, 32
-    call RandMod
+    rst RstRandMod
     ld b, a
-    ld a, [wPY]
+    ldh a, [hPY]
     add b
     ld c, (MAZE_TH - 2) * 8
     call ClampPix
-    ld [wCTY], a
+    ldh [hCTY], a
     ret
 
 ; Pipistrello colpito: vola via di due tile nella direzione del colpo
 BatKnock:
-    ld a, [wFacing]
+    ldh a, [hFacing]
     ld hl, KnockTab
     add a
-    call AddAToHL
-    ld a, [wCX]
+    rst AddAToHL
+    ldh a, [hCX]
     add 16
     add [hl]
     ld c, (MAZE_TW - 2) * 8
     call ClampPix
-    ld [wCTX], a
+    ldh [hCTX], a
     inc hl
-    ld a, [wCY]
+    ldh a, [hCY]
     add 16
     add [hl]
     ld c, (MAZE_TH - 2) * 8
     call ClampPix
-    ld [wCTY], a
+    ldh [hCTY], a
     ret
 
-KnockTab:                       ; per wFacing: giu', su, destra, sinistra
+KnockTab:                       ; per hFacing: giu', su, destra, sinistra
     db 0, 16
     db 0, -16
     db 16, 0
@@ -95,24 +95,24 @@ KnockTab:                       ; per wFacing: giu', su, destra, sinistra
 
 ; Scheletro arrivato su una tile: se puo', lancia. nc se ha lanciato.
 SkelThrow:
-    ld a, [wCAux]
+    ldh a, [hCAux]
     and a
     scf
     ret nz                      ; non ancora
-    ld a, [wCX]
+    ldh a, [hCX]
     ld b, a
-    ld a, [wPX]
+    ldh a, [hPX]
     call DiffAbs
     ld d, a                     ; |dx|
     sbc a
-    ld [wMsx], a                ; $FF se il giocatore sta a sinistra
-    ld a, [wCY]
+    ldh [hMsx], a                ; $FF se il giocatore sta a sinistra
+    ldh a, [hCY]
     ld b, a
-    ld a, [wPY]
+    ldh a, [hPY]
     call DiffAbs
     ld e, a                     ; |dy|
     sbc a
-    ld [wMsy], a
+    ldh [hMsy], a
     ld a, d
     cp 4
     jr nc, .horiz
@@ -121,7 +121,7 @@ SkelThrow:
     ccf
     ret c                       ; troppo lontano
     ld d, 0
-    ld a, [wMsy]
+    ldh a, [hMsy]
     and a
     ld e, PROJ_SPD
     jr z, .throw
@@ -137,36 +137,36 @@ SkelThrow:
     ccf
     ret c
     ld e, 0
-    ld a, [wMsx]
+    ldh a, [hMsx]
     and a
     ld d, PROJ_SPD
     jr z, .throw
     ld d, -PROJ_SPD
 .throw
-    ld a, [wCX]
+    ldh a, [hCX]
     ld b, a
-    ld a, [wCY]
+    ldh a, [hCY]
     ld c, a
     call SpawnProj
     ret c                       ; nessun posto: cammina
     ld a, SKEL_COOLDOWN
-    ld [wCAux], a
+    ldh [hCAux], a
     ld a, 24                    ; fermo mentre lancia
-    ld [wCTimer], a
+    ldh [hCTimer], a
     and a
     ret
 
 ; Melma grande colpita a morte: diventa piccola e ne compare un'altra
 SlimeSplit:
     ld a, 1
-    ld [wCAux], a
+    ldh [hCAux], a
     ld a, [wMonHP]
     srl a
     jr nz, .hp
     inc a
 .hp
-    ld [wCHP], a
-    ld [wMtmp], a
+    ldh [hCHP], a
+    ldh [hMtmp], a
     ; uno slot libero per la sorella
     ld hl, wMon
     ld b, 0
@@ -189,53 +189,53 @@ SlimeSplit:
     push hl
     ld d, h
     ld e, l
-    ld hl, wCur
+    ld hl, hCur
     ld bc, MON_SIZE
     call Memcpy                 ; copia della melma (gia' piccola)
     pop hl
-    ld a, [wCPX]                ; ferma sull'ultima tile
+    ldh a, [hCPX]                ; ferma sull'ultima tile
     ld b, a
-    ld a, [wCPY]
+    ldh a, [hCPY]
     ld c, a
     push hl
-    ld de, wCX - wCur
+    ld de, hCX - hCur
     add hl, de
-    ld [hl], b                  ; wCX
+    ld [hl], b                  ; hCX
     inc hl
-    ld [hl], c                  ; wCY
+    ld [hl], c                  ; hCY
     inc hl
-    ld [hl], b                  ; wCTX
+    ld [hl], b                  ; hCTX
     inc hl
-    ld [hl], c                  ; wCTY
+    ld [hl], c                  ; hCTY
     pop hl
     push hl
-    ld de, wCStun - wCur
+    ld de, hCStun - hCur
     add hl, de
     ld [hl], STUN_TIME + 10
     pop hl
-    ld de, wCHit - wCur
+    ld de, hCHit - hCur
     add hl, de
     ld [hl], 1                  ; questo fendente non la colpisce piu'
     jp MonSwordCheck.knock
 
-; Tipo del mostro che compare in (wCX, wCY) -> a
+; Tipo del mostro che compare in (hCX, hCY) -> a
 PickType:
-    ld a, [wPhase]
+    ldh a, [hPhase]
     cp PH_NIGHT
     jr nz, .day
-    call Rand
+    rst RstRand
     cp 90
     ld a, MT_BAT
     ret c
 .day
     ; bioma della tile
-    ld a, [wCY]
+    ldh a, [hCY]
     and $F8
     ld l, a
     ld h, 0
     add hl, hl
     add hl, hl                  ; (y / 8) * 32
-    ld a, [wCX]
+    ldh a, [hCX]
     rrca
     rrca
     rrca
@@ -245,17 +245,17 @@ PickType:
     ld de, wBiome
     add hl, de
     ld a, [hl]
-    ld [wMtmp], a
+    ldh [hMtmp], a
     call CurCellMask
     and a
     ld a, 9                     ; nei castelli: come le rovine
     jr nz, .castle
-    ld a, [wMtmp]
+    ldh a, [hMtmp]
 .castle
-    ld [wMtmp], a
-    call Rand
+    ldh [hMtmp], a
+    rst RstRand
     ld b, a
-    ld a, [wMtmp]
+    ldh a, [hMtmp]
     cp 3                        ; palude
     jr z, .slimy
     cp 6                        ; funghi
@@ -280,7 +280,7 @@ PickType:
     ret c
     jr .any
 .bony
-    ld a, [wLevel]
+    ldh a, [hLevel]
     cp SKEL_MIN_LEVEL
     jr c, .any
     ld a, b
@@ -288,14 +288,14 @@ PickType:
     ld a, MT_SKEL
     ret c
 .any
-    call Rand
+    rst RstRand
     cp 20
     ld a, MT_SLIME
     ret c
-    call Rand
+    rst RstRand
     cp 14
     jr nc, .devil
-    ld a, [wLevel]
+    ldh a, [hLevel]
     cp SKEL_MIN_LEVEL
     ld a, MT_SKEL
     ret nc
@@ -350,7 +350,7 @@ UpdateProj:
     add a
     add b                       ; * 5
     ld hl, wProj
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl]
     and a
     jr z, .hide
@@ -374,7 +374,7 @@ UpdateProj:
     ld [hl+], a
     ld a, [wProjTile]
     ld [hl+], a
-    ld a, [wFrame]
+    ldh a, [hFrame]
     and %00001100
     add a
     add a
@@ -455,7 +455,7 @@ UpdateProj:
     cp TC_SOLID
     jr z, .kill
     ; spada
-    ld a, [wSword]
+    ldh a, [hSword]
     and a
     jr z, .noSword
     ld a, [wSwordX]
@@ -474,21 +474,21 @@ UpdateProj:
     jr c, .kill
 .noSword
     ; giocatore
-    ld a, [wPX]
+    ldh a, [hPX]
     ld d, a
     ld a, b
     sub d
     call Abs
     cp 6
     ret nc
-    ld a, [wPY]
+    ldh a, [hPY]
     ld d, a
     ld a, c
     sub d
     call Abs
     cp 6
     ret nc
-    ld a, [wInvuln]
+    ldh a, [hInvuln]
     and a
     jr nz, .kill
     push hl

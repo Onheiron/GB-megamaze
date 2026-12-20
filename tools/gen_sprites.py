@@ -23,7 +23,8 @@ SPRITES = ['traguardo (stella)', 'marcatore mappa', 'chiave', 'spada orizzontale
 FIRST, LAST = ' ', 'Z'
 
 out = ['; Generato da tools/gen_sprites.py (da gfx/*.png): non modificare a mano', '',
-       'BGTilesGfx:']
+       '; nel banco 3: si leggono solo a LCD spento (LoadGraphics, LoadTextTiles)',
+       'SECTION "Sprite tiles", ROMX, BANK[3]', 'BGTilesGfx:']
 for name, rows in zip(HUD, load('hud', 8, 8, len(HUD))):
     out += dw(rows, name)
 out += ['.end', '', 'SpriteGfx:']

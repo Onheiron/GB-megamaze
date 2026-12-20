@@ -3,6 +3,8 @@
 DEF PLANT_SET EQU 416     ; byte di una stagione/fotogramma
 DEF NUM_PLANTS EQU 6
 
+; nel banco 3: si copiano a LCD spento, o nel VBlank con CopyTilesB3
+SECTION "Biome tiles", ROMX, BANK[3]
 BiomeTiles:
     ; pavimento 0: foresta
     dw `00000000
@@ -368,7 +370,6 @@ BiomeTiles:
 
 ; Le piante: per ogni stagione e fotogramma, le tre tile di ogni pianta
 ; (pavimento + cima, muro, muro + cima) e poi i due giganti (4 tile)
-SECTION "Plant tiles", ROMX, BANK[1]
 PlantGfx:
     ; primavera A
     ; foresta 0
@@ -2093,6 +2094,7 @@ PlantGfx:
 .end
 
 ; i biomi che sono piante (indici in NAMES)
+SECTION "Plant biomes", ROM0
 PlantBiomes: db 0, 1, 2, 3, 4, 6
 
 ; Permutazione casuale (hash di Pearson) per mescolare i bordi dei biomi

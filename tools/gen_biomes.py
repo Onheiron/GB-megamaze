@@ -54,7 +54,8 @@ def main():
     lines = ["; Generato da tools/gen_biomes.py (da gfx/*.png): non modificare a mano.", "",
              "DEF PLANT_SET EQU %d     ; byte di una stagione/fotogramma" % ((len(PLANTS) * 3 + 8) * 16),
              "DEF NUM_PLANTS EQU %d" % len(PLANTS), "",
-             "BiomeTiles:"]
+             "; nel banco 3: si copiano a LCD spento, o nel VBlank con CopyTilesB3",
+             'SECTION "Biome tiles", ROMX, BANK[3]', "BiomeTiles:"]
     for i, n in enumerate(NAMES):
         lines += dw(floors[n], "pavimento %d: %s" % (i, n))
     for k in range(3):
@@ -64,7 +65,7 @@ def main():
     lines += [".end", "",
               "; Le piante: per ogni stagione e fotogramma, le tre tile di ogni pianta",
               "; (pavimento + cima, muro, muro + cima) e poi i due giganti (4 tile)",
-              'SECTION "Plant tiles", ROMX, BANK[1]', "PlantGfx:"]
+              "PlantGfx:"]
     for s in range(SETS):
         lines.append("    ; %s %s" % (("primavera", "estate", "autunno", "inverno")[s // 2], "AB"[s % 2]))
         for n in PLANTS:
@@ -75,6 +76,7 @@ def main():
                 lines += dw(q)
     lines += [".end", "",
               "; i biomi che sono piante (indici in NAMES)",
+              'SECTION "Plant biomes", ROM0',
               "PlantBiomes: db " + ", ".join(str(NAMES.index(n)) for n in PLANTS), "",
               "; Permutazione casuale (hash di Pearson) per mescolare i bordi dei biomi",
               'SECTION "Perm table", ROM0, ALIGN[8]', "PermTable:"]

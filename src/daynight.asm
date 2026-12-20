@@ -59,7 +59,7 @@ Season:
     and 3
     ret
 
-; -> a = wPhase = fase dell'ora corrente. Usa b, d, hl.
+; -> a = hPhase = fase dell'ora corrente. Usa b, d, hl.
 ComputePhase:
     call Season
     swap a
@@ -72,9 +72,9 @@ ComputePhase:
     and 31
     add b
     ld hl, PhaseTab
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl]
-    ld [wPhase], a
+    ldh [hPhase], a
     ret
 
 SetDayPalette:
@@ -83,16 +83,16 @@ SetDayPalette:
     ldh [rBGP], a
     ret
 
-; BGP secondo wPhase
+; BGP secondo hPhase
 SetPalette:
     ld a, [wDarkRoom]
     and a
     ld a, PH_NIGHT
     jr nz, .p
-    ld a, [wPhase]
+    ldh a, [hPhase]
 .p
     ld hl, PalTab
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl]
     ldh [hBGP], a
     ldh [rBGP], a
@@ -106,12 +106,12 @@ RadiusChanged:
     ret nz
     call VQReset
     xor a
-    ld [wRepaint], a
+    ldh [hRepaint], a
     ret
 
 ; Raggio della luce (con la lanterna e' piu' ampio)
 SetLightRadius:
-    ld a, [wTools]
+    ldh a, [hTools]
     bit TOOLB_LANTERN, a
     ld bc, (5 << 8) | 10
     ld a, 3
@@ -128,21 +128,21 @@ SetLightRadius:
 
 ; -> b, c = tile dell'omino (quella di arrivo se sta camminando)
 PlayerTile:
-    ld a, [wSteps]
+    ldh a, [hSteps]
     and a
     jr z, .still
-    ld a, [wNTX]
+    ldh a, [hNTX]
     ld b, a
-    ld a, [wNTY]
+    ldh a, [hNTY]
     ld c, a
     ret
 .still
-    ld a, [wPX]
+    ldh a, [hPX]
     srl a
     srl a
     srl a
     ld b, a
-    ld a, [wPY]
+    ldh a, [hPY]
     srl a
     srl a
     srl a
@@ -162,7 +162,7 @@ IsDark:
     ld a, [wDarkRoom]
     and a
     jr nz, .yes
-    ld a, [wPhase]
+    ldh a, [hPhase]
     cp PH_NIGHT
     ret
 .yes
@@ -175,12 +175,12 @@ ApplyPhaseNow:
     call SetLightRadius
     call VQReset
     ld a, NO_REPAINT
-    ld [wRepaint], a
+    ldh [hRepaint], a
     call PlayerTile
     ld a, b
-    ld [wLCX], a
+    ldh [hLCX], a
     ld a, c
-    ld [wLCY], a
+    ldh [hLCY], a
     call IsDark
     ret nz
     ld c, 0
@@ -217,11 +217,11 @@ TickClock:
     inc hl
     inc [hl]
 .noDay
-    ld a, [wPhase]
-    ld [wTmp], a
+    ldh a, [hPhase]
+    ldh [hTmp], a
     call ComputePhase
     ld b, a
-    ld a, [wTmp]
+    ldh a, [hTmp]
     cp b
     ret z
     call SetPalette
@@ -229,9 +229,9 @@ TickClock:
     and a
     ret nz                      ; stanza sempre buia: non cambia nulla
     ; notte <-> non notte?
-    ld a, [wTmp]
+    ldh a, [hTmp]
     cp PH_NIGHT
-    ld a, [wPhase]
+    ldh a, [hPhase]
     jr z, .wasNight
     cp PH_NIGHT
     ret nz
@@ -243,17 +243,17 @@ TickClock:
     call SetLightRadius
     call PlayerTile
     ld a, b
-    ld [wLCX], a
+    ldh [hLCX], a
     ld a, c
-    ld [wLCY], a
+    ldh [hLCY], a
     call VQReset
     xor a
-    ld [wRepaint], a
+    ldh [hRepaint], a
     ret
 
 ; Ridisegno progressivo: una riga per frame, quando la coda e' vuota
 RepaintStep:
-    ld a, [wRepaint]
+    ldh a, [hRepaint]
     cp MAZE_TH
     ret nc
     ld c, a
@@ -268,42 +268,42 @@ RepaintStep:
     ld a, b
     cp MAZE_TW
     jr nz, .col
-    ld a, [wRepaint]
+    ldh a, [hRepaint]
     inc a
     cp MAZE_TH
     jr c, .ok
     ld a, NO_REPAINT
 .ok
-    ld [wRepaint], a
+    ldh [hRepaint], a
     ret
 
-; L'omino inizia un passo verso (wNTX, wNTY): di notte si spostano le tile
+; L'omino inizia un passo verso (hNTX, hNTY): di notte si spostano le tile
 ; che cambiano fra il cerchio vecchio e quello nuovo.
 LightMove:
     call IsDark
     ret nz
-    ld a, [wLCX]
+    ldh a, [hLCX]
     ld [wOX], a
-    ld a, [wLCY]
+    ldh a, [hLCY]
     ld [wOY], a
     ; riquadro che contiene i due cerchi, dentro la stanza
-    ld a, [wNTX]
+    ldh a, [hNTX]
     ld b, a
     ld a, [wOX]
     call .lo
     ld [wBX0], a
-    ld a, [wNTX]
+    ldh a, [hNTX]
     ld b, a
     ld a, [wOX]
     ld c, MAZE_TW - 1
     call .hi
     ld [wBX1], a
-    ld a, [wNTY]
+    ldh a, [hNTY]
     ld b, a
     ld a, [wOY]
     call .lo
     ld [wBY0], a
-    ld a, [wNTY]
+    ldh a, [hNTY]
     ld b, a
     ld a, [wOY]
     ld c, MAZE_TH - 1
@@ -316,17 +316,17 @@ LightMove:
     ld b, a
 .col
     ld a, [wOX]
-    ld [wLCX], a
+    ldh [hLCX], a
     ld a, [wOY]
-    ld [wLCY], a
+    ldh [hLCY], a
     call DClass
-    ld [wTmp], a
-    ld a, [wNTX]
-    ld [wLCX], a
-    ld a, [wNTY]
-    ld [wLCY], a
+    ldh [hTmp], a
+    ldh a, [hNTX]
+    ldh [hLCX], a
+    ldh a, [hNTY]
+    ldh [hLCY], a
     call DClass
-    ld hl, wTmp
+    ld hl, hTmp
     cp [hl]
     jr z, .same
     call ClassTile
@@ -344,10 +344,10 @@ LightMove:
     inc c
     jr .row
 .done
-    ld a, [wNTX]
-    ld [wLCX], a
-    ld a, [wNTY]
-    ld [wLCY], a
+    ldh a, [hNTX]
+    ldh [hLCX], a
+    ldh a, [hNTY]
+    ldh [hLCY], a
     ret
 ; a, b -> min(a, b) - H, almeno 0
 .lo
@@ -374,7 +374,7 @@ LightMove:
     ret
 
 ; b = x, c = y -> a = 0 illuminata, 1 penombra, 2 buia: il minimo fra il
-; cerchio dell'omino (wLCX/wLCY) e le luci fisse (wSLit). Conserva bc.
+; cerchio dell'omino (hLCX/hLCY) e le luci fisse (wSLit). Conserva bc.
 DClass:
     call DClassP
     ld e, a
@@ -387,7 +387,7 @@ DClass:
 
 ; Solo il cerchio dell'omino
 DClassP:
-    ld a, [wLCX]
+    ldh a, [hLCX]
     sub b
     jr nc, .dx
     cpl
@@ -396,9 +396,9 @@ DClassP:
     cp 6
     jr nc, .dark
     ld hl, SqTab
-    call AddAToHL
+    rst AddAToHL
     ld e, [hl]
-    ld a, [wLCY]
+    ldh a, [hLCY]
     sub c
     jr nc, .dy
     cpl
@@ -407,7 +407,7 @@ DClassP:
     cp 6
     jr nc, .dark
     ld hl, SqTab
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl]
     add e
     ld e, a
@@ -496,7 +496,7 @@ Enqueue:
 .full
     pop af
     call VQReset
-    ld [wRepaint], a            ; a = 0: ridisegno da capo
+    ldh [hRepaint], a            ; a = 0: ridisegno da capo
     ret
 
 ; Nel VBlank: scrive in VRAM fino a VQ_PER_FRAME tile dalla coda
@@ -530,12 +530,8 @@ wVQ:      ds 256
 
 SECTION "Day/night vars", WRAM0
 wClockF:  ds 1
-wPhase::  ds 1
-wRepaint: ds 1
 wVQHead:  ds 1
 wVQTail:  ds 1
-wLCX:      ds 1
-wLCY:      ds 1
 wOX:      ds 1
 wOY:      ds 1
 wBX0:     ds 1

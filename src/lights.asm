@@ -44,7 +44,7 @@ AddLight:
     add a
     add d
     ld hl, wLights
-    call AddAToHL
+    rst AddAToHL
     ld [hl], b
     inc hl
     ld [hl], c
@@ -66,9 +66,9 @@ PlaceLights:
     ld a, L_SHRINE
     call AddLight
 .noShrine
-    ld a, [wGX]
+    ldh a, [hGX]
     ld c, a
-    ld a, [wGY]
+    ldh a, [hGY]
     ld d, a
     ld b, TAG_LAMP
     call SeedRng
@@ -77,7 +77,7 @@ PlaceLights:
     and a
     ld a, 2
     jr nz, .want
-    call Rand
+    rst RstRand
     cp LAMP_P
     ld a, 0
     jr nc, .want
@@ -91,7 +91,7 @@ PlaceLights:
     and a
     jr z, .fire
     ld b, MAZE_TW - 4
-    call RandMod
+    rst RstRandMod
     add 2
     ld b, a
     ld c, 0
@@ -117,11 +117,11 @@ PlaceLights:
     ld [wTries], a
 .fireTry
     ld b, MAZE_TW - 4
-    call RandMod
+    rst RstRandMod
     add 2
     ld [wFireX], a
     ld b, MAZE_TH - 4
-    call RandMod
+    rst RstRandMod
     add 2
     ld c, a
     ld a, [wFireX]
@@ -155,7 +155,7 @@ TryLamp:
     dec c
     and a                       ; TC_FLOOR
     ret nz
-    call BufAddr
+    rst RstBufAddr
     ld [hl], T_LAMP
     ld a, L_LAMP
     call AddLight
@@ -165,7 +165,7 @@ TryLamp:
 
 ; b, c: fuoco se la tile e le 8 vicine sono pavimento. Carry se messo.
 TryFire:
-    call BufAddr
+    rst RstBufAddr
     ld a, [hl]
     cp T_BRIDGE_H
     ret z                       ; (z: carry spento)
@@ -191,7 +191,7 @@ TryFire:
     dec d
     jr nz, .row
     pop bc
-    call BufAddr
+    rst RstBufAddr
     ld [hl], T_FIRE
     ld a, L_FIRE
     call AddLight
@@ -210,7 +210,7 @@ BuildStaticLight:
     ld a, [wLightN]
     and a
     jr z, .lava
-    ld [wCnt], a
+    ldh [hCnt], a
     ld hl, wLights
 .light
     ld a, [hl+]
@@ -221,16 +221,16 @@ BuildStaticLight:
     push hl
     add a
     ld hl, LightRadTab
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl+]
     ld [wLSLit], a
     ld a, [hl]
     ld [wLSPen], a
     call PaintLight
     pop hl
-    ld hl, wCnt
+    ld hl, hCnt
     dec [hl]
-    ld a, [wCnt]
+    ldh a, [hCnt]
     and a
     jr z, .lava
     ; (hl e' stato riusato: lo si ricalcola)
@@ -240,7 +240,7 @@ BuildStaticLight:
     add a
     add d
     ld hl, wLights
-    call AddAToHL
+    rst AddAToHL
     jr .light
 .lava
     ld a, [wHasLake]
@@ -342,7 +342,7 @@ PaintLight:
     inc a
 .dx
     ld hl, SqTab
-    call AddAToHL
+    rst AddAToHL
     ld e, [hl]
     ld a, [wLSY]
     sub c
@@ -351,7 +351,7 @@ PaintLight:
     inc a
 .dy
     ld hl, SqTab
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl]
     add e
     ld e, a
@@ -404,9 +404,9 @@ AnimLights:
     ; a meta' strada: la tempesta di sabbia (terrain.asm) cambia fotogramma
     ld a, [hl]
     and 16
-    ld hl, GameTilesGfx + (T_THAZE - T_GAME) * 16
+    ld hl, GameTilesB + (T_THAZE - T_GAME_B) * 16
     jr z, .haze
-    ld hl, GameTilesGfx + (T_THAZEB - T_GAME) * 16
+    ld hl, GameTilesB + (T_THAZEB - T_GAME_B) * 16
 .haze
     ld de, _BGLO + T_THAZE * 16
     jr .copy
@@ -414,21 +414,17 @@ AnimLights:
     ld a, [hl]
     and 16                      ; 0 o 16: primo o secondo fotogramma
     push af
-    ld hl, GameTilesGfx + (T_LAMP - T_GAME) * 16
-    call AddAToHL
+    ld hl, GameTilesB + (T_LAMP - T_GAME_B) * 16
+    rst AddAToHL
     ld de, _BGLO + T_LAMP * 16
     call .copy
     pop af
-    ld hl, GameTilesGfx + (T_FIRE - T_GAME) * 16
-    call AddAToHL
+    ld hl, GameTilesB + (T_FIRE - T_GAME_B) * 16
+    rst AddAToHL
     ld de, _BGLO + T_FIRE * 16
 .copy
-    REPT 16
-    ld a, [hl+]
-    ld [de], a
-    inc e
-    ENDR
-    ret
+    ld bc, 1 << 8
+    jp CopyTilesB3              ; (la grafica sta nel banco 3)
 
 SECTION "Light vars", WRAM0
 wLights:   ds MAX_LIGHTS * 3

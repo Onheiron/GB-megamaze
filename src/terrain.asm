@@ -58,13 +58,7 @@ wTerrOrd::  ds NUM_TERR     ; terreno del castello k+1
 wHasT::     ds NUM_TERR     ; 1 se si ha l'oggetto del terreno
 wTerrCell:  ds TCELLS       ; terreno + 1 della cella (0 nessuno), | TF_FORCE
 wReach:     ds TCELLS
-wTSide:     ds 1
-wTT:        ds 1            ; valore da segnare / dipingere
-wTPX:       ds 1            ; fondo della fila nel castello
-wTPY:       ds 1
 wTBack:     ds 1
-wTN:        ds 1
-wTChg:      ds 1
 wTBits:     ds 1
 wTDir:      ds 1
 wTCls:      ds 1
@@ -73,11 +67,9 @@ wTFn:       ds 2            ; ForNbrs: routine per ogni vicino
 wTCF:       ds 2            ; ForCells: routine per ogni cella
 wTFound:    ds 1
 wTMask:     ds 1
-wTQX:       ds 1            ; PrunePass: il vicino rimasto
-wTQY:       ds 1
+wTQH:       ds 1            ; PruneLeaves: testa e coda della coda (byte)
+wTQT:       ds 1
 wTLine:     ds 1            ; RepairMaze: non riaprire i capi della fila di ghiaccio
-wSlideB::   ds 1            ; ultima direzione tentata (per scivolare)
-wSlideC::   ds 1
 
 SECTION "Terrain code", ROMX, BANK[1]
 
@@ -99,14 +91,14 @@ MakeTerrOrder::
     ld a, c
     inc a
     ld b, a
-    call RandMod                ; j in 0..i
+    rst RstRandMod                ; j in 0..i
     ld hl, wTerrOrd
-    call AddAToHL
+    rst AddAToHL
     ld d, [hl]
     push hl
     ld hl, wTerrOrd
     ld a, c
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl]
     ld [hl], d
     pop hl
@@ -121,7 +113,7 @@ UpdateTerrTools::
     ld bc, NUM_TERR
     xor a
     call Memset
-    ld a, [wKeys]
+    ldh a, [hKeys]
     cp NUM_TERR + 1
     jr c, .n
     ld a, NUM_TERR
@@ -134,7 +126,7 @@ UpdateTerrTools::
     ld a, [de]
     inc de
     ld hl, wHasT
-    call AddAToHL
+    rst AddAToHL
     ld [hl], 1
     dec c
     jr nz, .l
@@ -144,7 +136,7 @@ UpdateTerrTools::
 HasTerr::
     push hl
     ld hl, wHasT
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl]
     pop hl
     and a
@@ -155,7 +147,7 @@ CastleTerr::
     push hl
     dec a
     ld hl, wTerrOrd
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl]
     pop hl
     ret
@@ -188,7 +180,7 @@ ReachPtr:
 MaskOf:
     push hl
     ld hl, DirBits
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl]
     pop hl
     ret
@@ -393,16 +385,16 @@ FindGapCell:
     jr nz, .col
     ret
 
-; b, c: segna la cella con wTT (una cella "forzata" resta com'e').
+; b, c: segna la cella con hTT (una cella "forzata" resta com'e').
 ; Preserva bc, de.
 MarkCell:
     push hl
     call CellIdx
     ld hl, wTerrCell
-    call AddAToHL
+    rst AddAToHL
     bit 7, [hl]
     jr nz, .keep
-    ld a, [wTT]
+    ldh a, [hTT]
     ld [hl], a
 .keep
     pop hl
@@ -437,29 +429,29 @@ BitToDir:
 
 SideDXY: db 0, -1, 1, 0, 0, 1, -1, 0
 
-; wTSide -> carry se sul lato c'e' un passaggio verso una stanza di un'altra
+; hTSide -> carry se sul lato c'e' un passaggio verso una stanza di un'altra
 ; parte (castello o fuori); a = castello della stanza vicina ($FF fuori)
 SideToOther:
-    ld a, [wTSide]
+    ldh a, [hTSide]
     call MaskOf
     ld b, a
-    ld a, [wPBits]
+    ldh a, [hPBits]
     and b
     ret z
-    ld a, [wTSide]
+    ldh a, [hTSide]
     add a
     ld hl, SideDXY
-    call AddAToHL
-    ld a, [wGX]
+    rst AddAToHL
+    ldh a, [hGX]
     add [hl]
     ld b, a
     inc hl
-    ld a, [wGY]
+    ldh a, [hGY]
     add [hl]
     ld c, a
     call CastleAt
     ld b, a
-    ld a, [wCurCastle]
+    ldh a, [hCurCastle]
     cp b
     ret z
     ld a, b
@@ -473,7 +465,7 @@ SetupTerrain::
     ld bc, TCELLS
     xor a
     call Memset
-    ld a, [wCurCastle]
+    ldh a, [hCurCastle]
     cp $FF
     jr z, .outside
     and a
@@ -481,16 +473,16 @@ SetupTerrain::
     call AtCastleCenter
     ret z                       ; l'arena
     xor a
-    ld [wTN], a
-    ld [wTSide], a
+    ldh [hTN], a
+    ldh [hTSide], a
 .cs
     call SideToOther
     jr nc, .cn
-    ld a, [wCurCastle]
+    ldh a, [hCurCastle]
     call CastleTerr
     inc a
     or TF_FORCE
-    ld [wTT], a
+    ldh [hTT], a
     cp (TERR_ICE + 1) | TF_FORCE
     jr nz, .line
     call IceGate
@@ -498,21 +490,21 @@ SetupTerrain::
 .line
     call BarrierLine
 .counted
-    ld hl, wTN
+    ld hl, hTN
     inc [hl]
 .cn
-    ld hl, wTSide
+    ld hl, hTSide
     inc [hl]
     ld a, [hl]
     cp 4
     jr nz, .cs
-    ld a, [wTN]
+    ldh a, [hTN]
     and a
     ret nz
     jp InteriorPatches
 .outside
     xor a
-    ld [wTSide], a
+    ldh [hTSide], a
 .os
     call SideToOther
     jr nc, .on
@@ -520,25 +512,25 @@ SetupTerrain::
     jr z, .on                   ; il primo castello: niente
     call CastleTerr
     inc a
-    ld [wTT], a
+    ldh [hTT], a
     cp TERR_ICE + 1
     call z, IceGate             ; gli altri: OutsideRegion, in PaintTerrain
 .on
-    ld hl, wTSide
+    ld hl, hTSide
     inc [hl]
     ld a, [hl]
     cp 4
     jr nz, .os
     ret
 
-; Nel castello, lato wTSide verso fuori: fila dritta dal varco verso
+; Nel castello, lato hTSide verso fuori: fila dritta dal varco verso
 ; l'interno, fino alla prima cella che non e' di bordo, che diventa un
 ; vicolo cieco. Poi si ricollega il resto della stanza.
 BarrierLine:
-    ld a, [wTSide]
+    ldh a, [hTSide]
     call FindGapCell
     call MarkCell
-    ld a, [wTSide]
+    ldh a, [hTSide]
     xor 2
     ld d, a                     ; verso l'interno
 .next
@@ -550,9 +542,9 @@ BarrierLine:
     pop de
     jr nz, .next                ; cella di bordo: si va avanti
     ld a, b
-    ld [wTPX], a
+    ldh [hTPX], a
     ld a, c
-    ld [wTPY], a
+    ldh [hTPY], a
     ld a, d
     xor 2
     ld e, a                     ; dietro
@@ -574,15 +566,15 @@ RepairMaze:
     ld bc, TCELLS
     xor a
     call Memset
-    ld a, [wTPX]
+    ldh a, [hTPX]
     ld b, a
-    ld a, [wTPY]
+    ldh a, [hTPY]
     ld c, a
     call ReachPtr
     ld [hl], 1
 .sweep
     xor a
-    ld [wTChg], a
+    ldh [hTChg], a
     ld c, 0
 .sy
     ld b, 0
@@ -611,7 +603,7 @@ RepairMaze:
     jr nz, .sdp
     ld [hl], 1
     ld a, 1
-    ld [wTChg], a
+    ldh [hTChg], a
 .sdp
     pop bc
 .sdn
@@ -628,7 +620,7 @@ RepairMaze:
     ld a, c
     cp L2_H
     jr nz, .sy
-    ld a, [wTChg]
+    ldh a, [hTChg]
     and a
     jr nz, .sweep
     ; una cella staccata accanto a una raggiunta (che non sia il fondo)
@@ -648,34 +640,34 @@ RepairMaze:
     ld a, [wTLine]
     and a
     jr z, .notL
-    ld a, [wTSide]
+    ldh a, [hTSide]
     xor d
     and 1
     jr z, .notL                 ; non lungo la fila
-    ld a, [wTSide]
+    ldh a, [hTSide]
     and 1
     jr nz, .lv
-    ld a, [wTPY]
+    ldh a, [hTPY]
     cp c
     jr nz, .notL
-    ld a, [wTPX]
+    ldh a, [hTPX]
     sub b
     jr .near
 .lv
-    ld a, [wTPX]
+    ldh a, [hTPX]
     cp b
     jr nz, .notL
-    ld a, [wTPY]
+    ldh a, [hTPY]
     sub c
 .near
     inc a
     cp 3
     jr c, .jdp                  ; un capo della fila: mai lungo il bordo
 .notL
-    ld a, [wTPX]
+    ldh a, [hTPX]
     cp b
     jr nz, .notP
-    ld a, [wTPY]
+    ldh a, [hTPY]
     cp c
     jr z, .jdp
 .notP
@@ -703,17 +695,17 @@ RepairMaze:
     jr nz, .jy
     ret
 
-; Lato wTSide, ghiaccio: la cella del varco al centro di un corridoio lungo
+; Lato hTSide, ghiaccio: la cella del varco al centro di un corridoio lungo
 ; il bordo, chiusa verso l'interno; il resto si riattacca senza passare di li'.
-; Segna la cella del varco (forzata) e le due accanto (con wTT).
+; Segna la cella del varco (forzata) e le due accanto (con hTT).
 IceGate:
-    ld a, [wTSide]
+    ldh a, [hTSide]
     call FindGapCell
     ld a, b
-    ld [wTPX], a
+    ldh [hTPX], a
     ld a, c
-    ld [wTPY], a
-    ld a, [wTSide]
+    ldh [hTPY], a
+    ldh a, [hTSide]
     inc a
     and 3
     ld d, a
@@ -722,13 +714,13 @@ IceGate:
     xor 2
     ld d, a
     call OpenEdge
-    ld a, [wTSide]
+    ldh a, [hTSide]
     xor 2
     ld d, a
     call CloseEdge
     ; la fila e' di tre celle, chiusa ai capi: ci si ferma sempre su un capo
     ; (e da li' si va verso l'interno), mai sulla cella del varco
-    ld a, [wTSide]
+    ldh a, [hTSide]
     inc a
     and 3
     ld d, a
@@ -748,16 +740,16 @@ IceGate:
     call RepairMaze
     xor a
     ld [wTLine], a
-    ld a, [wTSide]
+    ldh a, [hTSide]
     call FindGapCell
-    ld a, [wTT]
+    ldh a, [hTT]
     push af
     or TF_FORCE
-    ld [wTT], a
+    ldh [hTT], a
     call MarkCell
     pop af
-    ld [wTT], a
-    ld a, [wTSide]
+    ldh [hTT], a
+    ldh a, [hTSide]
     inc a
     and 3
     ld d, a
@@ -771,28 +763,27 @@ IceGate:
     call StepXY
     jp MarkCell
 
-; Fuori, lato wTSide verso un castello (terreno che non sia ghiaccio).
+; Fuori, lato hTSide verso un castello (terreno che non sia ghiaccio).
 ; wReach: 0 scheletro fra le altre uscite, 1 potata, 2 bordo dell'onda,
 ; 3 nuova, 4 nel terreno, 5 potata ma raggiungibile senza il terreno,
 ; 6 uscita (o cella con un elemento attorno): resta sempre.
 OutsideRegion:
-    ld a, [wTSide]
+    ldh a, [hTSide]
     call FindGapCell
     ld a, b
-    ld [wTPX], a
+    ldh [hTPX], a
     ld a, c
-    ld [wTPY], a
+    ldh [hTPY], a
     ld hl, wReach
     ld bc, TCELLS
     xor a
     call Memset
     ld hl, FixPass
     call ForCells
-    ld hl, PrunePass
-    call RepeatCells
-    ld a, [wTPX]
+    call PruneLeaves
+    ldh a, [hTPX]
     ld b, a
-    ld a, [wTPY]
+    ldh a, [hTPY]
     ld c, a
     call ReachPtr
     ld a, [hl]
@@ -801,15 +792,15 @@ OutsideRegion:
     ld [hl], 2
     call MarkCell
     ld a, 1
-    ld [wTN], a
+    ldh [hTN], a
 .grow
     ld hl, GrowPass
     call ForCells
     xor a
-    ld [wTChg], a
+    ldh [hTChg], a
     ld hl, Promote
     call ForCells
-    ld a, [wTChg]
+    ldh a, [hTChg]
     and a
     jr nz, .grow
     ld hl, FloodPass
@@ -817,14 +808,14 @@ OutsideRegion:
     ld hl, PocketPass
     jp ForCells
 
-; hl = routine: ForCells finche' la routine segna wTChg
+; hl = routine: ForCells finche' la routine segna hTChg
 RepeatCells:
     push hl
     xor a
-    ld [wTChg], a
+    ldh [hTChg], a
     call ForCells
     pop hl
-    ld a, [wTChg]
+    ldh a, [hTChg]
     and a
     jr nz, RepeatCells
     ret
@@ -872,24 +863,24 @@ ForNbrs:
     cpl
     and [hl]
     pop de
-    ld [wTBits], a
     ld d, 0
+    ASSERT DIR_N == 1 && DIR_E == 2 && DIR_S == 4 && DIR_W == 8
 .l
-    ld a, d
-    call MaskOf
-    ld e, a
-    ld a, [wTBits]
-    and e
-    jr z, .n
+    ; i lati aperti escono dal basso (N, E, S, W = direzioni 0..3)
+    and a
+    jr z, .done
+    srl a
+    ld [wTBits], a
+    jr nc, .n
     push bc
     call StepXY
     call .call
     pop bc
 .n
     inc d
-    ld a, d
-    cp 4
-    jr nz, .l
+    ld a, [wTBits]
+    jr .l
+.done
     pop de
     ret
 .call
@@ -902,10 +893,10 @@ ForNbrs:
 ; le uscite della stanza (non il varco del castello) e le celle con un
 ; elemento attorno: 6
 FixPass:
-    ld a, [wTPX]
+    ldh a, [hTPX]
     cp b
     jr nz, .exit
-    ld a, [wTPY]
+    ldh a, [hTPY]
     cp c
     jr z, .feat                 ; il varco del castello non conta come uscita
 .exit
@@ -919,49 +910,97 @@ FixPass:
     ld [hl], 6
     ret
 
-; foglia (al piu' un vicino non potato): si pota, e si prosegue subito
-; lungo il corridoio (il vicino rimasto puo' essere diventato una foglia)
-PrunePass:
+; Potatura delle foglie: una cella dello scheletro (0) con meno di due vicini
+; vivi (0, o 6 che resta sempre) diventa 1, finche' ce ne sono. Il risultato
+; non dipende dall'ordine, quindi basta una coda: si contano una volta i vicini
+; vivi di ogni cella, e quando una cella si pota i suoi vicini ne perdono uno.
+; Gradi e coda stanno in wQueue (feature.asm), libera mentre si dipinge il
+; terreno: TCELLS byte di gradi, poi al piu' TCELLS coppie (b, c).
+DEF TDEG EQU 0
+DEF TQ   EQU TCELLS
+PruneLeaves:
+    xor a
+    ld [wTQH], a
+    ld [wTQT], a
+    ld hl, .init
+    call ForCells
+.pop
+    ld a, [wTQT]
+    ld b, a
+    ld a, [wTQH]
+    cp b
+    ret z
+    ld hl, wQueue + TQ
+    rst AddAToHL
+    ld b, [hl]
+    inc hl
+    ld c, [hl]
+    ld a, [wTQH]
+    add 2
+    ld [wTQH], a
+    call ReachPtr
+    ld [hl], 1
+    ld hl, .dec
+    call ForNbrs
+    jr .pop
+; grado di una cella dello scheletro; in coda se e' gia' una foglia
+.init
     call ReachPtr
     ld a, [hl]
     and a
     ret nz
-    ld a, $FF
-    ld [wTQX], a
-    xor a
-    ld [wTN], a
+    ldh [hTN], a
     ld hl, .live
     call ForNbrs
-    ld a, [wTN]
+    call DegPtr
+    ldh a, [hTN]
+    ld [hl], a
     cp 2
     ret nc
-    call ReachPtr
-    ld [hl], 1
-    ld a, 1
-    ld [wTChg], a
-    ld a, [wTQX]
-    cp $FF
-    ret z
-    ld b, a
-    ld a, [wTQY]
-    ld c, a
-    jr PrunePass
+    jr PushLeaf
 .live
     call ReachPtr
     ld a, [hl]
     and a
-    jr z, .free
+    jr z, .y
     cp 6
     ret nz
-    jr .y
-.free
-    ld a, b
-    ld [wTQX], a
-    ld a, c
-    ld [wTQY], a
 .y
-    ld hl, wTN
+    ld hl, hTN
     inc [hl]
+    ret
+; il vicino (dello scheletro) perde un vicino vivo: foglia se gliene resta uno
+; (a zero era gia' in coda)
+.dec
+    call ReachPtr
+    ld a, [hl]
+    and a
+    ret nz
+    call DegPtr
+    dec [hl]
+    ld a, [hl]
+    dec a
+    ret nz
+    ; fall-through
+
+; b, c in coda. Usa a, hl.
+PushLeaf:
+    ld a, [wTQT]
+    ld hl, wQueue + TQ
+    rst AddAToHL
+    ld [hl], b
+    inc hl
+    ld [hl], c
+    ld a, [wTQT]
+    add 2
+    ld [wTQT], a
+    ret
+
+; b, c -> hl = &grado della cella (wQueue). Usa a.
+DegPtr:
+    call CellIdx
+    ld hl, wQueue + TDEG
+    rst AddAToHL
     ret
 
 ; b, c = cella -> nz se attorno c'e' qualcosa che non e' il labirinto (lago,
@@ -980,42 +1019,46 @@ Featured:
     add a
     inc a
     ld c, a
-    call ClassAt
+    rst RstBufAddr              ; hl = tile al centro della cella; poi si sposta
+    ld a, [hl]
+    rst TileClass
     and a
     jr nz, .yes
-    dec c
+    ld bc, -BUF_W
+    add hl, bc
     ld e, DIR_N
     call .pass
     jr nz, .yes
-    inc c
-    inc c
+    ld bc, 2 * BUF_W
+    add hl, bc
     ld e, DIR_S
     call .pass
     jr nz, .yes
-    dec c
-    dec b
+    ld bc, -BUF_W - 1
+    add hl, bc
     ld e, DIR_W
     call .pass
     jr nz, .yes
-    inc b
-    inc b
+    inc hl
+    inc hl
     ld e, DIR_E
     call .pass
     jr nz, .yes
-    dec c                       ; angoli: devono essere muro
-    call .corner
+    ld bc, -BUF_W               ; angoli: devono essere muro
+    add hl, bc
+    call .corner                ; NE
     jr z, .yes
-    inc c
-    inc c
-    call .corner
+    ld bc, 2 * BUF_W
+    add hl, bc
+    call .corner                ; SE
     jr z, .yes
-    dec b
-    dec b
-    call .corner
+    dec hl
+    dec hl
+    call .corner                ; SW
     jr z, .yes
-    dec c
-    dec c
-    call .corner
+    ld bc, -2 * BUF_W
+    add hl, bc
+    call .corner                ; NW
     jr z, .yes
     pop bc
     xor a
@@ -1026,7 +1069,8 @@ Featured:
     ret
 ; passaggio: pavimento solo se il lato e' aperto -> z se e' cosi'
 .pass
-    call ClassAt
+    ld a, [hl]
+    rst TileClass
     and a
     ld a, 0
     jr nz, .p1
@@ -1038,14 +1082,15 @@ Featured:
     xor d
     ret
 .corner
-    call ClassAt
+    ld a, [hl]
+    rst TileClass
     and a
     ret
 
 ; b, c = tile -> a = classe (z se pavimento). Preserva bc, de.
 ClassAt:
     push hl
-    call BufAddr
+    rst RstBufAddr
     ld a, [hl]
     pop hl
     jp TileClass
@@ -1064,11 +1109,11 @@ GrowPass:
     ld a, [hl]
     cp 1
     ret nz
-    ld a, [wTN]
+    ldh a, [hTN]
     cp OUT_CAP
     ret nc
     inc a
-    ld [wTN], a
+    ldh [hTN], a
     ld [hl], 3
     jp MarkCell
 
@@ -1079,7 +1124,7 @@ Promote:
     ret nz
     ld [hl], 2
     ld a, 1
-    ld [wTChg], a
+    ldh [hTChg], a
     ret
 
 ; potata, accanto allo scheletro o a una gia' raggiunta: raggiungibile
@@ -1098,7 +1143,7 @@ FloodPass:
     call ReachPtr
     ld [hl], 5
     ld a, 1
-    ld [wTChg], a
+    ldh [hTChg], a
     ret
 .nb
     call ReachPtr
@@ -1125,39 +1170,39 @@ PocketPass:
 ; Stanze del castello k senza varchi: una o due chiazze dei terreni 1..k
 InteriorPatches:
     ld b, TAG_TPATCH
-    ld a, [wGX]
+    ldh a, [hGX]
     ld c, a
-    ld a, [wGY]
+    ldh a, [hGY]
     ld d, a
     call SeedRng
-    call Rand
+    rst RstRand
     and 1
     inc a
-    ld [wTN], a
+    ldh [hTN], a
 .patch
-    ld a, [wCurCastle]
+    ldh a, [hCurCastle]
     ld b, a
-    call RandMod
+    rst RstRandMod
     ld hl, wTerrOrd
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl]
     inc a
-    ld [wTT], a
+    ldh [hTT], a
     ld b, L2_W
-    call RandMod
+    rst RstRandMod
     push af
     ld b, L2_H
-    call RandMod
+    rst RstRandMod
     ld c, a
     pop af
     ld b, a
-    call Rand
+    rst RstRand
     and 3
     add 3
     ld [wTBack], a              ; celle della chiazza
 .walk
     call MarkCell
-    call Rand
+    rst RstRand
     and 3
     ld d, a
     ld e, 4
@@ -1187,7 +1232,7 @@ InteriorPatches:
     dec [hl]
     jr nz, .walk
 .pdone
-    ld hl, wTN
+    ld hl, hTN
     dec [hl]
     jr nz, .patch
     ret
@@ -1199,15 +1244,15 @@ TerrTile:
     db RAW_TWATER, RAW_TLAVA, T_TICE, T_TCHASM, T_TSAND
     db T_TBOLT, T_TSHADOW, T_TTHORN, T_TSWAMP
 
-; d = tile x, e = tile y: dipinge il terreno wTT (se non e' forzato, solo
+; d = tile x, e = tile y: dipinge il terreno hTT (se non e' forzato, solo
 ; sul pavimento). Preserva bc, de.
 PaintAt:
     push bc
     push de
     ld b, d
     ld c, e
-    call BufAddr
-    ld a, [wTT]
+    rst RstBufAddr
+    ldh a, [hTT]
     bit 7, a
     jr nz, .force
     ; non forzato: mai sul bordo della stanza (le aperture restano libere)
@@ -1222,16 +1267,16 @@ PaintAt:
     cp MAZE_TH - 1
     jr z, .done
     ld a, [hl]
-    call TileClass
+    rst TileClass
     and a
     jr nz, .done
 .force
-    ld a, [wTT]
+    ldh a, [hTT]
     and $7F
     dec a
     push hl
     ld hl, TerrTile
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl]
     pop hl
     ld [hl], a
@@ -1243,11 +1288,11 @@ PaintAt:
 PaintTerrain::
     ; fuori: le zone davanti ai cancelli (non di ghiaccio), con laghi, ponti e
     ; radure gia' al loro posto
-    ld a, [wCurCastle]
+    ldh a, [hCurCastle]
     cp $FF
     jr nz, .cells
     xor a
-    ld [wTSide], a
+    ldh [hTSide], a
 .os
     call SideToOther
     jr nc, .on
@@ -1255,11 +1300,11 @@ PaintTerrain::
     jr z, .on
     call CastleTerr
     inc a
-    ld [wTT], a
+    ldh [hTT], a
     cp TERR_ICE + 1
     call nz, OutsideRegion
 .on
-    ld hl, wTSide
+    ld hl, hTSide
     inc [hl]
     ld a, [hl]
     cp 4
@@ -1271,11 +1316,11 @@ PaintTerrain::
 .x
     call CellIdx
     ld hl, wTerrCell
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl]
     and a
     jr z, .n
-    ld [wTT], a
+    ldh [hTT], a
     ld a, b
     add a
     inc a
@@ -1284,7 +1329,7 @@ PaintTerrain::
     add a
     inc a
     ld e, a
-    ld a, [wTT]
+    ldh a, [hTT]
     bit 7, a
     jr z, .soft
     call PaintAt
@@ -1343,7 +1388,7 @@ PaintTerrain::
     jr c, .pdone
     call CellIdx
     ld hl, wTerrCell
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl]
     and a
     jr z, .pdone
@@ -1366,12 +1411,12 @@ PaintTerrain::
 ; Il varco sul confine di un castello (dal secondo in poi): sempre terreno
 PaintGaps:
     xor a
-    ld [wTSide], a
+    ldh [hTSide], a
 .s
     call SideToOther
     jr nc, .n
     ld b, a
-    ld a, [wCurCastle]
+    ldh a, [hCurCastle]
     cp $FF
     jr nz, .mine
     ld a, b
@@ -1381,13 +1426,13 @@ PaintGaps:
     call CastleTerr
     inc a
     or TF_FORCE
-    ld [wTT], a
-    ld a, [wTSide]
+    ldh [hTT], a
+    ldh a, [hTSide]
     call FindGapCell
-    ld a, [wTSide]
+    ldh a, [hTSide]
     add a
     ld hl, SideDXY
-    call AddAToHL
+    rst AddAToHL
     ld a, b
     add a
     inc a
@@ -1400,17 +1445,17 @@ PaintGaps:
     add [hl]
     ld e, a
     call PaintAt
-    ld a, [wTT]
+    ldh a, [hTT]
     cp (TERR_ICE + 1) | TF_FORCE
     jr nz, .n
     ; ghiaccio: anche i due passaggi ai lati della cella del varco, cosi'
     ; scivolando non ci si ferma mai su di lei
-    ld a, [wTSide]
+    ldh a, [hTSide]
     inc a
     and 3
     add a
     ld hl, SideDXY
-    call AddAToHL
+    rst AddAToHL
     ld a, b
     add a
     inc a
@@ -1437,7 +1482,7 @@ PaintGaps:
     ld e, a
     call PaintAt
 .n
-    ld hl, wTSide
+    ld hl, hTSide
     inc [hl]
     ld a, [hl]
     cp 4
@@ -1453,7 +1498,7 @@ FinishTerrain:
 .y
     ld b, 0
 .x
-    call BufAddr
+    rst RstBufAddr
     ld a, [hl]
     cp RAW_TWATER
     jr z, .liq
@@ -1498,9 +1543,9 @@ Haze:
     cp MAZE_TH
     jr nc, .hp
     ld c, a
-    call BufAddr
+    rst RstBufAddr
     ld a, [hl]
-    call TileClass
+    rst TileClass
     cp TC_WALL
     jr z, .hz
     cp TC_SOLID
@@ -1525,7 +1570,7 @@ Haze:
 LiquidTile:
     ld a, [hl]
     push af
-    call TileClass
+    rst TileClass
     ld [wTCls], a
     ld e, 0
     ld d, 0
@@ -1534,9 +1579,9 @@ LiquidTile:
     push de
     call StepTile
     jr c, .shore
-    call BufAddr
+    rst RstBufAddr
     ld a, [hl]
-    call TileClass
+    rst TileClass
     ld h, a
     ld a, [wTCls]
     cp h
@@ -1556,7 +1601,7 @@ LiquidTile:
     ld a, d
     cp 4
     jr nz, .d
-    call BufAddr
+    rst RstBufAddr
     pop af
     cp RAW_TWATER
     ld a, T_WATER
@@ -1590,7 +1635,7 @@ TerrPass::
     cp TERR_SWAMP
     jr nz, .msg
 .hurt
-    ld a, [wInvuln]
+    ldh a, [hInvuln]
     and a
     jr nz, .msg
     push de
@@ -1598,7 +1643,7 @@ TerrPass::
     call HurtBy
     pop de
 .msg
-    ld a, [wToast]
+    ldh a, [hToast]
     and a
     jr nz, .done
     ld a, e
@@ -1612,19 +1657,19 @@ TerrPass::
 ; -> a = classe della tile sotto l'omino. Preserva bc.
 PlayerClass:
     push bc
-    ld a, [wPX]
+    ldh a, [hPX]
     srl a
     srl a
     srl a
     ld b, a
-    ld a, [wPY]
+    ldh a, [hPY]
     srl a
     srl a
     srl a
     ld c, a
-    call BufAddr
+    rst RstBufAddr
     ld a, [hl]
-    call TileClass
+    rst TileClass
     pop bc
     ret
 
@@ -1652,16 +1697,16 @@ Landed::
     call HasTerr
     ret nz
     xor a
-    ld [wSlideB], a
-    ld [wSlideC], a
-    ld a, [wInvuln]
+    ldh [hSlideB], a
+    ldh [hSlideC], a
+    ldh a, [hInvuln]
     and a
     ld a, 1
     call z, HurtBy
     ld a, [wEntryPX]
-    ld [wPX], a
+    ldh [hPX], a
     ld a, [wEntryPY]
-    ld [wPY], a
+    ldh [hPY], a
     call LoadScreen
     ld hl, strDragged
     jp ShowToast
@@ -1675,17 +1720,17 @@ ToastItem::
     pop af
     call ItemName
     ld a, FONT_INV
-    ld [wFontOfs], a
-    call PrintStr
+    ldh [hFontOfs], a
+    rst RstPrintStr
     xor a
-    ld [wFontOfs], a
+    ldh [hFontOfs], a
     ret
 
 ; a = oggetto -> hl = nome. Preserva bc, de.
 ItemName::
     add a
     ld hl, ItemNames
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl+]
     ld h, [hl]
     ld l, a
@@ -1694,15 +1739,3 @@ ItemName::
 ItemNames:
     dw strFlippers, strStilts, strCrampons, strBalloon, strGoggles
     dw strBoots, strEffigy, strMachete, strMask
-strFlippers: db "FLIPPERS", 0
-strStilts:   db "IRON STILTS", 0
-strCrampons: db "CRAMPONS", 0
-strBalloon:  db "BALLOON", 0
-strGoggles:  db "GOGGLES", 0
-strBoots:    db "RUBBER BOOTS", 0
-strEffigy:   db "HOLY EFFIGY", 0
-strMachete:  db "MACHETE", 0
-strMask:     db "GAS MASK", 0
-strNeed:     db "NEED ", 0
-strGot:      db "GOT ", 0
-strDragged:  db "DRAGGED BACK", 0

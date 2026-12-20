@@ -61,6 +61,7 @@ INCLUDE "boss.asm"
 INCLUDE "tele.asm"
 INCLUDE "terrain.asm"
 INCLUDE "plants.asm"
+INCLUDE "text.asm"
 INCLUDE "sound.asm"
 
 SECTION "Shadow OAM", WRAM0, ALIGN[8]
@@ -74,21 +75,102 @@ DEF WMAP_COL EQU 3      ; mappa del mondo: 14x14 tile, 112 pixel per 100 stanze
 DEF WMAP_ROW EQU 2
 DEF WMAP_T   EQU 14
 
+; Variabili piu' usate: in HRAM gli accessi (ldh) costano un byte e un ciclo
+; in meno. Il mostro corrente (hCur) e' un blocco unico: si copia da/verso gli slot.
+SECTION "Hot vars", HRAM
+; biome.asm
+hBR:        ds 1
+; boss.asm
+hBossT::    ds 1                ; boss in corso (0 nessuno)
+hBossX:     ds 1
+hBossY:     ds 1
+hBossHP:    ds 1
+hBossInv:   ds 1
+hBossDie:   ds 1
+hBossHide:  ds 1
+hBossTh:    ds 1                ; tema (terreno), $FF per i mini boss
+; castle.asm
+hCurCastle:: ds 1               ; castello della stanza corrente ($FF = fuori)
+hKeys::     ds 1                ; castelli conquistati (oggetti presi)
+hPK:        ds 1
+; daynight.asm
+hPhase::  ds 1
+hRepaint: ds 1
+hLCX:      ds 1
+hLCY:      ds 1
+; feature.asm
+hFX:        ds 1
+hFY:        ds 1
+; items.asm
+hCnt:      ds 1
+hToast:    ds 1
+; level.asm
+hLevel::    ds 1
+; main.asm
+hPX:        ds 1            ; posizione pallina in pixel nella griglia 19x17
+hPY:        ds 1
+hSteps:     ds 1
+hNTX:       ds 1
+hNTY:       ds 1
+hTmp:       ds 1
+hFacing:    ds 1            ; 0 giu', 1 su, 2 destra, 3 sinistra
+hFontOfs:   ds 1            ; 0 = font normale, FONT_INV = font invertito
+hFrame:     ds 1
+hItem:      ds 1            ; oggetto nella schermata (ITEM_*)
+; maze.asm
+hMW:         ds 1
+hMH:         ds 1
+hPBits:      ds 1   ; bit della cella "genitore"
+hGX::        ds 1   ; stanza nel mondo (0..99)
+hGY::        ds 1
+; monsters.asm
+hCur:                           ; mostro corrente (copia dello slot)
+hCState:    ds 1
+hCX:        ds 1                ; posizione in pixel (come hPX)
+hCY:        ds 1
+hCTX:       ds 1                ; destinazione
+hCTY:       ds 1
+hCPX:       ds 1                ; ultima tile allineata
+hCPY:       ds 1
+hCSpd:      ds 1
+hCHP:       ds 1
+hCStun:     ds 1
+hCTimer:    ds 1
+hCDir:      ds 1
+hCHit:      ds 1                ; gia' colpito dal fendente corrente
+hCType:     ds 1                ; MT_*
+hCAux:      ds 1                ; melma: 1 = piccola; scheletro: attesa del lancio
+hCPad:      ds MON_SIZE - 15
+hMsx:       ds 1
+hMsy:       ds 1
+hMtmp:      ds 1
+hHearts::   ds 1                ; salute in mezzi cuori
+hMaxHP::    ds 1                ; cuori massimi del giocatore (mezzi cuori)
+hInvuln::   ds 1
+hSword::    ds 1
+; save.asm
+hTools::  ds 1      ; strumenti posseduti (bit TOOLB_*)
+hPotions:: ds 1     ; pozioni nello zaino
+; sound.asm
+hNight:     ds 1
+; tele.asm
+hTeleSel:   ds 1
+; terrain.asm
+hTSide:     ds 1
+hTT:        ds 1            ; valore da segnare / dipingere
+hTPX:       ds 1            ; fondo della fila nel castello
+hTPY:       ds 1
+hTN:        ds 1
+hTChg:      ds 1
+hSlideB::   ds 1            ; ultima direzione tentata (per scivolare)
+hSlideC::   ds 1
+
 SECTION "Game vars", WRAM0
 wBGBuf:     ds BUF_W * BUF_ROWS
-wPX:        ds 1            ; posizione pallina in pixel nella griglia 19x17
-wPY:        ds 1
 wDX:        ds 1
 wDY:        ds 1
-wSteps:     ds 1
 wStepHalf:  ds 1
-wNTX:       ds 1
-wNTY:       ds 1
-wTmp:       ds 1
-wFacing:    ds 1            ; 0 giu', 1 su, 2 destra, 3 sinistra
 wWalkPhase: ds 1            ; alterna il piede a ogni passo
-wFontOfs:   ds 1            ; 0 = font normale, FONT_INV = font invertito
-wFrame:     ds 1
 wCounter:   ds 2
 wMarkY:     ds 1
 wMapX0:     ds 1
@@ -99,7 +181,6 @@ wCurX:      ds 1
 wCurY:      ds 1
 wRepeat:    ds 1
 wMapBuf:    ds LMAP_W * LMAP_H
-wItem:      ds 1            ; oggetto nella schermata (ITEM_*)
 wHudDirty:  ds 1
 wEntryPX:   ds 1            ; dove si rinasce se si perdono tutti i cuori
 wEntryPY:   ds 1
@@ -163,14 +244,49 @@ Memcpy:                     ; hl = src, de = dst, bc = n
 ; Come Memcpy, ma dal banco 3 (grafica letta solo a LCD spento). Si chiama
 ; anche da codice del banco 1: si torna sempre al banco 1.
 MemcpyBank3::
-    ld a, 3
-    ldh [hCurBank], a           ; prima la variabile: l'audio rimette questa
-    ld [rROMB0], a
+    call Bank3
     call Memcpy
+    ; fall-through
+
+; Banco mappato a $4000. Prima la variabile: l'audio (interruzione del timer)
+; mappa il banco 2 e poi rimette questo. Il banco 3 e' solo grafica e testi:
+; chi lo mappa deve stare in ROM0 e rimettere il banco 1 prima di tornare.
+Bank1::
     ld a, 1
     ldh [hCurBank], a
     ld [rROMB0], a
     ret
+
+Bank3::
+    ld a, 3
+    ldh [hCurBank], a
+    ld [rROMB0], a
+    ret
+
+; Copia di tile dal banco 3 (nel VBlank o a LCD spento): hl = sorgente,
+; de = destinazione allineata a 16, b = tile, c = byte da saltare dopo ogni
+; tile. Torna con il banco 1.
+CopyTilesB3::
+    call Bank3
+.t
+    REPT 16
+    ld a, [hl+]
+    ld [de], a
+    inc e                       ; dentro una tile: niente riporto
+    ENDR
+    ld a, e
+    and a
+    jr nz, .skip
+    inc d                       ; fine pagina
+.skip
+    add c
+    ld e, a
+    jr nc, .nc
+    inc d
+.nc
+    dec b
+    jr nz, .t
+    jr Bank1
 
 Memset:                     ; hl = dst, a = valore, bc = n (usa d)
     ld d, a
@@ -195,12 +311,19 @@ Copy1bpp:                   ; hl = src, de = dst, bc = byte 1bpp
     jr nz, Copy1bpp
     ret
 
-PrintStr:                   ; hl = stringa terminata da 0, de = destinazione
+; hl = stringa terminata da 0 (nel banco 3, text.asm, o in RAM), de = destinazione
+PrintStr:
+    call Bank3
+.l
     ld a, [hl+]
     and a
-    ret z
+    jr z, .end
     call PutChar
-    jr PrintStr
+    jr .l
+.end
+    call Bank1
+    xor a
+    ret
 
 PutDigit:                   ; a = 0..9 -> [de++]
     add "0"
@@ -210,9 +333,9 @@ PutComma:
     ld a, ","
     ; fall-through
 
-PutChar:                    ; a = carattere -> [de++], col font scelto da wFontOfs
+PutChar:                    ; a = carattere -> [de++], col font scelto da hFontOfs
     push hl
-    ld hl, wFontOfs
+    ld hl, hFontOfs
     add [hl]
     pop hl
     ld [de], a
@@ -358,10 +481,10 @@ Title:
     ldh [rSCY], a
     ld hl, strTitle
     ld de, _SCRN0 + 5 * 32 + 6
-    call PrintStr
+    rst RstPrintStr
     ld hl, strSub1
     ld de, _SCRN0 + 7 * 32 + 3
-    call PrintStr
+    rst RstPrintStr
     xor a
     ld [wMenu], a
     call CheckSave
@@ -372,15 +495,15 @@ Title:
     jr z, .menu
     ld hl, strStart
     ld de, _SCRN0 + 12 * 32 + 4
-    call PrintStr
+    rst RstPrintStr
     jr .shown
 .menu
     ld hl, strContinue
     ld de, _SCRN0 + 11 * 32 + 6
-    call PrintStr
+    rst RstPrintStr
     ld hl, strNewGame
     ld de, _SCRN0 + 13 * 32 + 6
-    call PrintStr
+    rst RstPrintStr
     call DrawCursor
 .shown
     call NeutralMood
@@ -407,13 +530,13 @@ Title:
     ld [wMenu], a
     call DrawCursor         ; siamo nel VBlank
     ld a, SFX_BLIP
-    call PlaySfx
+    rst PlaySfx
 .noMove
     ldh a, [hJoyPressed]
     and PADF_START | PADF_A
     jr z, .wait
     ld a, SFX_SELECT
-    call PlaySfx
+    rst PlaySfx
     ld a, [wNoSave]
     and a
     jr nz, NewGame
@@ -434,20 +557,20 @@ NewGame:
     ld [wWorldSeed+1], a
     call StartWorld
     ld a, [wCastleG]        ; si parte nel centro del primo castello
-    ld [wGX], a
+    ldh [hGX], a
     ld a, [wCastleG + 1]
-    ld [wGY], a
+    ldh [hGY], a
     xor a
-    ld [wKeys], a
-    ld [wTools], a
-    ld [wPotions], a
+    ldh [hKeys], a
+    ldh [hTools], a
+    ldh [hPotions], a
     ld [wBItem], a
     ld [wClock+1], a
     ld a, START_HOUR
     ld [wClock], a
     ld a, START_HP
-    ld [wHearts], a
-    ld [wMaxHP], a
+    ldh [hHearts], a
+    ldh [hMaxHP], a
     ld a, START_DMG
     ld [wSwordDmg], a
     xor a
@@ -455,31 +578,31 @@ NewGame:
     ld [wBosses+1], a
     call ClearChests
     ld a, 8                 ; tile (1,1)
-    ld [wPX], a
-    ld [wPY], a
+    ldh [hPX], a
+    ldh [hPY], a
     jr EnterGame
 
 ContinueGame:
     call LoadGame
     call StartWorld
     ld a, [wEntryPX]
-    ld [wPX], a
+    ldh [hPX], a
     ld a, [wEntryPY]
-    ld [wPY], a
+    ldh [hPY], a
     ; fall-through
 
 EnterGame:
     xor a
-    ld [wSteps], a
-    ld [wFacing], a
+    ldh [hSteps], a
+    ldh [hFacing], a
     ld [wWalkPhase], a
-    ld [wInvuln], a
+    ldh [hInvuln], a
     ld [wDead], a
-    ld [wSword], a
-    ld [wToast], a
+    ldh [hSword], a
+    ldh [hToast], a
     ld [wTeleReq], a
-    ld [wSlideB], a
-    ld [wSlideC], a
+    ldh [hSlideB], a
+    ldh [hSlideC], a
     call UpdateTerrTools
     call LoadScreen
     jr GameLoop
@@ -495,7 +618,7 @@ StartWorld:
     ldh [rSCY], a
     ld hl, strBuilding
     ld de, _SCRN0 + 8 * 32 + 3
-    call PrintStr
+    rst RstPrintStr
     call LCDOn
     call PlaceCastles
     call GenWorld
@@ -529,7 +652,7 @@ GameLoop:
     call TickClock
     call RepaintStep
     call UpdateMood
-    ld hl, wFrame
+    ld hl, hFrame
     inc [hl]
     call ReadJoypad
     ldh a, [hJoyPressed]
@@ -542,43 +665,43 @@ GameLoop:
     call TickToast
 
     ; durante il fendente l'omino non inizia nuovi passi
-    ld a, [wSword]
+    ldh a, [hSword]
     and a
     jr nz, .move
-    ld a, [wSteps]
+    ldh a, [hSteps]
     and a
     call z, HandleInput
     ld a, [wTeleReq]        ; ha toccato una pietra del teletrasporto
     and a
     jp nz, ShowTeleMenu
 .move
-    ld a, [wSteps]
+    ldh a, [hSteps]
     and a
     jr z, .world
     dec a
-    ld [wSteps], a
+    ldh [hSteps], a
     ld a, [wDX]
     ld b, a
-    ld a, [wPX]
+    ldh a, [hPX]
     add b
-    ld [wPX], a
+    ldh [hPX], a
     ld a, [wDY]
     ld b, a
-    ld a, [wPY]
+    ldh a, [hPY]
     add b
-    ld [wPY], a
-    ld a, [wSteps]
+    ldh [hPY], a
+    ldh a, [hSteps]
     and a
     call z, Landed
 .world
     call UpdateSword
     call UpdateMonsters
     call UpdateBoss
-    ld a, [wInvuln]
+    ldh a, [hInvuln]
     and a
     jr z, .noInv
     dec a
-    ld [wInvuln], a
+    ldh [hInvuln], a
 .noInv
     ld a, [wDead]
     and a
@@ -590,18 +713,18 @@ GameLoop:
     ; cuori finiti: si ricomincia dall'ingresso della schermata
     xor a
     ld [wDead], a
-    ld [wSteps], a
-    ld [wSword], a
-    ld [wSlideB], a
-    ld [wSlideC], a
-    ld a, [wMaxHP]
-    ld [wHearts], a
+    ldh [hSteps], a
+    ldh [hSword], a
+    ldh [hSlideB], a
+    ldh [hSlideC], a
+    ldh a, [hMaxHP]
+    ldh [hHearts], a
     ld a, INVULN_TIME
-    ld [wInvuln], a
+    ldh [hInvuln], a
     ld a, [wEntryPX]
-    ld [wPX], a
+    ldh [hPX], a
     ld a, [wEntryPY]
-    ld [wPY], a
+    ldh [hPY], a
     call LoadScreen
     jp GameLoop
 
@@ -625,32 +748,32 @@ FlushHUD:
 
 HandleInput:
     ; sul ghiaccio senza ramponi si continua nella stessa direzione
-    ld a, [wSlideB]
+    ldh a, [hSlideB]
     ld b, a
-    ld a, [wSlideC]
+    ldh a, [hSlideC]
     ld c, a
     or b
     jr z, .joy
     call OnSlipIce
     jr z, .stop
-    ld a, [wGX]
-    ld hl, wGY
+    ldh a, [hGX]
+    ld hl, hGY
     add [hl]
     push af
     call TryMove
     pop bc
-    ld a, [wSteps]
+    ldh a, [hSteps]
     and a
     ret nz
-    ld a, [wGX]
-    ld hl, wGY
+    ldh a, [hGX]
+    ld hl, hGY
     add [hl]
     cp b
     ret nz                  ; passato nella stanza accanto: si scivola ancora
 .stop
     xor a
-    ld [wSlideB], a
-    ld [wSlideC], a
+    ldh [hSlideB], a
+    ldh [hSlideC], a
 .joy
     ldh a, [hJoyHeld]
     ld b, 1
@@ -672,9 +795,9 @@ HandleInput:
 ; b = dx, c = dy (-1/0/+1)
 TryMove:
     ld a, b
-    ld [wSlideB], a
+    ldh [hSlideB], a
     ld a, c
-    ld [wSlideC], a
+    ldh [hSlideC], a
     ; orientamento dell'omino (anche se poi la mossa e' bloccata)
     ld a, b
     ld e, 2
@@ -690,33 +813,33 @@ TryMove:
     ld e, 0
 .face
     ld a, e
-    ld [wFacing], a
+    ldh [hFacing], a
 
-    ld a, [wPX]
+    ldh a, [hPX]
     srl a
     srl a
     srl a
     add b
-    ld [wNTX], a
-    ld a, [wPY]
+    ldh [hNTX], a
+    ldh a, [hPY]
     srl a
     srl a
     srl a
     add c
-    ld [wNTY], a
+    ldh [hNTY], a
     ; oltre il bordo: si passa alla schermata adiacente
-    ld a, [wNTX]
+    ldh a, [hNTX]
     cp $FF
     jp z, ExitWest
     cp MAZE_TW
     jp z, ExitEast
-    ld a, [wNTY]
+    ldh a, [hNTY]
     cp $FF
     jp z, ExitNorth
     cp MAZE_TH
     jp z, ExitSouth
     call TileAtNT
-    call TileClass
+    rst TileClass
     cp TC_WALL              ; muri e il resto sono solidi
     jr c, .free
     cp TC_WATER             ; terreni: dipende dall'oggetto
@@ -748,7 +871,7 @@ TryMove:
     sla c
     ld a, RUN_FRAMES
 .walk
-    ld [wSteps], a
+    ldh [hSteps], a
     srl a
     ld [wStepHalf], a
     ld a, b
@@ -757,9 +880,9 @@ TryMove:
     ld [wDY], a
     jp LightMove
 
-; a = tile del buffer in (wNTX, wNTY). Usa de, hl.
+; a = tile del buffer in (hNTX, hNTY). Usa de, hl.
 TileAtNT:
-    ld a, [wNTY]
+    ldh a, [hNTY]
     ld l, a
     ld h, 0
     add hl, hl
@@ -767,7 +890,7 @@ TileAtNT:
     add hl, hl
     add hl, hl
     add hl, hl
-    ld a, [wNTX]
+    ldh a, [hNTX]
     add l
     ld l, a
     adc h
@@ -780,34 +903,34 @@ TileAtNT:
 
 ; Raccoglie l'oggetto quando l'omino arriva sulla sua tile
 CheckItem:
-    ld a, [wItem]
+    ldh a, [hItem]
     and a
     ret z
-    ld a, [wPX]
+    ldh a, [hPX]
     cp ITEM_TX * 8
     ret nz
-    ld a, [wPY]
+    ldh a, [hPY]
     cp ITEM_TY * 8
     ret nz
-    ld a, [wItem]
+    ldh a, [hItem]
     cp ITEM_STAR
     jp z, Win
     ; l'oggetto per il terreno del castello successivo
     call CastleIndex
     push af
     inc a
-    ld [wKeys], a
+    ldh [hKeys], a
     call UpdateTerrTools
     ld a, SFX_KEY
-    call PlaySfx
+    rst PlaySfx
     xor a
-    ld [wItem], a
+    ldh [hItem], a
     ld [wShadowOAM + 8], a
     call DrawHUD
     pop af
     push af
     ld hl, wTerrOrd
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl]
     ld hl, strGot
     call ToastItem
@@ -816,52 +939,52 @@ CheckItem:
 
 ; --- Uscite: aggiorna le coordinate e ricarica ------------------------------
 ExitEast:
-    ld hl, wGX
+    ld hl, hGX
     inc [hl]
     xor a
-    ld [wPX], a
+    ldh [hPX], a
     jp LoadScreen
 
 ExitWest:
-    ld hl, wGX
+    ld hl, hGX
     dec [hl]
     ld a, (MAZE_TW - 1) * 8
-    ld [wPX], a
+    ldh [hPX], a
     jp LoadScreen
 
 ExitSouth:
-    ld hl, wGY
+    ld hl, hGY
     inc [hl]
     xor a
-    ld [wPY], a
+    ldh [hPY], a
     jp LoadScreen
 
 ExitNorth:
-    ld hl, wGY
+    ld hl, hGY
     dec [hl]
     ld a, (MAZE_TH - 1) * 8
-    ld [wPY], a
+    ldh [hPY], a
     jp LoadScreen
 
-; Genera la schermata (wGX, wGY) e la mostra.
+; Genera la schermata (hGX, hGY) e la mostra.
 LoadScreen:
     call LCDOff
     xor a
-    ld [wBossT], a          ; (l'HUD di RenderScreen non mostra la barra)
-    ld a, [wPX]
+    ldh [hBossT], a          ; (l'HUD di RenderScreen non mostra la barra)
+    ldh a, [hPX]
     ld [wEntryPX], a
-    ld a, [wPY]
+    ldh a, [hPY]
     ld [wEntryPY], a
     call GenScreen
     call RenderScreen
     call MarkSeen           ; la stanza esce dalla nebbia della mappa
     ; oggetto e mostri
     xor a
-    ld [wItem], a
+    ldh [hItem], a
     call AtCastleCenter
     jr nz, .noItem
     call RegionItem
-    ld [wItem], a
+    ldh [hItem], a
 .noItem
     call PrepareBoss
     call SelectMusic
@@ -890,7 +1013,7 @@ ShowGameScreen:
 
 ; a = 1 se la schermata corrente e' una stanza di castello, altrimenti 0
 CurCellMask:
-    ld a, [wCurCastle]
+    ldh a, [hCurCastle]
     cp $FF
     ld a, 0
     ret z
@@ -904,12 +1027,12 @@ AtCastleCenter:
     jr z, .no
     ld a, [wCastleCX]
     ld b, a
-    ld a, [wGX]
+    ldh a, [hGX]
     cp b
     ret nz
     ld a, [wCastleCY]
     ld b, a
-    ld a, [wGY]
+    ldh a, [hGY]
     cp b
     ret
 .no
@@ -920,7 +1043,7 @@ AtCastleCenter:
 UpdateBallSprite:
     ld a, [wStepHalf]
     ld d, a
-    ld a, [wSteps]
+    ldh a, [hSteps]
     cp d
     ld d, 0                 ; d = 0 fermo, 1 passo (prima meta' del passo)
     jr z, .pose
@@ -928,7 +1051,7 @@ UpdateBallSprite:
     inc d
 .pose
     ld e, 0                 ; e = attributi
-    ld a, [wFacing]
+    ldh a, [hFacing]
     cp 3
     jr nz, .notLeft
     ld e, OAMF_XFLIP        ; sinistra = destra specchiata
@@ -952,19 +1075,19 @@ UpdateBallSprite:
     ld e, OAMF_XFLIP
 .attr
     ld hl, wShadowOAM
-    ld a, [wPY]
+    ldh a, [hPY]
     add 16
     ld [hl+], a
-    ld a, [wPX]
+    ldh a, [hPX]
     add 8 + 4
     ld [hl+], a
     ld a, c
     ld [hl+], a
     push bc
     push hl
-    ld a, [wPX]
+    ldh a, [hPX]
     ld b, a
-    ld a, [wPY]
+    ldh a, [hPY]
     ld c, a
     call SpritePri          ; le chiome degli alberi sotto coprono l'omino
     pop hl
@@ -972,10 +1095,10 @@ UpdateBallSprite:
     or e
     ld [hl], a
     ; lampeggia mentre e' invulnerabile
-    ld a, [wInvuln]
+    ldh a, [hInvuln]
     and a
     ret z
-    ld a, [wFrame]
+    ldh a, [hFrame]
     and 4
     ret z
     xor a
@@ -1017,7 +1140,7 @@ RenderScreen:
 .cell
     ld a, [de]
     inc de
-    ld [wTmp], a
+    ldh [hTmp], a
     ld [hl], T_FLOOR
     bit 1, a
     jr z, .noE
@@ -1042,7 +1165,7 @@ RenderScreen:
 .n1
     ld [hl], T_FLOOR
     pop hl
-    ld a, [wTmp]
+    ldh a, [hTmp]
 .noN
     bit 2, a
     jr z, .noS
@@ -1169,22 +1292,22 @@ DrawHUD:
     ld a, T_BLACK
     call Memset
     ld a, FONT_INV
-    ld [wFontOfs], a
+    ldh [hFontOfs], a
     ld de, wBGBuf + HUD_ROW * BUF_W
     ld hl, strLv
-    call PrintStr
-    ld a, [wLevel]
+    rst RstPrintStr
+    ldh a, [hLevel]
     call PutNum3
     ld hl, strKeys
-    call PrintStr
-    ld a, [wKeys]
+    rst RstPrintStr
+    ldh a, [hKeys]
     call PutNum2
     xor a
-    ld [wFontOfs], a
+    ldh [hFontOfs], a
     ld de, wBGBuf + HUD_ROW * BUF_W + 12
-    ld a, [wHearts]
+    ldh a, [hHearts]
     ld b, a
-    ld a, [wMaxHP]
+    ldh a, [hMaxHP]
     inc a
     srl a
     ld c, a                 ; contenitori (l'ultimo puo' essere mezzo)
@@ -1284,7 +1407,7 @@ PlaceMapSprite:
 
 ; Fa lampeggiare il marcatore del giocatore (sprite 1, Y salvata in wMarkY)
 BlinkMark:
-    ld hl, wFrame
+    ld hl, hFrame
     inc [hl]
     ld a, [hl]
     and %00010000
@@ -1334,7 +1457,7 @@ MapScreenCommon:
     ldh [rSCY], a
     pop hl
     ld de, _SCRN0 + 1 * 32 + MAP_COL
-    call PrintStr
+    rst RstPrintStr
     pop hl
     ld de, _SCRN0 + 16 * 32
     jp PrintStr
@@ -1343,9 +1466,9 @@ MapScreenCommon:
 ; Le stanze mai visitate sono nella nebbia. Frecce: scorre. SELECT: mondo.
 ; B: torna al gioco.
 ShowRegionMap:
-    ld a, [wGX]
+    ldh a, [hGX]
     ld [wMapCX], a
-    ld a, [wGY]
+    ldh a, [hGY]
     ld [wMapCY], a
 LocalMapAt:
     ld hl, strMapT
@@ -1384,7 +1507,7 @@ LocalMapAt:
     jr z, .noCastle
     ld hl, strCastle
     ld de, _SCRN0 + 15 * 32 + 2
-    call PrintStr
+    rst RstPrintStr
     call CastleIndex
     inc a
     call PutNum2
@@ -1393,7 +1516,7 @@ LocalMapAt:
     jr nc, .st
     ld hl, strLocked
 .st
-    call PrintStr
+    rst RstPrintStr
 .noCastle
     call LocalMarkers
     call LCDOn
@@ -1568,9 +1691,9 @@ MapTile:
 
 ; Giocatore (lampeggia), chiave del prossimo castello, stella dell'ultimo
 LocalMarkers:
-    ld a, [wGX]
+    ldh a, [hGX]
     ld b, a
-    ld a, [wGY]
+    ldh a, [hGY]
     ld c, a
     ld hl, wShadowOAM + 4
     ld a, T_MARK
@@ -1579,7 +1702,7 @@ LocalMarkers:
     ld [wMarkY], a
     xor a
     ld [wShadowOAM + 12], a
-    ld a, [wKeys]
+    ldh a, [hKeys]
     cp LAST_CASTLE
     jr nc, .noKey
     call CastleCenterBC
@@ -1627,7 +1750,7 @@ LocalSpr:
 CastleCenterBC:
     add a
     ld hl, wCastleG
-    call AddAToHL
+    rst AddAToHL
     ld b, [hl]
     inc hl
     ld c, [hl]
@@ -1673,7 +1796,7 @@ WorldMapAt:
     cp WMAP_T
     jr nz, .fc
     ld a, 32 - WMAP_T
-    call AddAToHL
+    rst AddAToHL
     inc c
     ld a, c
     cp WMAP_T
@@ -1693,7 +1816,7 @@ WorldMapAt:
     sub LOW(wCastleG) + 2
     srl a                   ; indice del castello
     push hl
-    ld hl, wKeys
+    ld hl, hKeys
     cp [hl]
     pop hl
     jr z, .skip             ; (la chiave)
@@ -1712,7 +1835,7 @@ WorldMapAt:
     ld hl, wShadowOAM + 8
     ld a, T_STAR
     call WorldSprite
-    ld a, [wKeys]
+    ldh a, [hKeys]
     cp LAST_CASTLE
     jr nc, .noKey
     call CastleCenterBC
@@ -1720,9 +1843,9 @@ WorldMapAt:
     ld a, T_KEY
     call WorldSprite
 .noKey
-    ld a, [wGX]
+    ldh a, [hGX]
     ld b, a
-    ld a, [wGY]
+    ldh a, [hGY]
     ld c, a
     ld hl, wShadowOAM + 4
     ld a, T_MARK
@@ -1844,28 +1967,12 @@ Win:
     ldh [rSCY], a
     ld hl, strWin
     ld de, _SCRN0 + 7 * 32 + 6
-    call PrintStr
+    rst RstPrintStr
     ld hl, strStart
     ld de, _SCRN0 + 11 * 32 + 4
-    call PrintStr
+    rst RstPrintStr
     call LCDOn
     call WaitStart
     jp Title
 
 ; -----------------------------------------------------------------------------
-strTitle:  db "MEGAMAZE", 0
-strSub1:   db "100X100 SCREENS", 0
-strStart:  db "PRESS START", 0
-strContinue: db "CONTINUE", 0
-strNewGame:  db "NEW GAME", 0
-strLv:     db "LV", 0
-strKeys:   db " K", 0
-strCastle: db "CASTLE ", 0
-strOpen:   db " OPEN", 0
-strLocked: db " LOCKED", 0
-strMapT:   db "MAP", 0
-strWorld:  db "WORLD", 0
-strHintL:  db "SELECT:WORLD  B:BACK", 0
-strHintW:  db " A:ZOOM  B:BACK", 0
-strWin:    db "YOU WIN!", 0
-strBuilding: db "BUILDING WORLD", 0

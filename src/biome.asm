@@ -31,7 +31,6 @@ wBCellX:    ds 1
 wBCellY:    ds 1
 wBOx:       ds 2                ; origine globale della stanza in tile
 wBOy:       ds 2
-wBR:        ds 1
 
 SECTION "Biome HRAM", HRAM
 hBX:  ds 1
@@ -60,36 +59,26 @@ OctDist:
     ld a, $FF
     ret
 
-; a / 3 -> a (a < 128)
-Div3:
-    ld b, 0
-.l
-    cp 3
-    jr c, .d
-    sub 3
-    inc b
-    jr .l
-.d
-    ld a, b
-    ret
 
-; Calcola wBiome per la stanza wGX, wGY
+; Calcola wBiome per la stanza hGX, hGY
 ComputeBiomes:
-    ld a, [wGX]
-    call Div3
+    ldh a, [hGX]
+    ld b, 3
+    call DivB
     ld [wBCellX], a
-    ld a, [wGY]
-    call Div3
+    ldh a, [hGY]
+    ld b, 3
+    call DivB
     ld [wBCellY], a
     ; origine globale (solo il byte basso serve all'hash)
-    ld a, [wGX]
+    ldh a, [hGX]
     ld b, MAZE_TW
     call Mul8
     ld a, l
     ld [wBOx], a
     ld a, h
     ld [wBOx+1], a
-    ld a, [wGY]
+    ldh a, [hGY]
     ld b, MAZE_TH
     call Mul8
     ld a, l
@@ -129,17 +118,17 @@ ComputeBiomes:
     add a
     add c
     ld b, a
-    ld a, [wGX]
+    ldh a, [hGX]
     cpl
     inc a
     add b                   ; m = 3*ccx - gx
     ld b, MAZE_TW
     call MulSmall           ; a = m * 19 (mod 256)
-    ld [wBR], a
+    ldh [hBR], a
     ld b, BCELL_W
-    call RandMod
+    rst RstRandMod
     ld b, a
-    ld a, [wBR]
+    ldh a, [hBR]
     add b
     add BREL
     pop hl
@@ -150,17 +139,17 @@ ComputeBiomes:
     add a
     add d
     ld b, a
-    ld a, [wGY]
+    ldh a, [hGY]
     cpl
     inc a
     add b
     ld b, MAZE_TH
     call MulSmall
-    ld [wBR], a
+    ldh [hBR], a
     ld b, BCELL_H
-    call RandMod
+    rst RstRandMod
     ld b, a
-    ld a, [wBR]
+    ldh a, [hBR]
     add b
     add BREL
     pop hl
@@ -169,7 +158,7 @@ ComputeBiomes:
     ; bioma: 3 volte su 4 quello del "super-cella" 2x2 (macchie grandi e
     ; irregolari, perche' i confini fra celle dello stesso bioma spariscono),
     ; altrimenti uno proprio della cella
-    call Rand
+    rst RstRand
     and 3
     jr z, .own
     ld a, [wBCC]
@@ -182,7 +171,7 @@ ComputeBiomes:
     call SeedRng
 .own
     ld b, NUM_BIOMES
-    call RandMod
+    rst RstRandMod
     pop hl
     ld [hl+], a
     jr .nextSeed
@@ -250,7 +239,7 @@ MulSmall:
 FilterSeeds:
     ; R = min sui semi della distanza massima dagli angoli
     ld a, $FF
-    ld [wBR], a
+    ldh [hBR], a
     ld hl, wBSeeds
     ld c, 9
 .r
@@ -266,11 +255,11 @@ FilterSeeds:
     ; distanza massima dagli angoli = oct(max |dx| agli estremi, max |dy|)
     ld a, d
     ld b, BREL
-    call DiffAbsB
+    call DiffAbs
     ld h, a
     ld a, d
     ld b, BREL + MAZE_TW - 1
-    call DiffAbsB
+    call DiffAbs
     cp h
     jr nc, .mx
     ld a, h
@@ -278,11 +267,11 @@ FilterSeeds:
     ld h, a                 ; max |dx|
     ld a, e
     ld b, BREL
-    call DiffAbsB
+    call DiffAbs
     ld l, a
     ld a, e
     ld b, BREL + MAZE_TH - 1
-    call DiffAbsB
+    call DiffAbs
     cp l
     jr nc, .my
     ld a, l
@@ -290,11 +279,11 @@ FilterSeeds:
     ld b, h
     call OctDist
     ld b, a
-    ld a, [wBR]
+    ldh a, [hBR]
     cp b
     jr c, .keepR
     ld a, b
-    ld [wBR], a
+    ldh [hBR], a
 .keepR
     pop bc
     pop hl
@@ -303,12 +292,12 @@ FilterSeeds:
     jr nz, .r
 
     ; soglia = R + BBAND + 1 (margine per gli arrotondamenti)
-    ld a, [wBR]
+    ldh a, [hBR]
     add BBAND + 1
     jr nc, .t
     ld a, $FF
 .t
-    ld [wBR], a
+    ldh [hBR], a
     ; copia i semi con distanza dal rettangolo <= soglia
     xor a
     ld [wBUsedN], a
@@ -317,7 +306,7 @@ FilterSeeds:
     ld c, 9
 .f
     ld a, [hl+]
-    ld [wTmp], a            ; relx
+    ldh [hTmp], a            ; relx
     ld a, [hl+]
     ld b, a                 ; rely
     ld a, [hl+]
@@ -330,7 +319,7 @@ FilterSeeds:
     ld a, b
     ld [wTmp3], a
     ; distanza dal rettangolo
-    ld a, [wTmp]
+    ldh a, [hTmp]
     ld b, BREL
     ld c, BREL + MAZE_TW - 1
     call RectGap
@@ -342,11 +331,11 @@ FilterSeeds:
     ld b, d
     call OctDist
     ld b, a
-    ld a, [wBR]
+    ldh a, [hBR]
     cp b
     pop de
     jr c, .skip
-    ld a, [wTmp]
+    ldh a, [hTmp]
     ld [de], a
     inc de
     ld a, [wTmp3]
@@ -366,12 +355,6 @@ FilterSeeds:
     ret
 
 ; a, b -> |a - b| (senza segno)
-DiffAbsB:
-    sub b
-    ret nc
-    cpl
-    inc a
-    ret
 
 ; a = valore, [b, c] = intervallo -> distanza dall'intervallo
 RectGap:
@@ -466,7 +449,7 @@ NearestBiome:
     cp BBAND
     jr nc, .first
     ld hl, BandTable
-    call AddAToHL
+    rst AddAToHL
     ld c, [hl]              ; soglia su 16
     ; hash di Pearson delle coordinate globali (byte bassi)
     ld a, [wBOx]

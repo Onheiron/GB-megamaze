@@ -1,7 +1,7 @@
 ; =============================================================================
 ; Strumenti, forzieri, massi, pozioni e zaino
 ;
-; Strumenti (wTools): li regalano i centri di alcuni castelli, insieme
+; Strumenti (hTools): li regalano i centri di alcuni castelli, insieme
 ; all'oggetto del terreno (terrain.asm). Nessuno serve per finire il gioco:
 ; aprono solo scorciatoie e tesori.
 ;   lanterna  di notte la luce arriva piu' lontano
@@ -112,7 +112,7 @@ SpritePri:
     ret
 ; b, c -> carry se la tile e' un pavimento con la chioma sotto
 .ov
-    call BufAddr
+    rst RstBufAddr
     ld a, [hl]
     cp T_BFLOOR_OV
     ccf
@@ -122,14 +122,14 @@ SpritePri:
 
 ; b, c -> a = classe della tile
 ClsAt:
-    call BufAddr
+    rst RstBufAddr
     ld a, [hl]
     jp TileClass
 
 ; b, c -> a = tile calpestabili attorno (0..4); wPassX/Y = l'ultima trovata
 CountWalk:
     xor a
-    ld [wCnt], a
+    ldh [hCnt], a
     dec b
     call .try
     inc b
@@ -142,7 +142,7 @@ CountWalk:
     inc c
     call .try
     dec c
-    ld a, [wCnt]
+    ldh a, [hCnt]
     ret
 .try
     call ClsAt
@@ -155,7 +155,7 @@ CountWalk:
     ld [wPassX], a
     ld a, c
     ld [wPassY], a
-    ld hl, wCnt
+    ld hl, hCnt
     inc [hl]
     ret
 
@@ -168,21 +168,21 @@ PlaceChest:
     ld a, NO_POS
     ld [wChestX], a
     ld [wBoulderX], a
-    ld a, [wGX]
+    ldh a, [hGX]
     ld b, a
-    ld a, [wGY]
+    ldh a, [hGY]
     or b
     ret z                       ; stanza di partenza
     call CurCellMask
     and a
     ret nz                      ; castelli
-    ld a, [wGX]
+    ldh a, [hGX]
     ld c, a
-    ld a, [wGY]
+    ldh a, [hGY]
     ld d, a
     ld b, TAG_CHEST
     call SeedRng
-    call Rand
+    rst RstRand
     ld b, SP_SHRINE
     cp SHRINE_P
     jr c, .kind
@@ -197,7 +197,7 @@ PlaceChest:
     ld [wShrine], a
     ; si prova ogni cella (9x8) a partire da una a caso
     ld b, L2_W * L2_H
-    call RandMod
+    rst RstRandMod
     ld [wRandK], a
     ld b, L2_W
     call DivB                   ; a = riga
@@ -290,7 +290,7 @@ TryChestAt:
     ld a, T_TELE_ON
 .putUsed
     ld e, a                     ; (BufAddr sporca a, preserva de)
-    call BufAddr
+    rst RstBufAddr
     ld [hl], e
     scf
     ret
@@ -300,17 +300,17 @@ TryChestAt:
     cp SP_TELE
     ld a, T_TELE
     jr z, .putUsed
-    call BufAddr
+    rst RstBufAddr
     ld [hl], T_SHRINE
     ld a, 1
     ld [wShrineLit], a          ; di notte la pietra non usata brilla
     scf
     ret
 .chest
-    call BufAddr
+    rst RstBufAddr
     ld [hl], T_CHEST
     ; a volte un masso nel passaggio (solo se collega due tile)
-    call Rand
+    rst RstRand
     and 1
     jr z, .done
     ld a, [wPassX]
@@ -324,7 +324,7 @@ TryChestAt:
     ld [wBoulderX], a
     ld a, c
     ld [wBoulderY], a
-    call BufAddr
+    rst RstBufAddr
     ld a, [hl]
     ld [wBoulderT], a
     ld [hl], T_BOULDER
@@ -335,24 +335,24 @@ TryChestAt:
 ; -----------------------------------------------------------------------------
 ; In gioco
 ; -----------------------------------------------------------------------------
-; L'omino urta il forziere in (wNTX, wNTY)
+; L'omino urta il forziere in (hNTX, hNTY)
 OpenChest:
     ld a, SFX_ITEM
-    call PlaySfx
+    rst PlaySfx
     call MarkChestOpened
-    ld a, [wNTX]
+    ldh a, [hNTX]
     ld b, a
-    ld a, [wNTY]
+    ldh a, [hNTY]
     ld c, a
-    call BufAddr
+    rst RstBufAddr
     ld [hl], T_CHEST_OPEN
     ld a, T_CHEST_OPEN
     call Enqueue
-    ld a, [wPotions]
+    ldh a, [hPotions]
     cp MAX_POTIONS
     jr nc, .full
     inc a
-    ld [wPotions], a
+    ldh [hPotions], a
 .full
     call SaveGame
     call DrawHUD
@@ -364,10 +364,10 @@ OpenChest:
 
 ; A: davanti a un masso col piccone lo rompe, altrimenti fendente
 PressA:
-    ld a, [wSteps]
+    ldh a, [hSteps]
     and a
     jp nz, StartSword
-    ld a, [wTools]
+    ldh a, [hTools]
     bit TOOLB_PICK, a
     jp z, StartSword
     call FacingTile
@@ -377,7 +377,7 @@ PressA:
     ld a, c
     cp MAZE_TH
     jp nc, StartSword
-    call BufAddr
+    rst RstBufAddr
     ld a, [hl]
     cp T_BOULDER
     jp nz, StartSword
@@ -385,17 +385,17 @@ PressA:
     ld [hl], a
     call Enqueue
     ld a, SFX_CRUSH
-    call PlaySfx
+    rst PlaySfx
     ld a, NO_POS
     ld [wBoulderX], a
     ret
 
-; L'omino urta la pietra sacra in (wNTX, wNTY): si sceglie una benedizione
+; L'omino urta la pietra sacra in (hNTX, hNTY): si sceglie una benedizione
 Pray:
     ld hl, strPray
     call ShowToast
     xor a
-    ld [wToast], a              ; resta finche' non si sceglie
+    ldh [hToast], a              ; resta finche' non si sceglie
 .wait
     call WaitVBlank
     call FlushHUD
@@ -414,23 +414,23 @@ Pray:
     ld hl, strAttackUp
     jr .done
 .heart
-    ld a, [wMaxHP]
+    ldh a, [hMaxHP]
     cp MAX_HP_CAP
     jr nc, .wait
     inc a
-    ld [wMaxHP], a
-    ld [wHearts], a             ; e cuori pieni
+    ldh [hMaxHP], a
+    ldh [hHearts], a             ; e cuori pieni
     ld hl, strHeartUp
 .done
     push hl
     ld a, SFX_PRAY
-    call PlaySfx
+    rst PlaySfx
     call MarkChestOpened
-    ld a, [wNTX]
+    ldh a, [hNTX]
     ld b, a
-    ld a, [wNTY]
+    ldh a, [hNTY]
     ld c, a
-    call BufAddr
+    rst RstBufAddr
     ld [hl], T_SHRINE_USED
     ld a, T_SHRINE_USED
     call Enqueue
@@ -442,7 +442,7 @@ Pray:
 ; -> b, c = tile davanti all'omino
 FacingTile:
     call PlayerTile
-    ld a, [wFacing]
+    ldh a, [hFacing]
     and a
     jr nz, .up
     inc c
@@ -482,9 +482,9 @@ GiveTool:
     jr .sh
 .got
     ld b, a
-    ld a, [wTools]
+    ldh a, [hTools]
     or b
-    ld [wTools], a
+    ldh [hTools], a
     push bc
     call RadiusChanged
     pop bc
@@ -513,24 +513,24 @@ ShowToast:
     call Memset
     pop hl
     ld a, FONT_INV
-    ld [wFontOfs], a
+    ldh [hFontOfs], a
     ld de, wBGBuf + HUD_ROW * BUF_W + 1
-    call PrintStr
+    rst RstPrintStr
     xor a
-    ld [wFontOfs], a
+    ldh [hFontOfs], a
     ld a, TOAST_TIME
-    ld [wToast], a
+    ldh [hToast], a
     ld a, 1
     ld [wHudDirty], a
     ret
 
 ; Ogni frame: a tempo scaduto torna l'HUD normale
 TickToast:
-    ld a, [wToast]
+    ldh a, [hToast]
     and a
     ret z
     dec a
-    ld [wToast], a
+    ldh [hToast], a
     ret nz
     ld hl, wToastNext
     ld a, [hl+]
@@ -545,7 +545,7 @@ TickToast:
 
 ; Pozioni nell'HUD (colonne 9-10)
 DrawPotionsHUD:
-    ld a, [wPotions]
+    ldh a, [hPotions]
     and a
     ret z
     ld de, wBGBuf + HUD_ROW * BUF_W + 9
@@ -553,11 +553,11 @@ DrawPotionsHUD:
     ld [de], a
     inc de
     ld a, FONT_INV
-    ld [wFontOfs], a
-    ld a, [wPotions]
+    ldh [hFontOfs], a
+    ldh a, [hPotions]
     call PutDigit
     xor a
-    ld [wFontOfs], a
+    ldh [hFontOfs], a
     ret
 
 ; -----------------------------------------------------------------------------
@@ -574,7 +574,7 @@ ShowBackpack:
     ldh [rSCY], a
     ld hl, strBackpack
     ld de, _SCRN0 + 1 * 32 + 6
-    call PrintStr
+    rst RstPrintStr
     call .items
     ld de, _SCRN0 + 12 * 32 + 4
     ld hl, strLantern
@@ -586,26 +586,26 @@ ShowBackpack:
     call .tool
     ld hl, strPotions
     ld de, _SCRN0 + 14 * 32 + 4
-    call PrintStr
+    rst RstPrintStr
     call .potions
     ld hl, strDay
     ld de, _SCRN0 + 15 * 32 + 4
-    call PrintStr
+    rst RstPrintStr
     ld a, [wClock+1]
     inc a
     call PutNum3
     call Season
     add a
     ld hl, SeasonNames
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl+]
     ld h, [hl]
     ld l, a
     ld de, _SCRN0 + 15 * 32 + 12
-    call PrintStr
+    rst RstPrintStr
     ld hl, strBpHint1
     ld de, _SCRN0 + 17 * 32 + 1
-    call PrintStr
+    rst RstPrintStr
     call LCDOn
 .loop
     call WaitVBlank
@@ -619,25 +619,25 @@ ShowBackpack:
     call ShowGameScreen
     jp GameLoop
 .drink
-    ld a, [wPotions]
+    ldh a, [hPotions]
     and a
     jr z, .loop
-    ld a, [wMaxHP]
+    ldh a, [hMaxHP]
     ld b, a
-    ld a, [wHearts]
+    ldh a, [hHearts]
     cp b
     jr nc, .loop
     ld a, b
-    ld [wHearts], a
-    ld hl, wPotions
+    ldh [hHearts], a
+    ld hl, hPotions
     dec [hl]
     ld a, SFX_DRINK
-    call PlaySfx
+    rst PlaySfx
     call .potions               ; siamo ancora nel VBlank: 2 tile
     jr .loop
 .potions
     ld de, _SCRN0 + 14 * 32 + 14
-    ld a, [wPotions]
+    ldh a, [hPotions]
     jp PutDigit
 ; gli oggetti dei terreni, nell'ordine dei castelli, con la loro icona
 .items
@@ -656,18 +656,18 @@ ShowBackpack:
     add hl, de
     ld d, h
     ld e, l
-    ld a, [wKeys]
+    ldh a, [hKeys]
     cp c
     jr z, .none
     jr c, .none
     ld hl, wTerrOrd
     ld a, c
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl]
     push af
     call ItemName
     push bc
-    call PrintStr
+    rst RstPrintStr
     pop bc
     pop af
     ; icona: sprite c, alla colonna 2 della riga 3 + c
@@ -677,7 +677,7 @@ ShowBackpack:
     add a
     add a
     ld hl, wShadowOAM
-    call AddAToHL
+    rst AddAToHL
     ld a, c
     add 3
     add a
@@ -694,7 +694,7 @@ ShowBackpack:
 .none
     ld hl, strNone
     push bc
-    call PrintStr
+    rst RstPrintStr
     pop bc
 .itn
     inc c
@@ -704,7 +704,7 @@ ShowBackpack:
     ret
 ; b = bit, hl = nome, de = dove
 .tool
-    ld a, [wTools]
+    ldh a, [hTools]
     inc b
 .sh
     dec b
@@ -717,24 +717,7 @@ ShowBackpack:
     ld hl, strNone
     jp PrintStr
 
-strGotLantern: db "GOT LANTERN", 0
-strGotPick:    db "GOT PICK", 0
-strGotPotion:  db "+1 ", 0
-strPray:       db "A HEART  B ATTACK", 0
-strHeartUp:    db "HEART UP", 0
-strAttackUp:   db "ATTACK UP", 0
-strBackpack:   db "BACKPACK", 0
-strLantern:    db "LANTERN", 0
-strPick:       db "PICK", 0
-strNone:       db "-------", 0
-strPotions:    db "POTIONS", 0
-strDay:        db "DAY ", 0
 SeasonNames:   dw strSpring, strSummer, strAutumn, strWinter
-strSpring:     db "SPRING", 0
-strSummer:     db "SUMMER", 0
-strAutumn:     db "AUTUMN", 0
-strWinter:     db "WINTER", 0
-strBpHint1:    db "A:DRINK  B:BACK", 0
 
 SECTION "Item vars", WRAM0
 wChestX:   ds 1
@@ -744,12 +727,10 @@ wBoulderY: ds 1
 wBoulderT: ds 1
 wPassX:    ds 1
 wPassY:    ds 1
-wCnt:      ds 1
 wCnt2:     ds 1
 wCellX:    ds 1
 wCellY:    ds 1
 wRandK:    ds 1
-wToast:    ds 1
 wToastNext: ds 2
 wShrine:   ds 1                 ; 1 se lo speciale della stanza e' una pietra sacra
 wShrineLit: ds 1

@@ -7,7 +7,7 @@
 ; incrocio scelgono spesso la direzione verso il giocatore, altrimenti una a
 ; caso (evitando di tornare indietro).
 ; Ogni slot e' una struttura di MON_SIZE byte: per lavorarci la si copia in
-; wCur*, si aggiorna con indirizzi fissi e la si ricopia nello slot.
+; hCur*, si aggiorna con indirizzi fissi e la si ricopia nello slot.
 
 DEF MON_N         EQU 4         ; fino a 3 + 1 nelle stanze di castello
 DEF MON_SIZE      EQU 16
@@ -39,39 +39,15 @@ DEF MS_POOF  EQU 2
 
 SECTION "Monster vars", WRAM0
 wMon:       ds MON_N * MON_SIZE
-wCur:                           ; mostro corrente (copia dello slot)
-wCState:    ds 1
-wCX:        ds 1                ; posizione in pixel (come wPX)
-wCY:        ds 1
-wCTX:       ds 1                ; destinazione
-wCTY:       ds 1
-wCPX:       ds 1                ; ultima tile allineata
-wCPY:       ds 1
-wCSpd:      ds 1
-wCHP:       ds 1
-wCStun:     ds 1
-wCTimer:    ds 1
-wCDir:      ds 1
-wCHit:      ds 1                ; gia' colpito dal fendente corrente
-wCType:     ds 1                ; MT_*
-wCAux:      ds 1                ; melma: 1 = piccola; scheletro: attesa del lancio
-wCPad:      ds MON_SIZE - 15
 wMonSlot:   ds 1
 wMonMax:    ds 1
 wMdx:       ds 1
 wMdy:       ds 1
-wMsx:       ds 1
-wMsy:       ds 1
-wMtmp:      ds 1
 ; giocatore
-wHearts::   ds 1                ; salute in mezzi cuori
 wMonHP:     ds 1                ; salute dei mostri (mezzi cuori)
-wMaxHP::    ds 1                ; cuori massimi del giocatore (mezzi cuori)
 wSwordDmg:: ds 1                ; danno della spada (mezzi cuori)
 wMonDmg:    ds 1                ; mezzi cuori tolti a ogni contatto
-wInvuln::   ds 1
 wDead::     ds 1
-wSword::    ds 1
 wSwordX:    ds 1
 wSwordY:    ds 1
 
@@ -86,7 +62,7 @@ InitMonsters:
     xor a
     call Memset
     ; comparse scaglionate: SPAWN_DELAY, 2*SPAWN_DELAY, ...
-    ld hl, wMon + (wCTimer - wCur)
+    ld hl, wMon + (hCTimer - hCur)
     ld de, MON_SIZE
     ld a, SPAWN_DELAY
     ld b, MON_N
@@ -100,16 +76,16 @@ InitMonsters:
 
 ; Inizia un fendente (se non ce n'e' gia' uno)
 StartSword:
-    ld a, [wSword]
+    ldh a, [hSword]
     and a
     ret nz
     ld a, SWORD_TIME
-    ld [wSword], a
+    ldh [hSword], a
     ld a, SFX_SWORD
-    call PlaySfx
+    rst PlaySfx
     xor a
     ld [wBossHit], a
-    ld hl, wMon + (wCHit - wCur)
+    ld hl, wMon + (hCHit - hCur)
     ld de, MON_SIZE
     ld b, MON_N
     xor a
@@ -122,24 +98,24 @@ StartSword:
 
 ; Posizione e sprite della spada (sprite 1)
 UpdateSword:
-    ld a, [wSword]
+    ldh a, [hSword]
     and a
     jr nz, .on
     ld [wShadowOAM + 4], a
     ret
 .on
     dec a
-    ld [wSword], a
-    ld a, [wFacing]
+    ldh [hSword], a
+    ldh a, [hFacing]
     add a
     add a                   ; 4 byte per orientamento
     ld hl, SwordTable
-    call AddAToHL
-    ld a, [wPX]
+    rst AddAToHL
+    ldh a, [hPX]
     add [hl]
     ld [wSwordX], a
     inc hl
-    ld a, [wPY]
+    ldh a, [hPY]
     add [hl]
     ld [wSwordY], a
     inc hl
@@ -159,7 +135,7 @@ UpdateSword:
     ld [de], a
     ret
 
-; per wFacing (giu', su, destra, sinistra): dx, dy, tile, attributi
+; per hFacing (giu', su, destra, sinistra): dx, dy, tile, attributi
 SwordTable:
     db 0, 8, T_SWORD_V, $40
     db 0, -8, T_SWORD_V, 0
@@ -174,25 +150,25 @@ HurtPlayer:
 HurtBy:
     ld b, a
     ld a, INVULN_TIME
-    ld [wInvuln], a
-    ld a, [wHearts]
+    ldh [hInvuln], a
+    ldh a, [hHearts]
     sub b
     jr z, .dead
     jr c, .dead
-    ld [wHearts], a
+    ldh [hHearts], a
     ld a, SFX_HURT
-    call PlaySfx
+    rst PlaySfx
     jp DrawHUD
 .dead
     ld a, SFX_DEATH
-    call PlaySfx
+    rst PlaySfx
     xor a
-    ld [wHearts], a
+    ldh [hHearts], a
     inc a
     ld [wDead], a
     jp DrawHUD
 
-; Mostri in base al livello della stanza (wLevel, 1..100):
+; Mostri in base al livello della stanza (hLevel, 1..100):
 ;   numero     = 1 + (L >= 30) + (L >= 65) + 1 nelle stanze di castello
 ;   resistenza = 1 + L/20 colpi           (1..6)
 ;   forza      = 1 + L/34 mezzi cuori     (1..3)
@@ -200,7 +176,7 @@ SetupMonsters:
     call CurCellMask
     ld c, a
     inc c
-    ld a, [wLevel]
+    ldh a, [hLevel]
     cp 30
     jr c, .n
     inc c
@@ -208,19 +184,19 @@ SetupMonsters:
     jr c, .n
     inc c
 .n
-    ld a, [wLevel]
+    ldh a, [hLevel]
     ld b, 20
     call DivB
     inc a
     add a                   ; in mezzi cuori: 1 + L/20 colpi della spada base
     ld [wMonHP], a
-    ld a, [wLevel]
+    ldh a, [hLevel]
     ld b, 34
     call DivB
     inc a
     ld [wMonDmg], a
     ; di notte uno in piu'
-    ld a, [wPhase]
+    ldh a, [hPhase]
     cp PH_NIGHT
     jr nz, .day
     ld a, c
@@ -228,7 +204,7 @@ SetupMonsters:
     jr nc, .day
     inc c
 .day
-    ld a, [wBossT]
+    ldh a, [hBossT]
     and a
     jr z, .normal
     cp BT_MINI
@@ -266,12 +242,12 @@ UpdateMonsters:
 .loop
     call MonPtr
     push hl
-    ld de, wCur
+    ld de, hCur
     ld bc, MON_SIZE
     call Memcpy
     call UpdateMonster
     pop de
-    ld hl, wCur
+    ld hl, hCur
     ld bc, MON_SIZE
     call Memcpy
     call DrawMonster
@@ -289,7 +265,7 @@ MonPtr:
     jp AddAToHL
 
 UpdateMonster:
-    ld a, [wCState]
+    ldh a, [hCState]
     cp MS_ALIVE
     jr z, .alive
     cp MS_POOF
@@ -300,109 +276,109 @@ UpdateMonster:
     ld a, [wMonSlot]
     cp b
     ret nc
-    ld hl, wCTimer
+    ld hl, hCTimer
     dec [hl]
     ret nz
     jp MonSpawn
 .poof
-    ld hl, wCTimer
+    ld hl, hCTimer
     dec [hl]
     ret nz
     xor a
-    ld [wCState], a
+    ldh [hCState], a
     ld a, RESPAWN_TIME
-    ld [wCTimer], a
+    ldh [hCTimer], a
     ret
 .alive
-    ld a, [wCStun]
+    ldh a, [hCStun]
     and a
     jr z, .notStunned
     dec a
-    ld [wCStun], a
+    ldh [hCStun], a
 .notStunned
-    ld a, [wCAux]               ; attesa del lancio (scheletro)
+    ldh a, [hCAux]               ; attesa del lancio (scheletro)
     and a
     jr z, .noAux
     ld b, a
-    ld a, [wCType]
+    ldh a, [hCType]
     cp MT_SKEL
     jr nz, .noAux
     dec b
     ld a, b
-    ld [wCAux], a
+    ldh [hCAux], a
 .noAux
-    ld a, [wCTimer]             ; fermo (scheletro che lancia)
+    ldh a, [hCTimer]             ; fermo (scheletro che lancia)
     and a
     jr z, .free
     dec a
-    ld [wCTimer], a
+    ldh [hCTimer], a
     jr .checks
 .free
-    ld a, [wCType]
+    ldh a, [hCType]
     cp MT_BAT
     jr nz, .walker
     call MonMove
     call AtTarget
     jr nz, .checks
     ld a, 1
-    ld [wCSpd], a
+    ldh [hCSpd], a
     call BatTarget
     jr .checks
 .walker
     cp MT_SLIME
     jr nz, .move
-    ld a, [wCSpd]
+    ldh a, [hCSpd]
     dec a
     jr nz, .move                ; spinta: veloce
-    ld a, [wFrame]
+    ldh a, [hFrame]
     and 2
     jr nz, .arrived            ; meta' dei passi di un diavoletto
 .move
     call MonMove
 .arrived
     ; arrivato alla destinazione?
-    ld a, [wCX]
+    ldh a, [hCX]
     ld b, a
-    ld a, [wCTX]
+    ldh a, [hCTX]
     cp b
     jr nz, .checks
-    ld a, [wCY]
+    ldh a, [hCY]
     ld b, a
-    ld a, [wCTY]
+    ldh a, [hCTY]
     cp b
     jr nz, .checks
-    ld a, [wCX]
-    ld [wCPX], a
-    ld a, [wCY]
-    ld [wCPY], a
+    ldh a, [hCX]
+    ldh [hCPX], a
+    ldh a, [hCY]
+    ldh [hCPY], a
     ld a, 1
-    ld [wCSpd], a
-    ld a, [wCStun]
+    ldh [hCSpd], a
+    ldh a, [hCStun]
     and a
     jr nz, .checks
-    ld a, [wCType]
+    ldh a, [hCType]
     cp MT_SKEL
     call z, SkelThrow           ; nc: ha lanciato (resta fermo)
     call c, MonChooseDir
 .checks
     call MonSwordCheck
-    ld a, [wCState]
+    ldh a, [hCState]
     cp MS_ALIVE
     ret nz
     ; contatto con il giocatore
-    ld a, [wInvuln]
+    ldh a, [hInvuln]
     and a
     ret nz
-    ld a, [wCX]
+    ldh a, [hCX]
     ld b, a
-    ld a, [wPX]
+    ldh a, [hPX]
     sub b
     call Abs
     cp 6
     ret nc
-    ld a, [wCY]
+    ldh a, [hCY]
     ld b, a
-    ld a, [wPY]
+    ldh a, [hPY]
     sub b
     call Abs
     cp 6
@@ -425,27 +401,27 @@ Abs:
     inc a
     ret
 
-; Avvicina (wCX, wCY) a (wCTX, wCTY) di wCSpd pixel
+; Avvicina (hCX, hCY) a (hCTX, hCTY) di hCSpd pixel
 MonMove:
-    ld a, [wCSpd]
+    ldh a, [hCSpd]
     ld c, a
     ; a velocita' normale si muovono un frame si' e uno no (1/4 dell'omino)
     dec a
     jr nz, .go
-    ld a, [wFrame]
+    ldh a, [hFrame]
     and 1
     ret nz
 .go
-    ld a, [wCTX]
+    ldh a, [hCTX]
     ld b, a
-    ld a, [wCX]
+    ldh a, [hCX]
     call Approach
-    ld [wCX], a
-    ld a, [wCTY]
+    ldh [hCX], a
+    ldh a, [hCTY]
     ld b, a
-    ld a, [wCY]
+    ldh a, [hCY]
     call Approach
-    ld [wCY], a
+    ldh [hCY], a
     ret
 
 ; a = valore, b = destinazione, c = passo -> a. Usa d.
@@ -475,33 +451,33 @@ Approach:
     ret
 
 ; a = direzione -> carry se la tile in quella direzione non e' percorribile
-; da un mostro (fuori schermo, muro, cancello). Imposta wNTX/wNTY.
+; da un mostro (fuori schermo, muro, cancello). Imposta hNTX/hNTY.
 MonCanGo:
     push bc
     push de
     push hl
     ld hl, DirTable
     add a
-    call AddAToHL
-    ld a, [wCX]
+    rst AddAToHL
+    ldh a, [hCX]
     srl a
     srl a
     srl a
     add [hl]
-    ld [wNTX], a
+    ldh [hNTX], a
     cp MAZE_TW
     jr nc, .blocked
     inc hl
-    ld a, [wCY]
+    ldh a, [hCY]
     srl a
     srl a
     srl a
     add [hl]
-    ld [wNTY], a
+    ldh [hNTY], a
     cp MAZE_TH
     jr nc, .blocked
     call TileAtNT
-    call TileClass
+    rst TileClass
     cp TC_GATE_OPEN         ; solo pavimento (niente cancelli)
     ccf
     jr .done
@@ -522,7 +498,7 @@ DirTable:                   ; dx, dy per N, E, S, W
 ; a = direzione: come TryDirAny ma rifiuta l'inversione di marcia
 TryDir:
     ld b, a
-    ld a, [wCDir]
+    ldh a, [hCDir]
     xor 2
     cp b
     scf
@@ -536,39 +512,39 @@ TryDirAny:
     call MonCanGo
     ret c
     ld a, b
-    ld [wCDir], a
-    ld a, [wNTX]
+    ldh [hCDir], a
+    ldh a, [hNTX]
     add a
     add a
     add a
-    ld [wCTX], a
-    ld a, [wNTY]
+    ldh [hCTX], a
+    ldh a, [hNTY]
     add a
     add a
     add a
-    ld [wCTY], a
+    ldh [hCTY], a
     and a                   ; nc
     ret
 
 MonChooseDir:
-    call Rand
+    rst RstRand
     cp 160                  ; ~60%: insegue
     jr nc, .random
     ; distanze assolute e versi (le differenze possono superare 127)
-    ld a, [wCX]
+    ldh a, [hCX]
     ld b, a
-    ld a, [wPX]
+    ldh a, [hPX]
     call DiffAbs
     ld [wMdx], a
     sbc a                   ; $FF se il giocatore sta a sinistra
-    ld [wMsx], a
-    ld a, [wCY]
+    ldh [hMsx], a
+    ldh a, [hCY]
     ld b, a
-    ld a, [wPY]
+    ldh a, [hPY]
     call DiffAbs
     ld [wMdy], a
     sbc a
-    ld [wMsy], a
+    ldh [hMsy], a
     ld a, [wMdx]
     ld b, a
     ld a, [wMdy]
@@ -585,21 +561,21 @@ MonChooseDir:
     call .tryH
     ret nc
 .random
-    call Rand
+    rst RstRand
     and 3
-    ld [wMtmp], a
+    ldh [hMtmp], a
     ld c, 4
 .rl
-    ld a, [wMtmp]
+    ldh a, [hMtmp]
     call TryDir
     ret nc
-    ld a, [wMtmp]
+    ldh a, [hMtmp]
     inc a
     and 3
-    ld [wMtmp], a
+    ldh [hMtmp], a
     dec c
     jr nz, .rl
-    ld a, [wCDir]           ; vicolo cieco: torna indietro
+    ldh a, [hCDir]           ; vicolo cieco: torna indietro
     xor 2
     jp TryDirAny
 .tryH
@@ -607,7 +583,7 @@ MonChooseDir:
     and a
     scf
     ret z
-    ld a, [wMsx]
+    ldh a, [hMsx]
     and a
     ld a, 1                 ; E
     jp z, TryDir
@@ -618,7 +594,7 @@ MonChooseDir:
     and a
     scf
     ret z
-    ld a, [wMsy]
+    ldh a, [hMsy]
     and a
     ld a, 2                 ; S
     jp z, TryDir
@@ -627,86 +603,86 @@ MonChooseDir:
 
 ; Colpito dalla spada?
 MonSwordCheck:
-    ld a, [wSword]
+    ldh a, [hSword]
     and a
     ret z
-    ld a, [wCHit]
+    ldh a, [hCHit]
     and a
     ret nz
     ld a, [wSwordX]
     ld b, a
-    ld a, [wCX]
+    ldh a, [hCX]
     sub b
     call Abs
     cp 9
     ret nc
     ld a, [wSwordY]
     ld b, a
-    ld a, [wCY]
+    ldh a, [hCY]
     sub b
     call Abs
     cp 9
     ret nc
     ; colpito
     ld a, 1
-    ld [wCHit], a
+    ldh [hCHit], a
     ld a, [wSwordDmg]
     ld b, a
-    ld hl, wCHP
+    ld hl, hCHP
     ld a, [hl]
     sub b
     jr z, .slain
     jr c, .slain
     ld [hl], a
     ld a, SFX_HIT
-    call PlaySfx
+    rst PlaySfx
     jr .knock
 .slain
-    ld a, [wCType]
+    ldh a, [hCType]
     cp MT_SLIME
     jr nz, .poof
-    ld a, [wCAux]
+    ldh a, [hCAux]
     and a
     jr nz, .poof
     ld a, SFX_HIT
-    call PlaySfx
+    rst PlaySfx
     jp SlimeSplit
 .poof
     ld a, SFX_POOF
-    call PlaySfx
+    rst PlaySfx
     ld a, MS_POOF
-    ld [wCState], a
+    ldh [hCState], a
     ld a, POOF_TIME
-    ld [wCTimer], a
+    ldh [hCTimer], a
     ret
 .knock
     ; Spinta: il mostro va (veloce) verso la tile piu' lontana dal giocatore
     ; lungo la direzione del colpo, fra quella di partenza e quella di arrivo.
     ; Se e' fermo su una tile, prova a spostarlo di una tile.
     ld a, STUN_TIME
-    ld [wCStun], a
+    ldh [hCStun], a
     ld a, 2
-    ld [wCSpd], a
-    ld a, [wCType]
+    ldh [hCSpd], a
+    ldh a, [hCType]
     cp MT_BAT
     jp z, BatKnock
-    ld a, [wCX]
+    ldh a, [hCX]
     ld b, a
-    ld a, [wCTX]
+    ldh a, [hCTX]
     cp b
     jr nz, .moving
-    ld a, [wCY]
+    ldh a, [hCY]
     ld b, a
-    ld a, [wCTY]
+    ldh a, [hCTY]
     cp b
     jr nz, .moving
-    ld a, [wFacing]
+    ldh a, [hFacing]
     ld hl, FacingToDir
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl]
     jp TryDirAny
 .moving
-    ld a, [wFacing]
+    ldh a, [hFacing]
     and a
     jr z, .down
     dec a
@@ -714,40 +690,40 @@ MonSwordCheck:
     dec a
     jr z, .right
     ; sinistra: tiene la destinazione solo se sta piu' a sinistra
-    ld a, [wCPX]
+    ldh a, [hCPX]
     ld b, a
-    ld a, [wCTX]
+    ldh a, [hCTX]
     cp b
     ret c
     jr .usePrev
 .right
-    ld a, [wCTX]
+    ldh a, [hCTX]
     ld b, a
-    ld a, [wCPX]
+    ldh a, [hCPX]
     cp b
     ret c
     jr .usePrev
 .up
-    ld a, [wCPY]
+    ldh a, [hCPY]
     ld b, a
-    ld a, [wCTY]
+    ldh a, [hCTY]
     cp b
     ret c
     jr .usePrev
 .down
-    ld a, [wCTY]
+    ldh a, [hCTY]
     ld b, a
-    ld a, [wCPY]
+    ldh a, [hCPY]
     cp b
     ret c
 .usePrev
-    ld a, [wCPX]
-    ld [wCTX], a
-    ld a, [wCPY]
-    ld [wCTY], a
-    ld a, [wCDir]
+    ldh a, [hCPX]
+    ldh [hCTX], a
+    ldh a, [hCPY]
+    ldh [hCTY], a
+    ldh a, [hCDir]
     xor 2
-    ld [wCDir], a
+    ldh [hCDir], a
     ret
 
 FacingToDir:                ; giu', su, destra, sinistra -> S, N, E, W
@@ -758,25 +734,25 @@ MonSpawn:
     ld c, 8                 ; tentativi
 .try
     ld b, L2_W
-    call RandMod
+    rst RstRandMod
     swap a                  ; *16
     add 8                   ; centro cella: (2x+1)*8
-    ld [wCX], a
+    ldh [hCX], a
     ld b, L2_H
-    call RandMod
+    rst RstRandMod
     swap a
     add 8
-    ld [wCY], a
-    ld a, [wCX]
+    ldh [hCY], a
+    ldh a, [hCX]
     ld b, a
-    ld a, [wPX]
+    ldh a, [hPX]
     sub b
     call Abs
     cp 48
     jr nc, .ok
-    ld a, [wCY]
+    ldh a, [hCY]
     ld b, a
-    ld a, [wPY]
+    ldh a, [hPY]
     sub b
     call Abs
     cp 48
@@ -784,28 +760,28 @@ MonSpawn:
     dec c
     jr nz, .try
     ld a, SPAWN_DELAY       ; riprova piu' tardi
-    ld [wCTimer], a
+    ldh [hCTimer], a
     ret
 .ok
-    ld a, [wCX]
-    ld [wCTX], a
-    ld [wCPX], a
-    ld a, [wCY]
-    ld [wCTY], a
-    ld [wCPY], a
+    ldh a, [hCX]
+    ldh [hCTX], a
+    ldh [hCPX], a
+    ldh a, [hCY]
+    ldh [hCTY], a
+    ldh [hCPY], a
     ld a, MS_ALIVE
-    ld [wCState], a
+    ldh [hCState], a
     ld a, 1
-    ld [wCSpd], a
+    ldh [hCSpd], a
     xor a
-    ld [wCHit], a
-    ld [wCAux], a
-    ld [wCTimer], a
+    ldh [hCHit], a
+    ldh [hCAux], a
+    ldh [hCTimer], a
     call PickType
-    ld [wCType], a
+    ldh [hCType], a
     add SFX_CRY_DEVIL           ; il verso del mostro (MT_* nello stesso ordine)
-    call PlaySfx
-    ld a, [wCType]
+    rst PlaySfx
+    ldh a, [hCType]
     ld b, a
     ld a, [wMonHP]
     ld c, a
@@ -817,12 +793,12 @@ MonSpawn:
     inc c
 .hp
     ld a, c
-    ld [wCHP], a
+    ldh [hCHP], a
     ld a, 12                ; appena comparso resta fermo un attimo
-    ld [wCStun], a
-    call Rand
+    ldh [hCStun], a
+    rst RstRand
     and 3
-    ld [wCDir], a
+    ldh [hCDir], a
     ret
 
 ; Sprite del mostro corrente (slot wMonSlot)
@@ -832,8 +808,8 @@ DrawMonster:
     add a
     add a
     ld hl, wShadowOAM
-    call AddAToHL
-    ld a, [wCState]
+    rst AddAToHL
+    ldh a, [hCState]
     and a
     jr nz, .visible
     ld [hl], a
@@ -843,10 +819,10 @@ DrawMonster:
     ld b, T_POOF
     jr z, .tile
     ; lampeggia mentre e' stordito
-    ld a, [wCStun]
+    ldh a, [hCStun]
     and a
     jr z, .anim
-    ld a, [wFrame]
+    ldh a, [hFrame]
     and 2
     jr z, .anim
     xor a
@@ -854,11 +830,11 @@ DrawMonster:
     ret
 .anim
     push hl
-    ld a, [wCType]
+    ldh a, [hCType]
     add a
     ld hl, MonTileTab
-    call AddAToHL
-    ld a, [wFrame]
+    rst AddAToHL
+    ldh a, [hFrame]
     and [hl]                    ; bit del fotogramma
     jr z, .f0
     ld a, 1
@@ -866,10 +842,10 @@ DrawMonster:
     inc hl
     add [hl]
     ld b, a
-    ld a, [wCType]              ; melma piccola: due tile piu' avanti
+    ldh a, [hCType]              ; melma piccola: due tile piu' avanti
     cp MT_SLIME
     jr nz, .notSmall
-    ld a, [wCAux]
+    ldh a, [hCAux]
     and a
     jr z, .notSmall
     inc b
@@ -877,22 +853,22 @@ DrawMonster:
 .notSmall
     pop hl
 .tile
-    ld a, [wCY]
+    ldh a, [hCY]
     add 16
     ld [hl+], a
-    ld a, [wCX]
+    ldh a, [hCX]
     add 8 + 4
     ld [hl+], a
     ld a, b
     ld [hl+], a
-    ld a, [wCType]
+    ldh a, [hCType]
     cp MT_BAT
     ld a, 0                     ; i pipistrelli volano sopra
     jr z, .attr
     push bc
-    ld a, [wCX]
+    ldh a, [hCX]
     ld b, a
-    ld a, [wCY]
+    ldh a, [hCY]
     ld c, a
     push hl
     call SpritePri              ; dietro alle chiome degli alberi
@@ -902,7 +878,7 @@ DrawMonster:
     ld [hl], a
     ret
 
-; per tipo: bit di wFrame che alterna i fotogrammi, prima tile
+; per tipo: bit di hFrame che alterna i fotogrammi, prima tile
 MonTileTab:
     db 8, T_DEVIL
     db 4, T_BAT

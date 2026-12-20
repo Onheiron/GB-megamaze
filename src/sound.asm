@@ -87,15 +87,10 @@ PlayMusic::
     ld [wMusReq], a
     ret
 
-; a = effetto (SFX_*)
-PlaySfx::
-    inc a
-    ld [wSfxReq], a
-    ret
 
 ; Umore della musica dal livello e dall'ora (ogni frame: costa poco)
 UpdateMood::
-    ld a, [wLevel]
+    ldh a, [hLevel]
     ld b, 6
     call DivB
     cp 12
@@ -103,12 +98,12 @@ UpdateMood::
     ld a, 12
 .t
     ld [wTempoAdd], a
-    ld a, [wLevel]
+    ldh a, [hLevel]
     ld b, 25
     call DivB
     ld [wGTrans], a
     ; percussioni
-    ld a, [wLevel]
+    ldh a, [hLevel]
     ld c, 1
     cp 10
     jr c, .d
@@ -123,15 +118,15 @@ UpdateMood::
     ld c, 3
 .notBig
     xor a
-    ld [wNight], a
-    ld a, [wPhase]
+    ldh [hNight], a
+    ldh a, [hPhase]
     cp PH_NIGHT
     jr nz, .day
     ld a, [wCurSong]
     cp SONG_CASTLE
     jr nc, .day             ; il combattimento non si addormenta
     ld a, 1
-    ld [wNight], a
+    ldh [hNight], a
     ld c, 0
 .day
     ld a, c
@@ -140,15 +135,15 @@ UpdateMood::
 
 ; LoadScreen: il brano della stanza (boss, guardiano, castello o bioma)
 SelectMusic::
-    ld a, [wBossT]
+    ldh a, [hBossT]
     and a
     jr z, .noBoss
     cp BT_MINI
     ld b, SONG_GUARDIAN
     jr nc, .play
-    ld a, [wBossTh]             ; boss: il brano dipende dal tema
+    ldh a, [hBossTh]             ; boss: il brano dipende dal tema
     ld hl, BossSongTab
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl]
     add SONG_KING
     jp PlayMusic
@@ -169,7 +164,7 @@ NeutralMood::
     xor a
     ld [wTempoAdd], a
     ld [wGTrans], a
-    ld [wNight], a
+    ldh [hNight], a
     ld a, 3
     ld [wDrumMax], a
     ret
@@ -246,7 +241,7 @@ SoundTick:
     ld a, [wTempoAdd]
     add b
     ld b, a
-    ld a, [wNight]
+    ldh a, [hNight]
     and a
     jr z, .tempo
     ld a, b
@@ -412,7 +407,7 @@ PlayNote:
     ld a, [hl+]
     ldh [c], a              ; duty
     inc c
-    ld a, [wNight]
+    ldh a, [hNight]
     and a
     ld a, [hl]
     jr z, .env
@@ -450,7 +445,7 @@ PlayNote:
     call NoteFreq
     call InstPtr
     inc hl
-    ld a, [wNight]
+    ldh a, [hNight]
     and a
     ld a, [hl]
     jr z, .wvol
@@ -748,7 +743,6 @@ wSongTempo: ds 1
 wTempoAcc:  ds 1
 wTempoAdd:  ds 1
 wGTrans:    ds 1
-wNight:     ds 1
 wDrumMax:   ds 1
 wChans:     ds 4 * CH_SIZE
 wSc:                        ; canale corrente (copia)

@@ -10,7 +10,7 @@ make                      # rgbasm/rgblink/rgbfix nel PATH
 make RGBDS=/percorso/rgbds/   # oppure indicando la cartella di RGBDS
 ```
 
-Il risultato è `megamaze.gb`: 64 KB di ROM (4 banchi da 16 KB) con un header **MBC1+RAM+BATTERY** (8 KB di RAM con batteria per il salvataggio). Il codice sta nel banco fisso e nel banco 1, che resta sempre mappato a `$4000`; la musica sta nel banco 2, e solo l'interruzione del timer lo mappa per leggerla, poi rimette il banco attivo (`hCurBank`). Il banco 3 contiene la grafica dei boss: `MemcpyBank3` lo mappa solo per copiarla in VRAM a LCD spento, quando si entra nella stanza del boss. Si apre con qualsiasi emulatore (SameBoy, BGB, mGBA…), su una flash cart, o si scrive su una cartuccia MBC1 standard con RAM e batteria.
+Il risultato è `megamaze.gb`: 64 KB di ROM (4 banchi da 16 KB) con un header **MBC1+RAM+BATTERY** (8 KB di RAM con batteria per il salvataggio). Il codice sta nel banco fisso e nel banco 1, che resta sempre mappato a `$4000`; la musica sta nel banco 2, e solo l'interruzione del timer lo mappa per leggerla, poi rimette il banco attivo (`hCurBank`). Il banco 3 contiene tutta la grafica e i testi (vedi «Banchi, RAM e velocità»). Si apre con qualsiasi emulatore (SameBoy, BGB, mGBA…), su una flash cart, o si scrive su una cartuccia MBC1 standard con RAM e batteria.
 
 ### Grafica: i PNG di `gfx/`
 
@@ -121,6 +121,16 @@ Ogni labirinto è generato da un PRNG (xorshift16) inizializzato con un **hash d
 
 Il seme del mondo nasce dal tempo che il giocatore impiega a premere START, quindi ogni partita è diversa.
 
+### Banchi, RAM e velocità
+
+- **Banco 3: grafica e testi.** Tile base, sprite, font, set di gioco, biomi, piante (8 set), nemici, boss e tutte le stringhe stanno nel banco 3, così i banchi 0 e 1 restano al codice. Lo mappano solo routine in ROM0 (`Bank3`/`Bank1`, `MemcpyBank3`, `CopyTilesB3`, `PrintStr`), che rimettono il banco 1 prima di tornare. `hCurBank` dice all'audio quale banco rimettere dopo aver letto la musica nel banco 2. Le tabelle di puntatori ai testi restano accanto al codice che le legge.
+- Le **16 varianti con la riva** di acqua e lava non stanno in ROM: `GenLiquid` le calcola a LCD spento dalla tile base, come faceva lo script.
+- Il **posto del boss** negli sprite non si copia vuoto dalla ROM: lo riempie `PrepareBoss`.
+- **Pila da 256 byte** (`$DF00`-`$DFFF`): misurata in gioco (stanze, menu, boss, generazione del mondo) non supera i 60 byte.
+- **Variabili calde in HRAM.** Le ~55 variabili più usate (posizione dell'omino e della stanza, boss, terreno, cuori…) e il mostro corrente (`hCur`, un blocco unico che si copia da e verso gli slot) stanno in HRAM: `ldh` costa un byte e un ciclo in meno di `ld`.
+- **Vettori RST** per le routine più chiamate: `TileClass` ($00), `AddAToHL` ($08), `RandMod` ($10), `PrintStr` ($18), `Rand` ($20), `PlaySfx` ($28), `BufAddr` ($30). `rst` è un byte invece di tre; le routine corte stanno intere nel vettore, le altre ci saltano. Il $38 resta libero (è quello che esegue il byte $FF).
+- **Terreno davanti ai castelli.** La potatura dello scheletro usa una coda (gradi e coda in `wQueue`, libera mentre si dipinge il terreno) invece di ripassare tutte le celle; il risultato non dipende dall'ordine, quindi le stanze sono identiche a prima. `Featured` calcola l'indirizzo della tile una volta sola e poi si sposta ai vicini.
+
 ### Eller in O(larghezza)
 
 Con 100 colonne il `GenEller` delle schermate (un identificatore di insieme per colonna, unioni che rinominano tutta la riga) costerebbe O(W²) per riga. `GenWorld` usa la variante a liste: le celle di uno stesso insieme formano una lista circolare (`L[x]`, `R[x]`, due tabelle allineate a 256 byte). Gli insiemi di una riga non si incrociano mai (il labirinto è planare), quindi x e x+1 sono nello stesso insieme solo se `R[x] = x+1`. Unire due insiemi e togliere una cella dal suo sono quattro scritture. Per ogni cella:
@@ -148,7 +158,7 @@ Il centro sta fra 3 e 96, quindi attorno a ogni castello c'è sempre almeno un g
 
 **Connettività.** Un labirinto perfetto ha un solo percorso fra due stanze: chiudere un castello taglierebbe fuori tutto ciò che si raggiunge solo attraversandolo. Per questo in `GenWorld` le stanze dei castelli sono **buchi**: non si uniscono a nessuno e nessuno scende in loro, e l'albero copre solo le 9.750 stanze esterne, connesse anche con tutti i castelli chiusi. L'unico caso delicato è una cella sopra un castello che è l'ultima del suo insieme: non può scendere, quindi si unisce per forza alla cella a destra. La catena finisce sempre alla colonna dopo il castello, che può scendere, perché i castelli sono lontani fra loro.
 
-Poi `CarveCastles` dà a ogni castello un suo labirinto 5×5 (Eller) e due **ingressi** su due lati diversi, in posizioni casuali ma non negli angoli. Lo stato è solo un contatore (`wKeys`, castelli conquistati): si ha l'oggetto del terreno del castello *k* se `k ≤ wKeys`. `CastleAt` dice in quale castello sta una stanza confrontandola con i 10 centri (20 byte).
+Poi `CarveCastles` dà a ogni castello un suo labirinto 5×5 (Eller) e due **ingressi** su due lati diversi, in posizioni casuali ma non negli angoli. Lo stato è solo un contatore (`hKeys`, castelli conquistati): si ha l'oggetto del terreno del castello *k* se `k ≤ hKeys`. `CastleAt` dice in quale castello sta una stanza confrontandola con i 10 centri (20 byte).
 
 ### Livelli
 
@@ -225,7 +235,7 @@ Il boss ha il tema del terreno del suo castello, quindi l'ordine dei boss cambia
 | rovi | **albero** | lentissimo, ma spara semi di continuo |
 | palude | **rospo** | salta; evoca melme; sconfitto si divide in due |
 
-Nove boss da 16 tile (quattro fotogrammi, uno ogni 16 frame) più il proiettile non stanno tutti nella VRAM degli sprite: c'è un solo posto da 17 tile, e la grafica del boss si copia lì dal banco 3 entrando nell'arena, a LCD spento. I guardiani delle radure usano lo stesso posto e restano a 2 fotogrammi. I brani di combattimento sono tre, assegnati ai temi.
+Nove boss da 16 tile (quattro fotogrammi, uno ogni 16 frame) più il proiettile non stanno tutti nella VRAM degli sprite: c'è un solo posto da 17 tile, e la grafica del boss si copia lì dal banco 3 entrando nell'arena, a LCD spento. I guardiani delle radure hanno tile proprie e restano a 2 fotogrammi. I brani di combattimento sono tre, assegnati ai temi.
 
 Morendo nella stanza il boss ricomincia con la salute piena. I boss sconfitti sono bit salvati nella RAM della cartuccia (due byte).
 
@@ -349,6 +359,7 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 - `src/items.asm`: strumenti, forzieri, massi, pozioni, pietre sacre, zaino
 - `src/lights.asm`: lampioni, fuochi, luce fissa di notte
 - `src/plants.asm`: piante animate e stagionali (copia delle tile nel VBlank)
+- `src/text.asm`: tutti i testi, nel banco 3 (si leggono con `PrintStr`)
 - `src/enemies.asm`: pipistrello, melma, scheletro, ossi; `tools/gen_enemies.py` genera `src/enemies.inc` (sprite di nemici, icone degli oggetti, i nove boss)
 - `src/boss.asm`: arena, i nove boss a tema, guardiani delle radure
 - `src/tele.asm`: pietre del teletrasporto e il loro menu

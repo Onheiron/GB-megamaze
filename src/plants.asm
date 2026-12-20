@@ -90,7 +90,7 @@ PlantGroup:
     add c                       ; stagione * 2 + fotogramma
     add a
     ld hl, PlantSets
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl+]
     ld h, [hl]
     ld l, a
@@ -101,7 +101,7 @@ PlantGroup:
     add a
     add e
     swap a                      ; * 48: tre tile
-    call AddAToHL
+    rst AddAToHL
     ld a, [wPlantG]
     ld de, PlantBiomes
     add e
@@ -115,18 +115,8 @@ PlantGroup:
     ld e, a
     ld d, HIGH(_VRAM + T_BFLOOR_OV * 16)
     ASSERT LOW(_VRAM + T_BFLOOR_OV * 16) + (NUM_BIOMES - 1) * 16 < 256
-    call .copy                  ; pavimento + cima
-    call .next
-    call .copy                  ; muro
-    call .next
-    jr .copy                    ; muro + cima
-.next
-    ld a, e
-    add 10 * 16 - 16            ; lo stesso bioma nel gruppo di tile dopo
-    ld e, a
-    ret nc
-    inc d
-    ret
+    ld bc, 3 << 8 | (10 * 16 - 16)  ; lo stesso bioma nei due gruppi di tile dopo
+    jp CopyTilesB3              ; pavimento + cima, muro, muro + cima
 .giant
     sub NUM_PLANTS
     swap a
@@ -143,20 +133,8 @@ PlantGroup:
     jr z, .four
     ld de, _BGLO + T_BIGSHROOM * 16
 .four
-    call .copy
-    call .copy
-    call .copy
-.copy
-    REPT 16
-    ld a, [hl+]
-    ld [de], a
-    inc e                       ; dentro una tile: niente riporto
-    ENDR
-    ld a, e
-    and a
-    ret nz
-    inc d                       ; fine pagina
-    ret
+    ld bc, 4 << 8
+    jp CopyTilesB3
 
 PlantSets:
     FOR S, 8

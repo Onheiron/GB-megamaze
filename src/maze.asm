@@ -36,8 +36,6 @@ wWorldSeed:: ds 2
 wRng:        ds 2
 wL2::        ds L2_W * L2_H      ; schermata corrente
 ; parametri di GenEller / OpenBorders
-wMW:         ds 1
-wMH:         ds 1
 wMazePtr:    ds 2
 wRowPtr:     ds 2
 wRowsLeft:   ds 1
@@ -45,14 +43,11 @@ wLast:       ds 1
 wNextSet:    ds 1
 wSets:       ds 10
 wDown:       ds 10
-wPBits:      ds 1   ; bit della cella "genitore"
 wEX:         ds 1   ; coordinate della cella genitore nella griglia globale
 wEY:         ds 1
 wETagE:      ds 1
 wETagS:      ds 1
 ; posizione del giocatore
-wGX::        ds 1   ; stanza nel mondo (0..99)
-wGY::        ds 1
 ; generazione del mondo
 wEllY:       ds 1
 wEPtr:       ds 2
@@ -116,7 +111,7 @@ Rand:
 
 ; RandMod: b = n (>0) -> a in 0..n-1
 RandMod:
-    call Rand
+    rst RstRand
 .loop
     cp b
     ret c
@@ -188,7 +183,7 @@ SetMazePtr:
     ret
 
 ; =============================================================================
-; GenEller: genera un labirinto perfetto wMW x wMH in [wMazePtr]
+; GenEller: genera un labirinto perfetto hMW x hMH in [wMazePtr]
 ; usando l'algoritmo di Eller (una riga alla volta, insiemi per colonna).
 ; Il PRNG deve essere gia' inizializzato.
 ; =============================================================================
@@ -198,10 +193,10 @@ GenEller:
     ld l, a
     ld a, [wMazePtr+1]
     ld h, a
-    ld a, [wMH]
+    ldh a, [hMH]
     ld b, a
 .clrRow
-    ld a, [wMW]
+    ldh a, [hMW]
     ld c, a
     xor a
 .clrCol
@@ -215,7 +210,7 @@ GenEller:
     xor a
     ld [wNextSet], a
     ld hl, wSets
-    ld a, [wMW]
+    ldh a, [hMW]
     ld c, a
 .initSets
     ld a, [wNextSet]
@@ -229,7 +224,7 @@ GenEller:
     ld [wRowPtr], a
     ld a, [wMazePtr+1]
     ld [wRowPtr+1], a
-    ld a, [wMH]
+    ldh a, [hMH]
     ld [wRowsLeft], a
 
 .row
@@ -253,7 +248,7 @@ GenEller:
     ld l, a
     ld a, [wRowPtr+1]
     ld h, a
-    ld a, [wMW]
+    ldh a, [hMW]
     add l
     ld l, a
     adc h
@@ -270,7 +265,7 @@ GenEller:
 ; Unisce casualmente celle adiacenti di insiemi diversi (sull'ultima riga
 ; le unisce tutte, cosi' il labirinto resta connesso).
 EllerJoinRow:
-    ld a, [wMW]
+    ldh a, [hMW]
     dec a
     ret z
     ld c, a
@@ -289,7 +284,7 @@ EllerJoinRow:
     ld a, [wLast]
     and a
     jr nz, .join
-    call Rand
+    rst RstRand
     and 1
     jr z, .next
 .join
@@ -312,7 +307,7 @@ MergeSets:
     push bc
     push de
     ld d, a
-    ld a, [wMW]
+    ldh a, [hMW]
     ld c, a
     ld hl, wSets
 .l
@@ -331,18 +326,18 @@ MergeSets:
 ; Connessioni verticali: ogni insieme scende almeno una volta.
 EllerDown:
     ; 1) scelte casuali
-    ld a, [wMW]
+    ldh a, [hMW]
     ld c, a
     ld hl, wDown
 .rnd
-    call Rand
+    rst RstRand
     and 1
     ld [hl+], a
     dec c
     jr nz, .rnd
 
     ; 2) garantisci almeno una discesa per insieme
-    ld a, [wMW]
+    ldh a, [hMW]
     ld c, a
     ld de, wSets
     ld hl, wDown
@@ -352,7 +347,7 @@ EllerDown:
     push bc
     ld a, [de]
     ld b, a             ; insieme da verificare
-    ld a, [wMW]
+    ldh a, [hMW]
     ld c, a
     ld de, wSets
     ld hl, wDown
@@ -389,7 +384,7 @@ EllerDown:
     ld a, [wRowPtr+1]
     ld h, a
     ld de, wDown
-    ld a, [wMW]
+    ldh a, [hMW]
     ld c, a
 .apply
     ld a, [de]
@@ -397,7 +392,7 @@ EllerDown:
     jr z, .applyNext
     set 2, [hl]         ; S
     push hl
-    ld a, [wMW]
+    ldh a, [hMW]
     add l
     ld l, a
     adc h
@@ -414,7 +409,7 @@ EllerDown:
     ; 4) chi non scende riceve un insieme nuovo
     ld hl, wSets
     ld de, wDown
-    ld a, [wMW]
+    ldh a, [hMW]
     ld c, a
 .newSets
     ld a, [de]
@@ -448,25 +443,25 @@ EdgePos:
     ld a, e
     sub 2
     ld b, a
-    call RandMod
+    rst RstRandMod
     inc a
     ret
 
-; ChildCell: b = y, c = x -> hl = &cella in [wMazePtr] (larghezza wMW)
+; ChildCell: b = y, c = x -> hl = &cella in [wMazePtr] (larghezza hMW)
 ChildCell:
     ld a, [wMazePtr]
     ld l, a
     ld a, [wMazePtr+1]
     ld h, a
-    ld a, [wMW]
+    ldh a, [hMW]
     ld e, a
     jp CellAddr
 
-; Apre il bordo del labirinto figlio (wMW x wMH in [wMazePtr]) sui lati
-; dove la cella genitore (wPBits, coordinate globali wEX/wEY) e' aperta.
+; Apre il bordo del labirinto figlio (hMW x hMH in [wMazePtr]) sui lati
+; dove la cella genitore (hPBits, coordinate globali wEX/wEY) e' aperta.
 OpenBorders:
     ; --- Nord: lato S della cella (x, y-1)
-    ld a, [wPBits]
+    ldh a, [hPBits]
     bit 0, a
     jr z, .noN
     ld a, [wETagS]
@@ -476,7 +471,7 @@ OpenBorders:
     ld a, [wEY]
     dec a
     ld d, a
-    ld a, [wMW]
+    ldh a, [hMW]
     ld e, a
     call EdgePos
     ld c, a
@@ -485,7 +480,7 @@ OpenBorders:
     set 0, [hl]
 .noN
     ; --- Sud: lato S della cella (x, y)
-    ld a, [wPBits]
+    ldh a, [hPBits]
     bit 2, a
     jr z, .noS
     ld a, [wETagS]
@@ -494,18 +489,18 @@ OpenBorders:
     ld c, a
     ld a, [wEY]
     ld d, a
-    ld a, [wMW]
+    ldh a, [hMW]
     ld e, a
     call EdgePos
     ld c, a
-    ld a, [wMH]
+    ldh a, [hMH]
     dec a
     ld b, a
     call ChildCell
     set 2, [hl]
 .noS
     ; --- Ovest: lato E della cella (x-1, y)
-    ld a, [wPBits]
+    ldh a, [hPBits]
     bit 3, a
     jr z, .noW
     ld a, [wETagE]
@@ -515,7 +510,7 @@ OpenBorders:
     ld c, a
     ld a, [wEY]
     ld d, a
-    ld a, [wMH]
+    ldh a, [hMH]
     ld e, a
     call EdgePos
     ld b, a
@@ -524,7 +519,7 @@ OpenBorders:
     set 3, [hl]
 .noW
     ; --- Est: lato E della cella (x, y)
-    ld a, [wPBits]
+    ldh a, [hPBits]
     bit 1, a
     jr z, .noE
     ld a, [wETagE]
@@ -533,11 +528,11 @@ OpenBorders:
     ld c, a
     ld a, [wEY]
     ld d, a
-    ld a, [wMH]
+    ldh a, [hMH]
     ld e, a
     call EdgePos
     ld b, a
-    ld a, [wMW]
+    ldh a, [hMW]
     dec a
     ld c, a
     call ChildCell
@@ -637,7 +632,7 @@ GenWorld:
     ldh a, [hRBits]         ; bit casuale (7 per ogni Rand)
     srl a
     jr nz, .rb1
-    call Rand
+    rst RstRand
     scf
     rra
 .rb1
@@ -673,7 +668,7 @@ GenWorld:
     ldh a, [hRBits]         ; bit casuale (7 per ogni Rand)
     srl a
     jr nz, .rb2
-    call Rand
+    rst RstRand
     scf
     rra
 .rb2
@@ -919,52 +914,52 @@ WorldCell::
     ret
 
 ; =============================================================================
-; La schermata (wGX, wGY)
+; La schermata (hGX, hGY)
 ; =============================================================================
 GenScreen:
-    ld a, [wGX]
+    ldh a, [hGX]
     ld b, a
-    ld a, [wGY]
+    ldh a, [hGY]
     ld c, a
     call CastleAt           ; castle.asm
-    ld [wCurCastle], a
+    ldh [hCurCastle], a
     cp $FF
     jr z, .noCastle
     add a
     ld hl, wCastleG
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl+]
     ld [wCastleCX], a
     ld a, [hl]
     ld [wCastleCY], a
 .noCastle
     ld b, TAG_L2
-    ld a, [wGX]
+    ldh a, [hGX]
     ld c, a
-    ld a, [wGY]
+    ldh a, [hGY]
     ld d, a
     call SeedRng
     ld a, L2_W
-    ld [wMW], a
+    ldh [hMW], a
     ld a, L2_H
-    ld [wMH], a
+    ldh [hMH], a
     ld hl, wL2
     call SetMazePtr
     call GenEller
 
-    ld a, [wGX]
+    ldh a, [hGX]
     ld b, a
     ld [wEX], a
-    ld a, [wGY]
+    ldh a, [hGY]
     ld c, a
     ld [wEY], a
     call WorldCell
-    ld [wPBits], a
+    ldh [hPBits], a
     ld a, TAG_E2E
     ld [wETagE], a
     ld a, TAG_E2S
     ld [wETagS], a
-    ; wMazePtr/wMW/wMH puntano ancora a wL2
+    ; wMazePtr/hMW/hMH puntano ancora a wL2
     call OpenBorders
     call ComputeLevel       ; level.asm
     jp SetupTerrain         ; terrain.asm

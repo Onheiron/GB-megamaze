@@ -1,4 +1,4 @@
-; Strumenti (bit di wTools)
+; Strumenti (bit di hTools)
 DEF TOOLB_LANTERN EQU 0     ; lanterna: di notte la luce arriva piu' lontano
 DEF TOOLB_RAFT    EQU 1     ; zattera: si cammina sull'acqua
 DEF TOOLB_PICK    EQU 2     ; piccone: rompe i massi
@@ -40,27 +40,27 @@ SECTION "Save code", ROM0
 SaveFields:
     dw wWorldSeed
     db 2
-    dw wGX
+    dw hGX
     db 1
-    dw wGY
+    dw hGY
     db 1
     dw wEntryPX
     db 1
     dw wEntryPY
     db 1
-    dw wKeys
+    dw hKeys
     db 1
-    dw wHearts
+    dw hHearts
     db 1
-    dw wTools
+    dw hTools
     db 1
-    dw wPotions
+    dw hPotions
     db 1
     dw wBItem
     db 1
     dw wClock
     db 2
-    dw wMaxHP
+    dw hMaxHP
     db 1
     dw wSwordDmg
     db 1
@@ -233,9 +233,9 @@ ChestBit:
     ld de, SAVE_CHESTS
 ; de = base del registro -> hl = byte in SRAM, a = maschera della stanza
 RoomBit::
-    ld a, [wGX]
+    ldh a, [hGX]
     ld b, a
-    ld a, [wGY]
+    ldh a, [hGY]
     ld c, a
     jp GridBit
 
@@ -273,7 +273,5 @@ MarkChestOpened:
 
 SECTION "Save vars", WRAM0
 wSvPtr:   ds 2
-wTools::  ds 1      ; strumenti posseduti (bit TOOLB_*)
-wPotions:: ds 1     ; pozioni nello zaino
 wBItem::  ds 1      ; oggetto assegnato a B (ITEM_B_*)
 wClock::  ds 2      ; ora del giorno (vedi daynight.asm)

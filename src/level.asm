@@ -22,7 +22,6 @@ DEF LCUT_SHIFT EQU 2     ; taglio: contano le ancore con e_j < 4 * e1
 DEF NUM_ANCH   EQU NUM_CASTLES
 
 SECTION "Level vars", WRAM0
-wLevel::    ds 1
 wE1:        ds 2
 wSW:        ds 3
 wSWL:       ds 3
@@ -84,7 +83,7 @@ StoreE:
     ld hl, wEBuf
     ld a, c
     add a
-    call AddAToHL
+    rst AddAToHL
     pop de
     ld a, e
     ld [hl+], a
@@ -107,13 +106,13 @@ StoreE:
     pop hl
     ret
 
-; Livello della stanza (wGX, wGY) -> wLevel. Richiede wCurCastle.
+; Livello della stanza (hGX, hGY) -> hLevel. Richiede hCurCastle.
 ComputeLevel:
-    ld a, [wCurCastle]
+    ldh a, [hCurCastle]
     cp $FF
     jr z, .field
     call CastleLevel
-    ld [wLevel], a
+    ldh [hLevel], a
     ret
 .field
     ld a, $FF
@@ -125,7 +124,7 @@ ComputeLevel:
 .loop
     ld a, [hl+]
     ld b, a
-    ld a, [wGX]
+    ldh a, [hGX]
     sub b
     jr nc, .dx
     cpl
@@ -134,7 +133,7 @@ ComputeLevel:
     ld d, a
     ld a, [hl+]
     ld b, a
-    ld a, [wGY]
+    ldh a, [hGY]
     sub b
     jr nc, .dy
     cpl
@@ -287,7 +286,7 @@ ComputeLevel:
     jr .div
 .done
     ld a, c
-    ld [wLevel], a
+    ldh [hLevel], a
     ret
 
 ; wDvd (24 bit) / de (16 bit, > 0) -> quoziente in wDvd. Usa a, bc, hl.

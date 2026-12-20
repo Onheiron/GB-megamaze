@@ -46,8 +46,10 @@ DEF TREE_TRIES  EQU 4
 DEF GRID_N      EQU BUF_W * BUF_ROWS ; 576
 DEF DISC_EXT    EQU 6               ; raggio massimo di un disco, rumore compreso
 
-SECTION "Stack", WRAMX[$DC00]
-    ds $400                 ; pila del gioco (sp = $E000) e dei test
+; Misurata: in gioco (generazione delle stanze, boss, menu) la pila non scende
+; sotto i 100 byte; 256 lasciano margine.
+SECTION "Stack", WRAMX[$DF00]
+    ds $100                 ; pila del gioco (sp = $E000) e dei test
 
 SECTION "Feature work", WRAMX
 wFeat::     ds 19 * 32              ; macchie, con un bordo di una tile attorno
@@ -70,8 +72,6 @@ wFCY1:      ds 1
 wFType:     ds 1
 wFR:        ds 6                    ; ox, oy, r1, d2x, d2y, r2
 wFSide:     ds 1                    ; lati verso un castello (N=1 E=2 S=4 W=8)
-wFX:        ds 1
-wFY:        ds 1
 wFVal:      ds 1
 wFH:        ds 1
 wQHead:     ds 2
@@ -118,19 +118,19 @@ DivHL8:
     ret
 
 ; -----------------------------------------------------------------------------
-; Macchie che possono toccare la stanza (wGX, wGY) -> wBlobs, poi wFeat
+; Macchie che possono toccare la stanza (hGX, hGY) -> wBlobs, poi wFeat
 ; -----------------------------------------------------------------------------
 FindFeatures::
     xor a
     ld [wBlobN], a
-    ld a, [wGX]
+    ldh a, [hGX]
     ld b, MAZE_TW
     call Mul8
     ld a, l
     ld [wX0], a
     ld a, h
     ld [wX0+1], a
-    ld a, [wGY]
+    ldh a, [hGY]
     ld b, MAZE_TH
     call Mul8
     ld a, l
@@ -212,32 +212,32 @@ TryBlob:
     ld d, a
     ld b, TAG_FEAT
     call SeedRng
-    call Rand
+    rst RstRand
     cp FEAT_P
     ret nc
-    call Rand
+    rst RstRand
     and 1
     inc a
     ld [wFType], a
     ld hl, wFR
     ld b, FCELL_W
-    call RandMod
+    rst RstRandMod
     ld [hl+], a             ; ox
     ld b, FCELL_H
-    call RandMod
+    rst RstRandMod
     ld [hl+], a             ; oy
     ld b, 4
-    call RandMod
+    rst RstRandMod
     add 3
     ld [hl+], a             ; r1 = 3..6
     ld b, 9
-    call RandMod
+    rst RstRandMod
     ld [hl+], a             ; d2x
     ld b, 9
-    call RandMod
+    rst RstRandMod
     ld [hl+], a             ; d2y
     ld b, 4
-    call RandMod
+    rst RstRandMod
     add 2
     ld [hl], a              ; r2 = 2..5
     ; relx = cx * 38 + ox - X0 + FREACH, deve stare in 0 .. 18 + 2*FREACH
@@ -245,7 +245,7 @@ TryBlob:
     ld b, FCELL_W
     call Mul8
     ld a, [wFR]
-    call AddAToHL
+    rst AddAToHL
     ld a, [wX0]
     ld e, a
     ld a, [wX0+1]
@@ -265,13 +265,13 @@ TryBlob:
     cp MAZE_TW + 2 * FREACH
     ret nc
     add FOFS - FREACH
-    ld [wFX], a             ; c1x + FOFS
+    ldh [hFX], a             ; c1x + FOFS
     ; rely
     ld a, [wFCY]
     ld b, FCELL_H
     call Mul8
     ld a, [wFR+1]
-    call AddAToHL
+    rst AddAToHL
     ld a, [wY0]
     ld e, a
     ld a, [wY0+1]
@@ -291,7 +291,7 @@ TryBlob:
     cp MAZE_TH + 2 * FREACH
     ret nc
     add FOFS - FREACH
-    ld [wFY], a
+    ldh [hFY], a
     ; salva la macchia
     ld a, [wBlobN]
     cp MAX_BLOBS
@@ -305,12 +305,12 @@ TryBlob:
     add a
     sub c                   ; * 7
     ld hl, wBlobs
-    call AddAToHL
+    rst AddAToHL
     ld a, [wFType]
     ld [hl+], a
-    ld a, [wFX]
+    ldh a, [hFX]
     ld [hl+], a
-    ld a, [wFY]
+    ldh a, [hFY]
     ld [hl+], a
     ld a, [wFR+2]
     ld e, a
@@ -318,13 +318,13 @@ TryBlob:
     ld [hl+], a
     ld a, [wFR+3]
     ld b, a
-    ld a, [wFX]
+    ldh a, [hFX]
     add b
     sub 4
     ld [hl+], a
     ld a, [wFR+4]
     ld b, a
-    ld a, [wFY]
+    ldh a, [hFY]
     add b
     sub 4
     ld [hl+], a
@@ -361,14 +361,14 @@ BuildFeatMap:
     ; rumore del bordo: hash delle coordinate globali basse, per ogni tile
     ld de, wNoise
     xor a
-    ld [wFY], a
+    ldh [hFY], a
 .nrow
     xor a
-    ld [wFX], a
+    ldh [hFX], a
 .ncol
     ld a, [wX0]
     ld b, a
-    ld a, [wFX]
+    ldh a, [hFX]
     add b
     dec a
     ld l, a
@@ -376,7 +376,7 @@ BuildFeatMap:
     ld b, [hl]
     ld a, [wY0]
     ld c, a
-    ld a, [wFY]
+    ldh a, [hFY]
     add c
     dec a
     add b
@@ -385,7 +385,7 @@ BuildFeatMap:
     and 3
     ld [de], a
     inc de
-    ld hl, wFX
+    ld hl, hFX
     inc [hl]
     ld a, [hl]
     cp MAZE_TW + 2
@@ -396,7 +396,7 @@ BuildFeatMap:
     jr nc, .nnc
     inc d
 .nnc
-    ld hl, wFY
+    ld hl, hFY
     inc [hl]
     ld a, [hl]
     cp MAZE_TH + 2
@@ -451,7 +451,7 @@ PaintDisc:
     jr nc, .y0
     ld a, PX_LO
 .y0
-    ld [wFY], a
+    ldh [hFY], a
     ld a, [wDCY]
     add DISC_EXT
     cp PY_HI + 1
@@ -460,13 +460,13 @@ PaintDisc:
 .y1
     ld [wDY1], a
     ld b, a
-    ld a, [wFY]
+    ldh a, [hFY]
     cp b
     jr z, .row
     jr nc, .out
 .row
     ; dy^2
-    ld a, [wFY]
+    ldh a, [hFY]
     ld hl, wDCY
     sub [hl]
     jr nc, .dyp
@@ -474,11 +474,11 @@ PaintDisc:
     inc a
 .dyp
     ld hl, SqTable
-    call AddAToHL
+    rst AddAToHL
     ld a, [hl]
     ld [wDDY2], a
-    ; puntatori in wFeat e wNoise per (wDX0, wFY)
-    ld a, [wFY]
+    ; puntatori in wFeat e wNoise per (wDX0, hFY)
+    ldh a, [hFY]
     sub PX_LO
     ld l, a
     ld h, 0
@@ -489,7 +489,7 @@ PaintDisc:
     add hl, hl
     ld a, [wDX0]
     sub PX_LO
-    call AddAToHL
+    rst AddAToHL
     ld d, h
     ld e, l
     ld bc, wNoise
@@ -512,7 +512,7 @@ PaintDisc:
 .dxp
     push hl
     ld hl, SqTable
-    call AddAToHL
+    rst AddAToHL
     ld a, [wDDY2]
     add [hl]
     ld b, a                 ; d^2
@@ -539,11 +539,11 @@ PaintDisc:
 .rowEnd
     ld a, [wDY1]
     ld b, a
-    ld a, [wFY]
+    ldh a, [hFY]
     cp b
     jr z, .out
     inc a
-    ld [wFY], a
+    ldh [hFY], a
     jr .row
 .out
     pop hl
@@ -557,9 +557,9 @@ ApplyFeatures::
     ld [wHasLake], a
     ld [wHasClear], a
     ; niente macchie nei castelli e nella stanza di partenza
-    ld a, [wGX]
+    ldh a, [hGX]
     ld b, a
-    ld a, [wGY]
+    ldh a, [hGY]
     or b
     jr z, .none
     call CurCellMask
@@ -572,9 +572,9 @@ ApplyFeatures::
     jp Memset
 .notCastle
     ; lati verso stanze di castello
-    ld a, [wGX]
+    ldh a, [hGX]
     ld b, a
-    ld a, [wGY]
+    ldh a, [hGY]
     ld c, a
     ld e, 0                 ; bit dei lati
     dec c
@@ -611,10 +611,10 @@ ApplyFeatures::
     ld hl, wBGBuf
     ld de, wFeat + 32 + 1
     xor a
-    ld [wFY], a
+    ldh [hFY], a
 .row
     xor a
-    ld [wFX], a
+    ldh [hFX], a
 .col
     ld a, [de]
     and a
@@ -688,9 +688,9 @@ ApplyFeatures::
 .next
     inc hl
     inc de
-    ld a, [wFX]
+    ldh a, [hFX]
     inc a
-    ld [wFX], a
+    ldh [hFX], a
     cp MAZE_TW
     jr nz, .col
     ld a, l
@@ -705,17 +705,17 @@ ApplyFeatures::
     jr nc, .nc2
     inc d
 .nc2
-    ld a, [wFY]
+    ldh a, [hFY]
     inc a
-    ld [wFY], a
+    ldh [hFY], a
     cp MAZE_TH
     jp nz, .row
     ret
 
-; (wFX, wFY) -> a = lati della stanza su cui sta la tile (N=1 E=2 S=4 W=8)
+; (hFX, hFY) -> a = lati della stanza su cui sta la tile (N=1 E=2 S=4 W=8)
 BorderSide:
     ld b, 0
-    ld a, [wFY]
+    ldh a, [hFY]
     and a
     jr nz, .s
     set 0, b
@@ -724,7 +724,7 @@ BorderSide:
     jr nz, .w
     set 2, b
 .w
-    ld a, [wFX]
+    ldh a, [hFX]
     and a
     jr nz, .e
     set 3, b
@@ -743,10 +743,10 @@ BorderSide:
 AutotileWater::
     ld hl, wBGBuf
     xor a
-    ld [wFY], a
+    ldh [hFY], a
 .row
     xor a
-    ld [wFX], a
+    ldh [hFX], a
 .col
     ld a, [hl]
     cp RAW_WATER
@@ -754,7 +754,7 @@ AutotileWater::
     ld c, 0                 ; lati con la riva
     ; N
     push hl
-    ld a, [wFY]
+    ldh a, [hFY]
     and a
     jr z, .nOut
     ld de, -BUF_W
@@ -762,7 +762,7 @@ AutotileWater::
     call IsWaterTile
     jr .nDone
 .nOut
-    ld a, [wFX]
+    ldh a, [hFX]
     inc a                   ; wFeat riga 0 (y = -1), colonna x+1
     ld e, a
     ld d, 0
@@ -774,7 +774,7 @@ AutotileWater::
 .n1
     ; S
     push hl
-    ld a, [wFY]
+    ldh a, [hFY]
     cp MAZE_TH - 1
     jr z, .sOut
     ld de, BUF_W
@@ -782,7 +782,7 @@ AutotileWater::
     call IsWaterTile
     jr .sDone
 .sOut
-    ld a, [wFX]
+    ldh a, [hFX]
     inc a
     ld e, a
     ld d, MAZE_TH + 1
@@ -794,7 +794,7 @@ AutotileWater::
 .s1
     ; W
     push hl
-    ld a, [wFX]
+    ldh a, [hFX]
     and a
     jr z, .wOut
     dec hl
@@ -802,7 +802,7 @@ AutotileWater::
     jr .wDone
 .wOut
     ld e, 0
-    ld a, [wFY]
+    ldh a, [hFY]
     inc a
     ld d, a
     call FeatIsLake
@@ -813,7 +813,7 @@ AutotileWater::
 .w1
     ; E
     push hl
-    ld a, [wFX]
+    ldh a, [hFX]
     cp MAZE_TW - 1
     jr z, .eOut
     inc hl
@@ -821,7 +821,7 @@ AutotileWater::
     jr .eDone
 .eOut
     ld e, MAZE_TW + 1
-    ld a, [wFY]
+    ldh a, [hFY]
     inc a
     ld d, a
     call FeatIsLake
@@ -848,12 +848,12 @@ AutotileWater::
     jr nz, .wt
     ; lava, tranne sul bordo: la tile gemella nella stanza vicina puo' stare
     ; in un altro bioma, e le due devono essere uguali
-    ld a, [wFX]
+    ldh a, [hFX]
     and a
     jr z, .border
     cp MAZE_TW - 1
     jr z, .border
-    ld a, [wFY]
+    ldh a, [hFY]
     and a
     jr z, .border
     cp MAZE_TH - 1
@@ -867,9 +867,9 @@ AutotileWater::
     ld [hl], a
 .next
     inc hl
-    ld a, [wFX]
+    ldh a, [hFX]
     inc a
-    ld [wFX], a
+    ldh [hFX], a
     cp MAZE_TW
     jp nz, .col
     ld a, l
@@ -878,9 +878,9 @@ AutotileWater::
     jr nc, .nc
     inc h
 .nc
-    ld a, [wFY]
+    ldh a, [hFY]
     inc a
-    ld [wFY], a
+    ldh [hFY], a
     cp MAZE_TH
     jp nz, .row
     ret
@@ -888,7 +888,7 @@ AutotileWater::
 ; carry se [hl] e' acqua o lava (grezza o gia' convertita)
 IsWaterTile:
     ld a, [hl]
-    call TileClass
+    rst TileClass
     cp TC_WATER
     ccf
     ret
@@ -1322,7 +1322,7 @@ Backtrack:
     sub 2
     add a
     ld hl, NbrDelta
-    call AddAToHL
+    rst AddAToHL
     ld a, e
     sub [hl]
     ld e, a
@@ -1345,9 +1345,9 @@ PlaceGiantTrees::
     ld a, [wHasLake]
     and a
     call z, BuildCls        ; (con i laghi wCls e' gia' pronto)
-    ld a, [wGX]
+    ldh a, [hGX]
     ld c, a
-    ld a, [wGY]
+    ldh a, [hGY]
     ld d, a
     ld b, TAG_TREE
     call SeedRng
@@ -1357,13 +1357,13 @@ PlaceGiantTrees::
     ld [wBTrees], a
 .try
     ld b, MAZE_TW - 3
-    call RandMod
+    rst RstRandMod
     inc a
-    ld [wFX], a             ; 1..16
+    ldh [hFX], a             ; 1..16
     ld b, MAZE_TH - 3
-    call RandMod
+    rst RstRandMod
     inc a
-    ld [wFY], a             ; 1..14
+    ldh [hFY], a             ; 1..14
     call TreeFits
     jr nz, .next
     call PutTree
@@ -1402,9 +1402,9 @@ TreeCls:
     ld [hl], a
     ret
 
-; hl = &wBGBuf[(wFX, wFY)]
+; hl = &wBGBuf[(hFX, hFY)]
 TreeAddr:
-    ld a, [wFY]
+    ldh a, [hFY]
     ld l, a
     ld h, 0
     add hl, hl
@@ -1412,8 +1412,8 @@ TreeAddr:
     add hl, hl
     add hl, hl
     add hl, hl
-    ld a, [wFX]
-    call AddAToHL
+    ldh a, [hFX]
+    rst AddAToHL
     ld de, wBGBuf
     add hl, de
     ret
@@ -1433,7 +1433,7 @@ TreeFits:
     cp F_CLEAR
     ret nz
     ld a, [hl]
-    call TileClass
+    rst TileClass
     and a
     ret nz
     ; prossima: destra, poi sotto-sinistra, poi destra
