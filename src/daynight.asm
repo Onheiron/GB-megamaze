@@ -182,6 +182,8 @@ IsDark:
     ret
 
 ApplyPhaseNow:
+    xor a
+    ld [wPalPend], a
     call ComputePhase
     call SetPalette
     call SetLightRadius
@@ -236,6 +238,21 @@ TickClock:
     ldh a, [hTmp]
     cp b
     ret z
+    ; si entra nella notte: prima scende il buio con la palette della sera,
+    ; poi (RepaintStep, a buio finito) la palette della notte
+    ld a, [wDarkRoom]
+    and a
+    jr nz, .pal
+    ldh a, [hTmp]
+    cp PH_NIGHT
+    jr z, .pal
+    ldh a, [hPhase]
+    cp PH_NIGHT
+    jr nz, .pal
+    ld a, 1
+    ld [wPalPend], a
+    jr .repaint
+.pal
     call SetPalette
     ld a, [wDarkRoom]
     and a
@@ -267,7 +284,17 @@ TickClock:
 RepaintStep:
     ldh a, [hRepaint]
     cp MAZE_TH
-    ret nc
+    jr c, .go
+    ; buio finito e scritto in VRAM: ora la palette della notte
+    ld a, [wPalPend]
+    and a
+    ret z
+    ld a, [wVQTail]
+    and a
+    ret nz
+    ld [wPalPend], a
+    jp SetPalette
+.go
     ld c, a
     ld a, [wVQTail]
     and a
@@ -542,6 +569,7 @@ wVQ:      ds 256
 
 SECTION "Day/night vars", WRAM0
 wClockF:  ds 1
+wPalPend: ds 1                  ; palette della notte in attesa della fine del buio
 wVQHead:  ds 1
 wVQTail:  ds 1
 wOX:      ds 1
