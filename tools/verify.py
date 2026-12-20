@@ -358,7 +358,7 @@ for gy in range(100):
                 for fy in range(19):
                     for fx in range(21):
                         v = M[sym['wFeat'] + fy * 32 + fx]
-                        if incastle is not None or (gx, gy) == (0, 0):
+                        if incastle is not None:
                             continue
                         key = (ox0 + fx - 1, oy0 + fy - 1)
                         if feat_abs.setdefault(key, v) != v:

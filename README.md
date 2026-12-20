@@ -287,7 +287,7 @@ L'omino ha 6 tile: di fronte, di spalle e di lato, ognuna in posa ferma e in pas
 
 ### Elementi grandi: laghi, lava, radure, alberi giganti
 
-`src/feature.asm`. Come i biomi, sono macchie in coordinate **globali**, quindi attraversano le stanze. Il mondo è diviso in celle di 2×2 stanze; in circa 4 celle su 10 c'è una macchia, unione di due dischi (raggi 3-6 e 2-5) con il bordo increspato da un rumore di Pearson. Una macchia è una radura (i muri spariscono) o un lago (acqua; lava nel bioma vulcano). Non ci sono macchie nei castelli, nella stanza di partenza, sui lati verso un castello e sui varchi.
+`src/feature.asm`. Come i biomi, sono macchie in coordinate **globali**, quindi attraversano le stanze. Il mondo è diviso in celle di 2×2 stanze; in circa 4 celle su 10 c'è una macchia, unione di due dischi (raggi 3-6 e 2-5) con il bordo increspato da un rumore di Pearson. Una macchia è una radura (i muri spariscono) o un lago (acqua; lava nel bioma vulcano). Non ci sono macchie nei castelli, sui varchi e nelle tre file di tile lungo i lati verso un castello: una radura lì poteva aprire il lato interno del corridoio di ghiaccio davanti al cancello, e da dentro la radura si scivolava fino al cancello senza ramponi (lo ha trovato `verify.py`).
 
 Sul bordo di una stanza ciascuna delle due tile vicine (una per stanza) vale il minimo delle due macchie, che entrambe le stanze conoscono, quindi l'esito è identico dai due lati. Sul bordo ci vanno solo i laghi, sempre d'acqua: una radura aprirebbe un varco che dall'interno potrebbe non portare da nessuna parte.
 

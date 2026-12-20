@@ -556,16 +556,11 @@ ApplyFeatures::
     xor a
     ld [wHasLake], a
     ld [wHasClear], a
-    ; niente macchie nei castelli e nella stanza di partenza
-    ldh a, [hGX]
-    ld b, a
-    ldh a, [hGY]
-    or b
-    jr z, .none
+    ; niente macchie nei castelli (si parte nel primo: la stanza (0,0) non
+    ; ha niente di speciale, e le sue macchie devono combaciare coi vicini)
     call CurCellMask
     and a
     jr z, .notCastle
-.none
     ld hl, wFeat
     ld bc, 19 * 32
     xor a
@@ -622,7 +617,16 @@ ApplyFeatures::
     ld [wFVal], a
     call BorderSide         ; a = lati del bordo su cui sta la tile
     and a
+    jr nz, .border
+    ; vicino a un lato verso un castello niente macchie: il corridoio di
+    ; ghiaccio davanti al cancello deve restare chiuso verso l'interno
+    call NearSide
+    ld b, a
+    ld a, [wFSide]
+    and b
     jr z, .apply
+    jr .next
+.border
     ; bordo: mai negli angoli, mai verso un castello, mai sui varchi
     ld b, a
     and b
@@ -713,6 +717,30 @@ ApplyFeatures::
     ret
 
 ; (hFX, hFY) -> a = lati della stanza su cui sta la tile (N=1 E=2 S=4 W=8)
+; -> a = lati (N=1 E=2 S=4 W=8) a meno di 3 tile dalla tile (hFX, hFY)
+NearSide:
+    ld b, 0
+    ldh a, [hFY]
+    cp 3
+    jr nc, .s
+    set 0, b
+.s
+    cp MAZE_TH - 3
+    jr c, .w
+    set 2, b
+.w
+    ldh a, [hFX]
+    cp 3
+    jr nc, .e
+    set 3, b
+.e
+    cp MAZE_TW - 3
+    jr c, .done
+    set 1, b
+.done
+    ld a, b
+    ret
+
 BorderSide:
     ld b, 0
     ldh a, [hFY]
