@@ -246,7 +246,10 @@ RoomBit::
 IsChestOpened:
     ld a, [wLuckRm]
     and a
-    ret nz                      ; (z: quello della fortuna e' chiuso finche' c'e')
+    jr z, .bit
+    xor a                       ; z: quello della fortuna e' chiuso finche' c'e'
+    ret
+.bit
     call ChestBit
     ld b, a
     call RamOn

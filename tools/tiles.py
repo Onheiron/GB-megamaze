@@ -1,4 +1,4 @@
-Grafica in PNG (cartella gfx/): lettura e scrittura.
+"""Grafica in PNG (cartella gfx/): lettura e scrittura.
 
 Ogni sprite o tile ha il suo file; un'animazione e' un file solo, con i
 fotogrammi (8x8, 16x16 o 8x10 pixel) affiancati da sinistra a destra senza
