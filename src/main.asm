@@ -442,6 +442,10 @@ Start:
     ld bc, $1F00            ; azzera la WRAM (lasciando lo stack)
     xor a
     call Memset
+    ld hl, $FF80            ; anche la HRAM: all'accensione ha valori a caso
+    ld bc, $FFFF - $FF80    ; (non rIE)
+    xor a
+    call Memset
 
     ld hl, DMARoutine
     ld de, hOAMDMA
