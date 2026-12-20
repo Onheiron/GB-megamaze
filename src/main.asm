@@ -193,7 +193,6 @@ wTmp2:      ds 1
 wTmp3:      ds 1
 wCvBelow:   ds 1
 wCvB:       ds 1
-wCvBB:      ds 1
 wMenu:      ds 1
 wNoSave:    ds 1
 
@@ -780,6 +779,32 @@ GameLoop:
     call GoToRoom
     jp GameLoop
 
+; Conversione dei muri (GenScreen): hl = &wBGBuf, de = &wBiome di una tile.
+; Scende finche' sotto c'e' un muro ancora grezzo -> a = bioma dell'ultimo.
+; Conserva bc, de, hl.
+RunBiome:
+    push bc
+    push de
+    push hl
+    ld bc, BUF_W
+.l
+    add hl, bc
+    ld a, [hl]
+    cp RAW_WALL
+    jr nz, .end
+    ld a, e
+    add 32
+    ld e, a
+    jr nc, .l
+    inc d
+    jr .l
+.end
+    ld a, [de]
+    pop hl
+    pop de
+    pop bc
+    ret
+
 ; Copia la riga dell'HUD in VRAM se e' cambiata (va chiamata nel VBlank)
 FlushHUD:
     ld a, [wHudDirty]
@@ -1290,14 +1315,6 @@ RenderScreen:
     ld a, [hl]
     ld [wCvBelow], a
     pop hl
-    ld a, e
-    add 32
-    ld c, a
-    ld a, d
-    adc 0
-    ld b, a
-    ld a, [bc]
-    ld [wCvBB], a
     ld a, [de]
     ld [wCvB], a
     ld a, [hl]
@@ -1308,7 +1325,7 @@ RenderScreen:
     ld a, [wCvBelow]
     cp RAW_WALL
     jr nz, .cvFloor
-    ld a, [wCvBB]
+    call RunBiome           ; la cima e' quella del muro sotto, col suo bioma
     add T_BFLOOR_OV
     jr .cvPut
 .cvFloor
@@ -1319,11 +1336,9 @@ RenderScreen:
     ld a, [wCvBelow]
     cp RAW_WALL
     jr nz, .cvPlainWall
-    ld a, [wCvBB]
-    ld c, a
-    ld a, [wCvB]
-    cp c
-    jr nz, .cvPlainWall
+    ; muro sopra un muro: tutta la colonna prende il bioma del muro piu' in
+    ; basso, cosi' c'e' sempre la tile con la cima di quello sotto davanti
+    call RunBiome
     add T_BWALL_OV
     jr .cvPut
 .cvPlainWall

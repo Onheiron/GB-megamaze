@@ -390,8 +390,18 @@ for gy in range(100):
                             errors.append(('bioma', gx, gy, tx, ty)); break
                         biome_img[(ox + tx, oy + ty)] = b
                         t = buf(tx, ty)
-                        if t >= T_BWALL and not (T_BWALL + b == t or T_BWALL_OV + b == t):
-                            errors.append(('tile muro', gx, gy, tx, ty, t, b))
+                        if t >= T_BWALL:
+                            # muro sopra un muro: la colonna prende il bioma del
+                            # muro piu' in basso (la cima davanti e' la sua)
+                            by = ty
+                            while by + 1 < 17 and buf(tx, by + 1) >= T_BWALL:
+                                by += 1
+                            if by == ty:
+                                ok = T_BWALL + b == t or T_BWALL_OV + b == t
+                            else:
+                                ok = t == T_BWALL_OV + M[sym['wBiome'] + by * 32 + tx]
+                            if not ok:
+                                errors.append(('tile muro', gx, gy, tx, ty, t, b))
                         if CLASS[t] == 0 and t not in (14, 15) and not (T_BFLOOR + b == t or T_BFLOOR_OV <= t < T_BWALL):
                             errors.append(('tile pavimento', gx, gy, tx, ty, t, b))
                 fl = {(x, y) for x in range(19) for y in range(17) if walk(cls(x, y))}
