@@ -20,7 +20,7 @@ strLocked:     db " LOCKED", 0
 strMapT:       db "MAP", 0
 strWorld:      db "WORLD", 0
 strHintL:      db "SELECT:WORLD  B:BACK", 0
-strHintW:      db " A:ZOOM  B:BACK", 0
+strHintW:      db "A:ZOOM ST:GO B:BACK", 0
 strWin:        db "YOU WIN!", 0
 strBuilding:   db "BUILDING WORLD", 0
 
@@ -62,6 +62,14 @@ strStPrc:      db "PIERCE", 0
 strStLck:      db "LUCK", 0
 strStMas:      db "MASS", 0
 strStAsp:      db "ATK SPEED", 0
+strStPer:      db "PERCEPTION", 0
+strRace:       db "CHOOSE YOUR RACE", 0
+strHuman:      db "HUMAN", 0
+strElf:        db "ELF", 0
+strDwarf:      db "DWARF", 0
+strOrc:        db "ORC", 0
+strRouting:    db "ROUTING...", 0
+strArrived:    db "ARRIVED", 0
 
 ; boss.asm
 strBossDown:   db "BOSS DEFEATED", 0

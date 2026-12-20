@@ -19,6 +19,8 @@ pb=PyBoy(os.path.join(ROOT,'megamaze.gb'),window='null',sound_emulated=False, ra
 M=pb.memory
 pb.tick(300,False)
 pb.button('start')
+while M[0xFF44]!=0 or not M[0xFF40]&0x80: pb.tick(1,False)   # scelta della razza
+pb.tick(20,False); pb.button('a')
 for _ in range(2):      # schermata "BUILDING WORLD", poi la prima stanza
     pb.tick(5,False)
     while M[0xFF40]&0x80: pb.tick(1,False)

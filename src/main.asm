@@ -60,6 +60,7 @@ INCLUDE "lights.asm"
 INCLUDE "enemies.asm"
 INCLUDE "boss.asm"
 INCLUDE "tele.asm"
+INCLUDE "nav.asm"
 INCLUDE "terrain.asm"
 INCLUDE "plants.asm"
 INCLUDE "text.asm"
@@ -554,6 +555,7 @@ Title:
     ; fall-through: nuova partita
 
 NewGame:
+    call ChooseRace
     ; seme del mondo: tempo di attesa del giocatore + DIV
     ldh a, [rDIV]
     ld b, a
@@ -577,7 +579,10 @@ NewGame:
     ld a, START_HOUR
     ld [wClock], a
     call InitStats
+    ld a, NO_POS
+    ld [wSpawnX], a         ; si rinasce alla partenza
     xor a
+    ld [wNavMode], a
     ld [wBosses], a
     ld [wBosses+1], a
     call ClearChests
@@ -590,6 +595,7 @@ ContinueGame:
     call LoadGame
     call ApplyStats
     call StartWorld
+    call NavLoad
     ld a, [wEntryPX]
     ldh [hPX], a
     ld a, [wEntryPY]
@@ -632,7 +638,8 @@ StartWorld:
     call PlaceCastles
     call GenWorld
     call CarveCastles
-    jp MakeTerrOrder
+    call MakeTerrOrder
+    jp PlaceItemRooms
 
 ; ">" davanti alla voce scelta del menu del titolo
 DrawCursor:
@@ -672,6 +679,8 @@ GameLoop:
     bit PADB_A, a
     call nz, PressA
     call TickToast
+    call NavTick
+    call NavArrow
     call StaminaTick
 
     ; spinta ricevuta: prima di tutto
@@ -754,11 +763,21 @@ GameLoop:
     ld [wStamina], a
     ld a, INVULN_TIME
     ldh [hInvuln], a
-    ld a, [wEntryPX]
-    ldh [hPX], a
-    ld a, [wEntryPY]
-    ldh [hPY], a
-    call LoadScreen
+    ; si rinasce all'ultima pietra del teletrasporto vista, o alla partenza
+    ld a, [wSpawnX]
+    ld b, a
+    ld a, [wSpawnY]
+    ld c, a
+    inc b
+    jr nz, .stone
+    ld a, [wCastleG]        ; centro del primo castello
+    ld b, a
+    ld a, [wCastleG + 1]
+    ld c, a
+    inc b
+.stone
+    dec b
+    call GoToRoom
     jp GameLoop
 
 ; Copia la riga dell'HUD in VRAM se e' cambiata (va chiamata nel VBlank)
@@ -937,17 +956,27 @@ CheckItem:
     ldh a, [hItem]
     and a
     ret z
+    ld a, [wItemTX]
+    add a
+    add a
+    add a
+    ld b, a
     ldh a, [hPX]
-    cp ITEM_TX * 8
+    cp b
     ret nz
+    ld a, [wItemTY]
+    add a
+    add a
+    add a
+    ld b, a
     ldh a, [hPY]
-    cp ITEM_TY * 8
+    cp b
     ret nz
     ldh a, [hItem]
     cp ITEM_STAR
     jp z, Win
-    ; l'oggetto per il terreno del castello successivo
-    call CastleIndex
+    ; l'oggetto per il terreno del castello hKeys + 1
+    ldh a, [hKeys]
     push af
     inc a
     ldh [hKeys], a
@@ -966,7 +995,8 @@ CheckItem:
     ld hl, strGot
     call ToastItem
     pop af
-    jp GiveTool             ; alcuni castelli danno anche uno strumento             ; alcuni castelli danno anche uno strumento
+    call SaveGame
+    jp NavObjective         ; nav.asm: nuovo obiettivo
 
 ; --- Uscite: aggiorna le coordinate e ricarica ------------------------------
 ExitEast:
@@ -1009,18 +1039,32 @@ LoadScreen:
     call GenScreen
     call RenderScreen
     call MarkSeen           ; la stanza esce dalla nebbia della mappa
+    call NoteSpawn          ; pietra del teletrasporto: ci si rinasce
     ; oggetto e mostri
     xor a
     ldh [hItem], a
     call AtCastleCenter
     jr nz, .noItem
-    call RegionItem
+    call RegionItem             ; la stella nell'ultimo castello
     ldh [hItem], a
+    ld a, ITEM_TX
+    ld [wItemTX], a
+    ld a, ITEM_TY
+    ld [wItemTY], a
+    jr .itemDone
 .noItem
+    call IsItemRoomHere         ; l'oggetto per il prossimo terreno
+    jr nz, .itemDone
+    call FindItemSpot
+    jr c, .itemDone
+    ld a, ITEM_KEY
+    ldh [hItem], a
+.itemDone
     call PrepareBoss
     call SelectMusic
     call ComputePhase       ; (di notte c'e' un mostro in piu')
     call SetupMonsters
+    call NavRoom            ; nav.asm: la freccia
     call SaveGame
     ; fall-through
 
@@ -1569,11 +1613,9 @@ LocalMapAt:
     jp nz, ExitMap
     bit PADB_SELECT, a
     jr z, .dirs
-    ld a, [wMapX0]
-    add LMAP_W / 2
+    ld a, [wMapCX]          ; il giocatore, o il centro dopo uno scorrimento
     ld [wCurX], a
-    ld a, [wMapY0]
-    add LMAP_H / 2
+    ld a, [wMapCY]
     ld [wCurY], a
     jp WorldMapAt
 .dirs
@@ -1620,6 +1662,12 @@ LocalMapAt:
     ld a, c
     and a
     jr z, .loop
+    ld a, [wMapX0]
+    add LMAP_W / 2
+    ld [wMapCX], a
+    ld a, [wMapY0]
+    add LMAP_H / 2
+    ld [wMapCY], a
     ; ridisegna a LCD acceso: buffer in WRAM, poi due VBlank per la copia
     call BuildMapBuf
     call LocalMarkers
@@ -1715,8 +1763,16 @@ MapTile:
     call RamOff
     pop af
     pop bc
+    jr nz, .seen
+    call MapMarker          ; mai visitata: nebbia, forse con un segnalino
     ld a, T_FOG
-    ret z                   ; mai visitata
+    ret z
+    dec e
+    ld a, T_FSTONE
+    ret z
+    inc a
+    ret
+.seen
     call WorldCell
     cpl
     and $0F
@@ -1725,8 +1781,75 @@ MapTile:
     call CastleAt
     inc a
     ld a, l
-    ret z
+    jr z, .free
     add T_MAPC - T_MAP      ; stanza di castello: in bianco
+    ret
+.free
+    push hl
+    call MapMarker
+    pop hl
+    ld a, l
+    ret z
+    add T_MSTONE - T_MAP
+    dec e
+    ret z
+    add T_MCHEST - T_MSTONE
+    ret
+
+; b = gx, c = gy (fuori dai castelli) -> e = 0 niente, 1 pietra del
+; teletrasporto (percezione >= 2), 2 forziere ancora chiuso (>= 3); z se 0.
+; Come in PlaceChest, ma solo gli speciali dal seme. Preserva bc.
+MapMarker:
+    ld e, 0
+    ld a, [wStat + ST_PER]
+    cp 2
+    jr c, .none
+    ld a, b
+    or c
+    jr z, .none             ; stanza di partenza
+    call CastleAt
+    inc a
+    jr nz, .none
+    push bc
+    push de
+    ld d, c
+    ld c, b
+    ld b, TAG_CHEST
+    call SeedRng
+    rst RstRand
+    pop de
+    pop bc
+    cp SHRINE_P
+    jr c, .none
+    inc e
+    cp SHRINE_P + TELE_P
+    jr c, .some
+    inc e
+    cp SHRINE_P + TELE_P + CHEST_P
+    jr nc, .zero
+    ld a, [wStat + ST_PER]
+    cp 3
+    jr c, .zero
+    push bc
+    push de
+    call RamOn
+    ld de, SAVE_CHESTS
+    call GridBit
+    and [hl]
+    push af
+    call RamOff
+    pop af
+    pop de
+    pop bc
+    jr nz, .zero            ; gia' aperto
+.some
+    ld a, e
+    and a
+    ret
+.zero
+    ld e, 0
+.none
+    xor a
     ret
 
 ; Giocatore (lampeggia), chiave del prossimo castello, stella dell'ultimo
@@ -1742,10 +1865,8 @@ LocalMarkers:
     ld [wMarkY], a
     xor a
     ld [wShadowOAM + 12], a
-    ldh a, [hKeys]
-    cp LAST_CASTLE
-    jr nc, .noKey
-    call CastleCenterBC
+    call KeyMarker
+    jr z, .noKey
     ld hl, wShadowOAM + 12
     ld a, T_KEY
     call LocalSpr
@@ -1856,16 +1977,15 @@ WorldMapAt:
     sub LOW(wCastleG) + 2
     srl a                   ; indice del castello
     push hl
-    ld hl, hKeys
-    cp [hl]
+    push bc
+    call CastleWon
+    pop bc
     pop hl
-    jr z, .skip             ; (la chiave)
-    ld a, T_CASTLE_S + 1
-    jr c, .spr
-    dec a
+    ld a, T_CASTLE_S
+    jr z, .spr
+    inc a
 .spr
     call WorldSprite
-.skip
     ld a, e
     cp LOW(wCastleG + LAST_CASTLE * 2)
     jr nz, .k
@@ -1875,10 +1995,10 @@ WorldMapAt:
     ld hl, wShadowOAM + 8
     ld a, T_STAR
     call WorldSprite
-    ldh a, [hKeys]
-    cp LAST_CASTLE
-    jr nc, .noKey
-    call CastleCenterBC
+    xor a
+    ld [wShadowOAM + 12], a
+    call KeyMarker
+    jr z, .noKey
     ld hl, wShadowOAM + 12
     ld a, T_KEY
     call WorldSprite
@@ -1905,6 +2025,8 @@ WorldMapAt:
     jp nz, ExitMap
     bit PADB_SELECT, a
     jp nz, ShowRegionMap
+    bit PADB_START, a
+    jp nz, WorldPick
     bit PADB_A, a
     jr z, .dirs
     ld a, [wCurX]
@@ -1950,6 +2072,29 @@ WorldMapAt:
 .nd
     call PlaceCursor
     jr .loop
+
+; START sulla mappa del mondo: una stanza gia' vista diventa il bersaglio
+; della freccia (nav.asm), e si torna al gioco; su una mai vista si toglie
+; il bersaglio scelto.
+WorldPick:
+    ld a, [wCurX]
+    ld b, a
+    ld a, [wCurY]
+    ld c, a
+    push bc
+    call RoomSeenBC
+    pop bc
+    jr z, .unseen
+    ld a, SFX_SELECT
+    rst PlaySfx
+    ld a, NAV_MAN
+    call NavSetTarget
+    jp ExitMap
+.unseen
+    ld a, SFX_BLIP
+    rst PlaySfx
+    call NavDrop
+    jp WorldMapAt.loop
 
 ; Cursore (sprite 0) sulla stanza (wCurX, wCurY)
 PlaceCursor:

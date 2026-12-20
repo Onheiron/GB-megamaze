@@ -24,11 +24,15 @@
 ;   perforare  toglie punti all'armatura dei nemici
 ;   fortuna    nelle stanze mai visitate, probabilita' di un forziere in piu'
 ;   stazza     spinta data ai nemici e resistenza a quella ricevuta
-;   cadenza    frame fra un fendente e l'altro: 30 - 3 a punto
+;   cadenza    frame fra un fendente e l'altro: 20 - 3 a punto
+;   percezione che cosa mostrano le mappe: 1 gli oggetti per i terreni,
+;              2 le pietre del teletrasporto, 3 i forzieri, 4 la freccia
+;              verso il prossimo obiettivo in ogni stanza (nav.asm)
+; La razza, scelta all'inizio, parte con un punto in tre statistiche.
 ; Gli altari aggiungono un mezzo cuore o un punto di attacco, al massimo
 ; ALTAR_MAX volte ciascuno; poi danno solo esperienza.
 
-DEF NUM_STATS   EQU 11
+DEF NUM_STATS   EQU 12
 DEF ST_HP       EQU 0
 DEF ST_ATK      EQU 1
 DEF ST_DEF      EQU 2
@@ -40,6 +44,8 @@ DEF ST_PRC      EQU 7
 DEF ST_LCK      EQU 8
 DEF ST_MAS      EQU 9
 DEF ST_ASP      EQU 10
+DEF ST_PER      EQU 11
+DEF NUM_RACES   EQU 4
 DEF MAX_PLEVEL  EQU 30
 DEF ALTAR_MAX   EQU 2
 DEF BASE_HP     EQU 4           ; mezzi cuori all'inizio
@@ -49,11 +55,12 @@ DEF TERR_COST   EQU 3
 DEF LUCK_STEP   EQU 12          ; su 256 per punto di fortuna
 DEF T_BAR       EQU 76          ; 5 tile della barra della stamina (0..4 quarti)
 DEF HUD_STA     EQU 7           ; colonna della barra (3 tile)
-DEF STATS_ROW   EQU 5           ; prima riga della pagina
+DEF STATS_ROW   EQU 4           ; prima riga della pagina
 
 SECTION "Player stats", WRAM0
 ; salvato (save.asm): un blocco unico
 wPStats::
+wRace::     ds 1
 wPLevel::   ds 1
 wXP::       ds 2                ; esperienza verso il prossimo livello
 wPoints::   ds 1                ; punti da spendere
@@ -89,7 +96,7 @@ wLead:      ds 1
 SECTION "Stats code", ROMX, BANK[1]
 
 StatCap:
-    db 10, 9, 5, 5, 3, 4, 8, 5, 5, 5, 5
+    db 10, 9, 5, 5, 3, 4, 8, 5, 5, 5, 5, 4
     ASSERT @ - StatCap == NUM_STATS
 
 ; per il livello n (1..29): XP per passare al successivo, 8 + 3n^2
@@ -106,10 +113,32 @@ ENDR
 
 ; Partita nuova
 InitStats::
+    ld a, [wRace]
+    push af
     ld hl, wPStats
     ld bc, wPStatsEnd - wPStats
     xor a
     call Memset
+    pop af
+    ld [wRace], a
+    ; la razza: un punto in tre statistiche
+    ld b, a
+    add a
+    add a
+    add b
+    add b                       ; 6 * razza (nome, 3 statistiche, 1 vuoto)
+    ld hl, RaceTab + 2
+    rst AddAToHL
+    ld c, 3
+.race
+    ld a, [hl+]
+    push hl
+    ld hl, wStat
+    rst AddAToHL
+    ld [hl], 1
+    pop hl
+    dec c
+    jr nz, .race
     ld a, 1
     ld [wPLevel], a
     ld a, $FF
@@ -846,10 +875,11 @@ KnockGiven::
 ; -----------------------------------------------------------------------------
 ; Fortuna: nelle stanze mai viste, forse un forziere in piu' (salvato)
 ; -----------------------------------------------------------------------------
-; nz se la stanza ha (o ottiene adesso) il forziere della fortuna
+; nz se la stanza ha (o ottiene adesso) il forziere della fortuna. Il bit
+; e' quello dei forzieri (stanze senza speciale e senza guardiano): aperto,
+; si spegne, e il forziere non c'e' piu'.
 LuckChest::
-    ld de, SAVE_LUCK
-    call RoomBit
+    call ChestBit               ; (nelle stanze senza speciale: c'e' il forziere)
     ld b, a
     call RamOn
     ld a, [hl]
@@ -895,7 +925,171 @@ LuckChest::
 ; -----------------------------------------------------------------------------
 StatNames:
     dw strStHP, strStAtk, strStDef, strStRng, strStVis, strStSpd
-    dw strStSta, strStPrc, strStLck, strStMas, strStAsp
+    dw strStSta, strStPrc, strStLck, strStMas, strStAsp, strStPer
+
+; per razza: nome, le tre statistiche di partenza, un byte vuoto
+RaceTab::
+    dw strHuman
+    db ST_LCK, ST_STA, ST_ASP, 0
+    dw strElf
+    db ST_RNG, ST_SPD, ST_PER, 0
+    dw strDwarf
+    db ST_DEF, ST_VIS, ST_MAS, 0
+    dw strOrc
+    db ST_ATK, ST_HP, ST_PRC, 0
+    ASSERT @ - RaceTab == NUM_RACES * 6
+
+; a = razza -> hl = nome
+RaceName::
+    ld b, a
+    add a
+    add a
+    add b
+    add b
+    ld hl, RaceTab
+    rst AddAToHL
+    ld a, [hl+]
+    ld h, [hl]
+    ld l, a
+    ret
+
+; Partita nuova: scelta della razza (wRace). Su/giu' sceglie, A o START conferma.
+DEF RACE_ROW EQU 5
+ChooseRace::
+    call LCDOff
+    call ClearBGMap
+    call HideSprites
+    xor a
+    ldh [rSCX], a
+    ldh [rSCY], a
+    ld [wRace], a
+    ld hl, strRace
+    ld de, _SCRN0 + 2 * 32 + 2
+    rst RstPrintStr
+    ld c, 0
+.names
+    push bc
+    ld a, c
+    call .rowAddr
+    ld a, 6
+    rst AddAToHL
+    ld d, h
+    ld e, l
+    ld a, c
+    call RaceName
+    rst RstPrintStr
+    pop bc
+    inc c
+    ld a, c
+    cp NUM_RACES
+    jr nz, .names
+    call .cursor
+    call .bonus
+    call LCDOn
+.loop
+    call WaitVBlank
+    ld hl, wCounter             ; anche questo tempo entra nel seme
+    inc [hl]
+    call ReadJoypad
+    ldh a, [hJoyPressed]
+    and PADF_START | PADF_A
+    ret nz
+    ldh a, [hJoyPressed]
+    and PADF_UP | PADF_DOWN
+    jr z, .loop
+    ld b, a
+    ld a, " "
+    call .curPut
+    ld a, [wRace]
+    bit PADB_UP, b
+    jr z, .dn
+    add NUM_RACES - 2
+.dn
+    inc a
+    and NUM_RACES - 1
+    ld [wRace], a
+    call LCDOff                 ; troppe scritte per un VBlank
+    call .cursor
+    call .bonus
+    call LCDOn
+    ld a, SFX_BLIP
+    rst PlaySfx
+    jr .loop
+; a = razza -> hl = riga in VRAM
+.rowAddr
+    add a
+    add RACE_ROW
+    ld l, a
+    ld h, 0
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    ld de, _SCRN0
+    add hl, de
+    ret
+.cursor
+    ld a, ">"
+.curPut
+    push af
+    ld a, [wRace]
+    call .rowAddr
+    ld a, 4
+    rst AddAToHL
+    pop af
+    ld [hl], a
+    ret
+; le tre statistiche della razza scelta, righe 14..16
+.bonus
+    ld hl, _SCRN0 + 14 * 32 + 4
+    ld c, 3
+.clr
+    ld b, 12
+    ld a, " "
+.cl
+    ld [hl+], a
+    dec b
+    jr nz, .cl
+    ld a, 32 - 12
+    rst AddAToHL
+    dec c
+    jr nz, .clr
+    ld a, [wRace]
+    ld b, a
+    add a
+    add a
+    add b
+    add b
+    ld hl, RaceTab + 2
+    rst AddAToHL
+    ld de, _SCRN0 + 14 * 32 + 4
+    ld c, 3
+.bl
+    push bc
+    push hl
+    push de
+    ld a, "+"
+    call PutChar
+    ld a, [hl]
+    add a
+    ld hl, StatNames
+    rst AddAToHL
+    ld a, [hl+]
+    ld h, [hl]
+    ld l, a
+    rst RstPrintStr
+    pop hl
+    ld a, 32
+    rst AddAToHL
+    ld d, h
+    ld e, l
+    pop hl
+    inc hl
+    pop bc
+    dec c
+    jr nz, .bl
+    ret
 
 ShowStats::
     call LCDOff
@@ -904,8 +1098,12 @@ ShowStats::
     xor a
     ldh [rSCX], a
     ldh [rSCY], a
+    ld a, [wRace]
+    call RaceName
+    ld de, _SCRN0 + 0 * 32 + 1
+    rst RstPrintStr
     ld hl, strStats
-    ld de, _SCRN0 + 1 * 32 + 7
+    ld de, _SCRN0 + 0 * 32 + 14
     rst RstPrintStr
     call .head
     ; nomi
@@ -1039,7 +1237,7 @@ ShowStats::
 ; livello, esperienza e punti
 .head
     ld hl, strStLv
-    ld de, _SCRN0 + 3 * 32 + 1
+    ld de, _SCRN0 + 1 * 32 + 1
     rst RstPrintStr
     ld a, [wPLevel]
     call PutNum2S
@@ -1066,7 +1264,7 @@ ShowStats::
     call PutNum4
 .points
     ld hl, strStPts
-    ld de, _SCRN0 + 4 * 32 + 1
+    ld de, _SCRN0 + 2 * 32 + 1
     rst RstPrintStr
     ld a, [wPoints]
     jp PutNum2S
@@ -1104,6 +1302,7 @@ SpendPoint:
     ld hl, wPoints
     dec [hl]
     call ApplyStats
+    call NavObjective           ; (percezione 4: la freccia)
     call SaveGame
     and a
     ret

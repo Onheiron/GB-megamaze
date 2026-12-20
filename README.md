@@ -52,7 +52,8 @@ Il codice segue le regole del DMG originale, non solo quelle degli emulatori:
 - la RAM della cartuccia si abilita (`$0A` in `$0000`) solo per leggerla o scriverla, e poi si disabilita subito: un reset o lo spegnimento a metà non la corrompono;
 - nella zona ROM `$0000-$7FFF` si scrive solo nei registri dell'MBC (`$0000` per la RAM, `$2000` per il banco ROM);
 - la RAM dell'onda (canale 3) si scrive solo a canale spento, e prima di ogni nota il canale si spegne e si riaccende (sul DMG riavviarlo mentre suona può rovinarne la RAM);
-- durante la DMA degli sprite le interruzioni sono spente, perché la CPU vede solo la HRAM.
+- durante la DMA degli sprite le interruzioni sono spente, perché la CPU vede solo la HRAM;
+- all'accensione si azzerano WRAM **e HRAM**: sull'hardware vero la HRAM parte con valori casuali (gli emulatori di solito la azzerano), e una variabile non inizializzata rovinava la schermata del titolo.
 
 ## Comandi
 
@@ -63,19 +64,42 @@ Il codice segue le regole del DMG originale, non solo quelle degli emulatori:
 | A | fendente di spada: colpisce solo davanti, fino al primo muro, respinge e stordisce. Davanti a un masso, col piccone, lo rompe |
 | (urtando) | un forziere lo apre; una pietra sacra fa pregare: A un mezzo cuore in più, B un punto di attacco in più (al massimo 2 volte ciascuno, poi dà esperienza); una pietra del teletrasporto apre la lista delle pietre attive (A ci va, B torna) |
 | START | zaino: oggetti dei terreni (con l'icona), strumenti, pozioni, giorno. A beve una pozione (cuori pieni), SELECT apre la pagina delle statistiche, B torna al gioco |
-| (statistiche) | livello, esperienza, punti da spendere e le 11 statistiche: su/giù sceglie, A spende un punto, SELECT torna allo zaino, B al gioco |
+| (statistiche) | razza, livello, esperienza, punti da spendere e le 12 statistiche: su/giù sceglie, A spende un punto, SELECT torna allo zaino, B al gioco |
 | SELECT | mappa dei dintorni: le frecce la scorrono, SELECT passa alla mappa del mondo, B torna al gioco |
-| (mappa del mondo) | le frecce muovono un cursore, A apre la mappa dei dintorni attorno al cursore, SELECT quella attorno al giocatore, B torna al gioco |
+| (mappa del mondo) | le frecce muovono un cursore (parte dalla stanza del giocatore), A apre la mappa dei dintorni attorno al cursore, START su una stanza già vista la sceglie come destinazione della freccia e torna al gioco (su una mai vista toglie la destinazione scelta), SELECT apre la mappa attorno al giocatore, B torna al gioco |
+| (nuova partita) | su/giù sceglie la razza, A conferma |
 
 Il gioco si salva da solo a ogni cambio di schermata e quando si apre un forziere. Se c'è un salvataggio, il titolo propone CONTINUE o NEW GAME.
 
-Si parte nel centro del primo castello, che è aperto. Ci sono 10 castelli sparsi nel labirinto. Il centro di ogni castello custodisce l'oggetto che serve per attraversare il terreno che protegge il castello successivo (dal secondo in poi, prima bisogna battere il boss); l'ultimo custodisce la stella finale. Il personaggio parte debolissimo: uccidendo i mostri guadagna esperienza e sale di livello (vedi «Personaggio»). I nemici tolgono cuori al contatto secondo tipo e livello della stanza. Persi tutti i cuori, si ricomincia dall'ingresso della schermata, senza perdere gli oggetti.
+Una nuova partita comincia scegliendo la razza (vedi «Personaggio»). Si parte nel centro del primo castello, che è aperto. Ci sono 10 castelli sparsi nel labirinto. Gli oggetti che servono per attraversare i terreni non stanno nei castelli ma in stanze esterne (vedi «Oggetti dei terreni»); il centro dell'ultimo castello custodisce la stella finale. Il personaggio parte debolissimo: uccidendo i mostri guadagna esperienza e sale di livello (vedi «Personaggio»). I nemici tolgono cuori al contatto secondo tipo e livello della stanza. Persi tutti i cuori, si rinasce davanti all'ultima pietra del teletrasporto vista (basta entrare nella sua stanza, anche senza toccarla) o, se non se n'è vista nessuna, nel centro del primo castello; non si perde niente. Il punto in cui si rinasce è salvato.
 
-HUD: `L` e il livello della stanza, `P` e il livello del personaggio (`+` al posto di `P` se ci sono punti da spendere), la barra della stamina, pozioni (se ce ne sono), cuori (anche mezzi, fino a 7 contenitori). La mappa dei dintorni mostra 18×11 stanze; quelle mai visitate sono nella nebbia, quelle di castello sono in bianco (dentro un castello, la scritta OPEN o LOCKED). Le stanze visitate sono un bit per stanza nella RAM della cartuccia (`$B600`). Scorrendo, la finestra si ricalcola in un buffer in RAM a LCD acceso e si copia in VRAM in tre VBlank, quattro righe alla volta. La mappa del mondo mostra tutti i castelli: pieni quelli conquistati, la chiave sul prossimo da aprire, la stella sull'ultimo.
+HUD: `L` e il livello della stanza, `P` e il livello del personaggio (`+` al posto di `P` se ci sono punti da spendere), la barra della stamina, pozioni (se ce ne sono), cuori (anche mezzi, fino a 7 contenitori). La mappa dei dintorni mostra 18×11 stanze; quelle mai visitate sono nella nebbia, quelle di castello sono in bianco (dentro un castello, la scritta OPEN o LOCKED). Le stanze visitate sono un bit per stanza nella RAM della cartuccia (`$B600`). Scorrendo, la finestra si ricalcola in un buffer in RAM a LCD acceso e si copia in VRAM in tre VBlank, quattro righe alla volta. La mappa del mondo mostra tutti i castelli, pieni quelli conquistati, e la stella sull'ultimo. Il resto dipende dalla **percezione** (vedi «Percezione e frecce»).
+
+### Oggetti dei terreni
+
+`src/castle.asm` (`PlaceItemRooms`). L'oggetto per il terreno del castello k (k = 1..9) sta in una stanza esterna attorno al castello k, scelta dal seme in un quadrato di 25×25 stanze centrato sul castello: fuori da tutti i castelli, ad almeno 3 stanze dal centro, e (per i primi 64 tentativi) di livello k+1, cioè un po' più difficile del castello che apre. La stanza si raggiunge senza oggetti, perché fuori dai castelli il labirinto è un albero connesso e i terreni non chiudono strade. L'oggetto compare (sprite, su una tile di pavimento vicino al centro della stanza) solo quando è il prossimo da prendere: il primo subito, gli altri dopo aver battuto il boss del castello precedente. I boss del primo e del terzo castello danno lanterna e piccone.
+
+### Percezione e frecce
+
+`src/nav.asm`. La percezione (0..4) decide che cosa si vede sulle mappe:
+
+| Percezione | si vede |
+|---|---|
+| 0 | castelli |
+| 1 | + il prossimo oggetto dei terreni (chiave, anche sulla mappa dei dintorni) |
+| 2 | + le pietre del teletrasporto, anche nella nebbia |
+| 3 | + i forzieri ancora chiusi (quelli del seme, non quelli della fortuna) |
+| 4 | + in ogni stanza una freccia lampeggiante sull'uscita del percorso più breve verso il prossimo obiettivo (l'oggetto, se ce n'è uno da prendere, altrimenti il centro del prossimo castello) |
+
+I segnalini sono 32 tile generate a runtime (16 varianti di muri × pietra/forziere, nelle tile alte `128..159`) più due sulla nebbia (`92`, `93`). Per sapere se una stanza ha una pietra o un forziere si rifà lo stesso tiro dal seme di `PlaceChest`, e i forzieri aperti si leggono dal bit della stanza.
+
+Con qualunque percezione, START sulla mappa del mondo sceglie una stanza già vista come destinazione: la freccia porta lì e, all'arrivo, scrive ARRIVED e torna all'obiettivo automatico (se la percezione è 4).
+
+**Il calcolo.** Fuori dai castelli il mondo è un albero, quindi "la direzione verso il bersaglio" in ogni stanza è quella verso il genitore, con la radice nel bersaglio. Si calcola una volta per bersaglio con un giro di Eulero "mano destra" su tutto l'albero (circa 20.000 passi, ~3,7 secondi, con la scritta ROUTING...), senza pile né code: la direzione verso il genitore di ogni stanza (2 bit) si scrive in due piani da 1.250 byte nella RAM della cartuccia (`$A700`, `$BB00`), e il ritorno legge quella già scritta. Durante il giro i cancelli dei castelli sono chiusi: i castelli si trattano a parte (il percorso entra dal cancello più vicino, e dentro il castello del bersaglio si fa un altro giro dal bersaglio), quindi i percorsi non usano i castelli come scorciatoie. Il calcolo si rifà solo quando cambia il bersaglio (oggetto preso, boss battuto, percezione salita a 4, destinazione scelta, partita ripresa).
 
 ### I nove terreni
 
-`src/terrain.asm`. Ogni castello dal secondo al decimo è protetto da un terreno; l'ordine dei nove terreni è una permutazione che dipende dal seme, e il centro del castello k−1 dà l'oggetto per il terreno del castello k.
+`src/terrain.asm`. Ogni castello dal secondo al decimo è protetto da un terreno; l'ordine dei nove terreni è una permutazione che dipende dal seme, e l'oggetto per il terreno del castello k sta in una stanza esterna lì attorno (vedi «Oggetti dei terreni»).
 
 | Terreno | Senza l'oggetto | Oggetto |
 |---|---|---|
@@ -229,7 +253,7 @@ Il guardiano ha tre stati:
 | Melma grande | balzo sopra l'omino; sconfitta si divide in due melme normali |
 | Scheletro grande | lancia un osso verso l'omino |
 
-Salute 4 volte quella del nemico della stanza (massimo 200 mezzi cuori), armatura e danno +1, stazza +2. I nemici normali ci sono lo stesso, uno in meno. Sconfitto dà una pozione e 8·X(L) di esperienza, e non torna più: un bit per stanza nella RAM della cartuccia (`$A700`). Grandi e mini boss condividono il codice: salute, danno, armatura, stazza, passo della barra e velocità stanno in variabili.
+Salute 4 volte quella del nemico della stanza (massimo 200 mezzi cuori), armatura e danno +1, stazza +2. I nemici normali ci sono lo stesso, uno in meno. Sconfitto dà una pozione e 8·X(L) di esperienza, e non torna più: il bit della stanza in `$A100` (vedi «Salvataggio»). Il guardiano c'è solo nelle stanze senza uno speciale dal seme (forziere, pietra). Grandi e mini boss condividono il codice: salute, danno, armatura, stazza, passo della barra e velocità stanno in variabili.
 
 ### Boss
 
@@ -281,13 +305,13 @@ Le piante (`src/plants.asm`) hanno un aspetto per stagione e due fotogrammi: alb
 
 ### Strumenti, forzieri, pozioni
 
-`src/items.asm`. Il primo e il terzo castello danno anche uno strumento: **lanterna** (luce più ampia di notte) e **piccone** (rompe i massi). La zattera non c'è più: sull'acqua si cammina con le pinne, sulla lava con i trampoli. Nessuno strumento serve per finire il gioco, perché i ponti tengono tutto connesso: aprono solo scorciatoie e tesori.
+`src/items.asm`. I boss del primo e del terzo castello danno anche uno strumento: **lanterna** (luce più ampia di notte) e **piccone** (rompe i massi). La zattera non c'è più: sull'acqua si cammina con le pinne, sulla lava con i trampoli. Nessuno strumento serve per finire il gioco, perché i ponti tengono tutto connesso: aprono solo scorciatoie e tesori.
 
 In circa una stanza su quattro c'è un forziere in un vicolo cieco, a volte chiuso da un masso nel passaggio. Contiene una pozione (massimo 9). Il forziere è solido e sta in fondo a un vicolo cieco, quindi non taglia mai la stanza. Lo stato dei forzieri aperti è un bit per stanza (1.250 byte) nella RAM della cartuccia.
 
 ### Pietre del teletrasporto
 
-In circa una stanza su 36 (fuori dai castelli) c'è una pietra del teletrasporto, in un vicolo cieco. Toccandola la prima volta si attiva (si illumina, anche di notte) e si aggiunge alla lista, salvata nella RAM della cartuccia (fino a 14 pietre: oltre, si dimentica la più vecchia). Ogni volta che la si tocca si apre la lista delle pietre attive, con il bioma prevalente e il livello della loro stanza. Con A si arriva davanti alla pietra scelta.
+In circa una stanza su 36 (fuori dai castelli) c'è una pietra del teletrasporto, in un vicolo cieco. Toccandola la prima volta si attiva (si illumina, anche di notte) e si aggiunge alla lista, salvata nella RAM della cartuccia (fino a 14 pietre: oltre, si dimentica la più vecchia). Ogni volta che la si tocca si apre la lista delle pietre attive, con il bioma prevalente e il livello della loro stanza. Con A si arriva davanti alla pietra scelta. L'ultima pietra di cui si è vista la stanza è anche il punto in cui si rinasce.
 
 ### Priorità degli sprite
 
@@ -337,7 +361,17 @@ Ognuna vale al massimo 2 volte in tutta la partita: sono un piccolo extra rispet
 
 ### Personaggio
 
-`src/stats.asm`. Il personaggio ha un livello (massimo 30) e parte con 2 cuori, attacco 1 e tutto il resto al minimo. Uccidere un nemico dà esperienza secondo tipo e livello della stanza (tabella dei nemici). Per passare dal livello n al successivo servono 8 + 3n² punti, quindi pochi nemici forti valgono quanto molti deboli e si sale in fretta solo nelle stanze del proprio livello. Ogni livello dà un punto, che si accumula e si spende nella pagina delle statistiche (START, poi SELECT):
+`src/stats.asm`. Il personaggio ha un livello (massimo 30) e parte con 2 cuori, attacco 1 e tutto il resto al minimo. Uccidere un nemico dà esperienza secondo tipo e livello della stanza (tabella dei nemici). Per passare dal livello n al successivo servono 8 + 3n² punti, quindi pochi nemici forti valgono quanto molti deboli e si sale in fretta solo nelle stanze del proprio livello. Ogni livello dà un punto, che si accumula e si spende nella pagina delle statistiche (START, poi SELECT).
+
+**Razze**: all'inizio si sceglie fra quattro razze, ognuna con tre statistiche a tema che partono da 1 invece che da 0:
+
+| Razza | statistiche |
+|---|---|
+| HUMAN | fortuna, stamina, velocità d'attacco |
+| ELF | portata, velocità, percezione |
+| DWARF | difesa, visione, stazza |
+| ORC | attacco, cuori, perforazione |
+
 
 | Statistica | per punto | massimo |
 |---|---|---|
@@ -352,10 +386,11 @@ Ognuna vale al massimo 2 volte in tutta la partita: sono un piccolo extra rispet
 | fortuna | +12/256 di probabilità di un forziere in più nelle stanze mai viste | 5 |
 | stazza | respinge di più e viene respinto di meno | 5 |
 | velocità d'attacco | −3 frame di attesa fra due colpi (da 20) | 5 |
+| percezione | che cosa si vede sulle mappe (vedi «Percezione e frecce») | 4 |
 
 **Stamina**: correre costa 2 a passo, camminare su un terreno speciale (acqua, lava, ghiaccio, sabbia…) costa 3; un passo normale ricarica 1, e da fermi si ricarica 1 ogni 10 frame. Se finisce, ogni passo che la richiede toglie mezzo cuore. La barra è nell'HUD; durante il combattimento con un boss resta nascosta.
 
-**Fortuna**: entrando in una stanza mai vista senza forziere, con probabilità fortuna·12/256 compare un forziere (il tiro usa `rDIV`, non il PRNG, così la posizione resta quella del seme). Il risultato è un bit per stanza (`$BB00`), quindi il forziere resta anche tornando.
+**Fortuna**: entrando in una stanza mai vista senza forziere, con probabilità fortuna·12/256 compare un forziere (il tiro usa `rDIV`, non il PRNG, così la posizione resta quella del seme). Il risultato è il bit della stanza in `$A100` (vedi «Salvataggio»), quindi il forziere resta anche tornando; una volta aperto, il bit si azzera e il forziere non c'è più.
 
 ### Luci fisse
 
@@ -369,7 +404,7 @@ Alla fine di `RenderScreen` si dipinge una mappa della luce fissa per la stanza,
 
 ### Salvataggio
 
-`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori, strumenti, pozioni, orologio, boss sconfitti, e il blocco del personaggio: livello, esperienza, punti, statistiche, altari, stamina), un checksum, i bit di forzieri e pietre (`$A100`), la lista delle pietre del teletrasporto attive (`$A600`) e i bit dei guardiani sconfitti (`$A700`), i bit delle stanze visitate (`$B600`) e i forzieri della fortuna (`$BB00`). La firma è `MZ09`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme, compreso il labirinto del mondo (`$AC00`-`$B5E1`), che sta nella stessa RAM ma non fa parte del salvataggio.
+`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori, strumenti, pozioni, orologio, boss sconfitti, e il blocco del personaggio: razza, livello, esperienza, punti, statistiche, altari, stamina, la razza, la destinazione della freccia, il punto in cui si rinasce), un checksum, un bit per stanza (`$A100`), la lista delle pietre del teletrasporto attive (`$A600`) e i bit delle stanze visitate (`$B600`). Il bit di `$A100` vale per tre cose che non stanno mai nella stessa stanza: nelle stanze con uno speciale dal seme vuol dire forziere aperto o pietra usata; senza, con un guardiano, guardiano sconfitto; altrimenti, forziere della fortuna presente. I due piani delle direzioni delle frecce (`$A700`, `$BB00`) stanno nella stessa RAM ma non si salvano: si ricalcolano. La firma è `MZ10`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme, compreso il labirinto del mondo (`$AC00`-`$B5E1`), che sta nella stessa RAM ma non fa parte del salvataggio.
 
 ### Algoritmo di Eller (schermate e interni dei castelli)
 
@@ -384,12 +419,12 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 
 - `src/main.asm`: avvio, loop di gioco, movimento, transizioni, mappe, schermate titolo e vittoria
 - `src/maze.asm`: PRNG, hash dei semi, Eller, aperture, labirinto del mondo nella RAM della cartuccia, schermate
-- `src/castle.asm`: posizioni dei castelli, interni, ingressi
+- `src/castle.asm`: posizioni dei castelli, interni, ingressi, stanze degli oggetti dei terreni
 - `src/terrain.asm`: i nove terreni (ordine, barriere, chiazze, disegno, movimento), nomi degli oggetti
 - `src/level.asm`: livello di ogni stanza (gradiente e macchie)
 - `src/biome.asm`: campo dei biomi
 - `src/monsters.asm`: nemici (statistiche, movimento, spada, comparsa), cuori
-- `src/stats.asm`: personaggio (livello, esperienza, statistiche e loro pagina, stamina, respinta, area della spada, fortuna)
+- `src/stats.asm`: personaggio (razze, livello, esperienza, statistiche e loro pagina, stamina, respinta, area della spada, fortuna)
 - `src/ai.asm`: mappa delle distanze dal giocatore per l'inseguimento
 - `src/gfx.asm`: caricamento delle tile, classi delle tile, tile delle mappe e font invertito (generati a runtime)
 - `src/feature.asm`: laghi, lava, radure, ponti, alberi giganti
@@ -400,7 +435,8 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 - `src/text.asm`: tutti i testi, nel banco 3 (si leggono con `PrintStr`)
 - `src/enemies.asm`: pipistrello, melma, scheletro, ossi; `tools/gen_enemies.py` genera `src/enemies.inc` (sprite di nemici, icone degli oggetti, i nove boss)
 - `src/boss.asm`: arena, i nove boss a tema, guardiani delle radure
-- `src/tele.asm`: pietre del teletrasporto e il loro menu
+- `src/tele.asm`: pietre del teletrasporto, il loro menu, il punto in cui si rinasce
+- `src/nav.asm`: frecce verso l'obiettivo (giro di Eulero sull'albero del mondo, castelli a parte)
 - `src/sound.asm`: motore audio (interruzione del timer); `tools/gen_music.py` genera `src/music.inc` (brani, effetti, tabelle)
 - `src/save.asm`: salvataggio nella RAM della cartuccia
 - `tools/gen_gametiles.py`: genera `src/gametiles.inc` (forzieri, massi, ponti, acqua e lava con le rive, alberi giganti, icone)

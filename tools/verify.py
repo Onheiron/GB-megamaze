@@ -34,6 +34,10 @@ M = pb.memory
 seed = int(sys.argv[1]) if len(sys.argv) > 1 else 1
 pb.tick(200 + seed, False)
 pb.button('start')
+while M[0xFF44] != 0 or not M[0xFF40] & 0x80:   # scelta della razza
+    pb.tick(1, False)
+pb.tick(20, False)
+pb.button('a')
 for _ in range(2):            # schermata "BUILDING WORLD", poi la prima stanza
     pb.tick(5, False)
     while M[0xFF40] & 0x80:

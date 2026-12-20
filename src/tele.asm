@@ -293,6 +293,17 @@ ShowTeleMenu:
 TeleportTo:
     ld a, SFX_TELEPORT
     rst PlaySfx
+    call GoToRoom
+    jr z, .done                 ; (non dovrebbe succedere)
+    call SaveGame
+.done
+    ld hl, strTeleDone
+    call ShowToast
+    jp GameLoop
+
+; b = gx, c = gy: si va nella stanza, davanti alla sua pietra se c'e'
+; (altrimenti sulla tile (1,1)). nz se c'era la pietra.
+GoToRoom:
     ld a, b
     ldh [hGX], a
     ld a, c
@@ -306,7 +317,7 @@ TeleportTo:
     call LoadScreen
     ld a, [wChestX]
     cp NO_POS
-    jr z, .done                 ; (non dovrebbe succedere)
+    ret z
     ld a, [wPassX]
     add a
     add a
@@ -320,11 +331,23 @@ TeleportTo:
     ldh [hPY], a
     ld [wEntryPY], a
     call ApplyPhaseNowLCD
-    call SaveGame
-.done
-    ld hl, strTeleDone
-    call ShowToast
-    jp GameLoop
+    or 1
+    ret
+
+; Da LoadScreen: in una stanza con la pietra del teletrasporto la si
+; ricorda come punto in cui rinascere
+NoteSpawn:
+    ld a, [wChestX]
+    cp NO_POS
+    ret z
+    ld a, [wShrine]
+    cp SP_TELE
+    ret nz
+    ldh a, [hGX]
+    ld [wSpawnX], a
+    ldh a, [hGY]
+    ld [wSpawnY], a
+    ret
 
 ; Come ApplyPhaseNow ma a LCD acceso: il cerchio della luce si sposta
 ; ridisegnando la stanza dalla coda
@@ -346,5 +369,7 @@ BiomeNames:
 
 SECTION "Teleport vars", WRAM0
 wTeleReq::  ds 1
+wSpawnX::   ds 1                ; stanza dove si rinasce (NO_POS: partenza)
+wSpawnY::   ds 1
 wTeleList:  ds 1 + TELE_MAX * 4
 wHist:      ds NUM_BIOMES

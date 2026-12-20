@@ -325,15 +325,205 @@ DEF ITEM_STAR EQU 2
 RegionItem:
     call CastleIndex
     cp LAST_CASTLE
-    jr nz, .key
     ld a, ITEM_STAR
-    ret
-.key
-    ld b, a
-    ldh a, [hKeys]
-    cp b
-    ld a, ITEM_KEY
     ret z
-    ret c
     xor a
+    ret
+
+; -----------------------------------------------------------------------------
+; Stanze degli oggetti per i terreni
+; -----------------------------------------------------------------------------
+; L'oggetto k (1..9) apre il terreno del castello k. Sta in una stanza esterna
+; vicina al castello k (a 3..12 stanze dal centro) e del suo livello (k + 1),
+; dal seme; compare solo dopo il boss del castello k-1 (il primo subito).
+DEF TAG_ITEMR    EQU $4D
+DEF ITEMR_SPAN   EQU 25         ; quadrato di ricerca attorno al castello
+DEF ITEMR_TRIES  EQU 64         ; poi va bene qualunque livello
+DEF NUM_ITEMS    EQU NUM_CASTLES - 1
+
+SECTION "Item room vars", WRAM0
+wItemRm::   ds NUM_ITEMS * 2    ; gx, gy della stanza dell'oggetto k (da 1)
+wItemTX::   ds 1                ; tile dell'oggetto nella stanza corrente
+wItemTY::   ds 1
+wIRTry:     ds 1
+wIRSave:    ds 4
+
+SECTION "Item room code", ROM0
+
+; Dopo PlaceCastles. Usa hGX/hGY/hLevel/hCurCastle, rimessi come erano.
+PlaceItemRooms::
+    ldh a, [hGX]
+    ld [wIRSave], a
+    ldh a, [hGY]
+    ld [wIRSave+1], a
+    ldh a, [hLevel]
+    ld [wIRSave+2], a
+    ldh a, [hCurCastle]
+    ld [wIRSave+3], a
+    ld a, $FF
+    ldh [hCurCastle], a
+    ld a, 1
+    ldh [hPK], a                ; k
+.item
+    ld b, TAG_ITEMR
+    ldh a, [hPK]
+    ld c, a
+    ld d, 0
+    call SeedRng
+    xor a
+    ld [wIRTry], a
+.try
+    ld hl, wIRTry
+    inc [hl]
+    jr z, .item                 ; (non succede: dopo ITEMR_TRIES basta)
+    ldh a, [hPK]
+    call CastleCenterBC
+    ld b, ITEMR_SPAN
+    rst RstRandMod
+    sub ITEMR_SPAN / 2
+    ld d, a                     ; dx
+    ld b, ITEMR_SPAN
+    rst RstRandMod
+    sub ITEMR_SPAN / 2
+    ld e, a                     ; dy
+    ; almeno 3 stanze dal centro (fuori dal castello e dai suoi ingressi)
+    ld a, d
+    call AbsA
+    cp CASTLE_R + 1
+    jr nc, .far
+    ld a, e
+    call AbsA
+    cp CASTLE_R + 1
+    jr c, .try
+.far
+    ldh a, [hPK]
+    call CastleCenterBC
+    ld a, b
+    add d
+    cp WORLD_W
+    jr nc, .try                 ; (anche i negativi)
+    ld b, a
+    ld a, c
+    add e
+    cp WORLD_H
+    jr nc, .try
+    ld c, a
+    call CastleAt
+    inc a
+    jr nz, .try
+    ld a, b
+    or c
+    jr z, .try
+    ld a, b
+    ldh [hGX], a
+    ld a, c
+    ldh [hGY], a
+    ld a, [wIRTry]
+    cp ITEMR_TRIES
+    jr nc, .ok
+    push bc
+    call ComputeLevel
+    pop bc
+    ldh a, [hPK]
+    inc a
+    ld d, a
+    ldh a, [hLevel]
+    cp d
+    jr nz, .try
+.ok
+    ldh a, [hPK]
+    dec a
+    add a
+    ld hl, wItemRm
+    rst AddAToHL
+    ld [hl], b
+    inc hl
+    ld [hl], c
+    ldh a, [hPK]
+    inc a
+    ldh [hPK], a
+    cp NUM_ITEMS + 1
+    jp nz, .item
+    ld a, [wIRSave]
+    ldh [hGX], a
+    ld a, [wIRSave+1]
+    ldh [hGY], a
+    ld a, [wIRSave+2]
+    ldh [hLevel], a
+    ld a, [wIRSave+3]
+    ldh [hCurCastle], a
+    ret
+
+; a -> |a| (con segno)
+AbsA::
+    bit 7, a
+    ret z
+    cpl
+    inc a
+    ret
+
+; nz se il prossimo oggetto (hKeys + 1) e' gia' in giro: il primo subito,
+; gli altri dopo il boss del castello hKeys
+ItemAvailable::
+    ldh a, [hKeys]
+    cp NUM_ITEMS
+    jr nc, .no
+    and a
+    jr z, .yes
+    call BossBit
+    and [hl]
+    ret
+.yes
+    or 1
+    ret
+.no
+    xor a
+    ret
+
+; hKeys < NUM_ITEMS -> b, c = stanza del prossimo oggetto
+NextItemRoom::
+    ldh a, [hKeys]
+    add a
+    ld hl, wItemRm
+    rst AddAToHL
+    ld b, [hl]
+    inc hl
+    ld c, [hl]
+    ret
+
+; z se nella stanza corrente c'e' il prossimo oggetto da prendere
+IsItemRoomHere::
+    call ItemAvailable
+    jr z, .no
+    call NextItemRoom
+    ldh a, [hGX]
+    cp b
+    ret nz
+    ldh a, [hGY]
+    cp c
+    ret
+.no
+    or 1
+    ret
+
+; a = castello -> nz se conquistato (il primo lo e' sempre). Usa hl, b.
+CastleWon::
+    and a
+    jr z, .yes
+    call BossBit
+    and [hl]
+    ret
+.yes
+    or 1
+    ret
+
+; Sulle mappe, con percezione >= 1: nz e b, c = stanza del prossimo oggetto
+KeyMarker::
+    ld a, [wStat + ST_PER]
+    and a
+    ret z
+    call ItemAvailable
+    ret z
+    call NextItemRoom
+    or 1
     ret

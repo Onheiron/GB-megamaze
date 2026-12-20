@@ -857,6 +857,8 @@ BossFinish:
     call BossBit
     or [hl]
     ld [hl], a
+    ldh a, [hBossT]
+    call GiveTool               ; alcuni castelli danno uno strumento
     ld a, 20
     call XPTimesL
     ldh a, [hBossTh]
@@ -872,6 +874,7 @@ BossFinish:
     ld hl, wShadowOAM + BOSS_OAM * 4
     call DrawBoss.hide
     call SelectMusic
+    call NavObjective
     call SaveGame
     call RegionItem
     ldh [hItem], a
@@ -888,7 +891,7 @@ ShowItemSprite:
     cp ITEM_STAR
     ld b, T_STAR
     jr z, .tile
-    call CastleIndex            ; l'oggetto per il terreno del castello dopo
+    ldh a, [hKeys]              ; l'oggetto per il prossimo terreno
     ld hl, wTerrOrd
     rst AddAToHL
     ld a, [hl]
@@ -896,9 +899,17 @@ ShowItemSprite:
     ld b, a
 .tile
     ld hl, wShadowOAM + 8
-    ld a, ITEM_TY * 8 + 16
+    ld a, [wItemTY]
+    add a
+    add a
+    add a
+    add 16
     ld [hl+], a
-    ld a, ITEM_TX * 8 + 8 + 4
+    ld a, [wItemTX]
+    add a
+    add a
+    add a
+    add 8 + 4
     ld [hl+], a
     ld a, b
     ld [hl+], a
@@ -969,23 +980,10 @@ SECTION "Mini boss code", ROMX, BANK[1]
 
 ; PrepareBoss in una stanza senza boss: un guardiano nella radura?
 PrepareMini:
-    ld a, [wHasClear]
-    and a
-    ret z
-    ldh a, [hLevel]
-    cp MINI_MIN_LEVEL
-    ret c
+    call IsMiniRoom
+    ret nz
     call IsMiniBeaten
     ret nz
-    ldh a, [hGX]
-    ld c, a
-    ldh a, [hGY]
-    ld d, a
-    ld b, TAG_MINI
-    call SeedRng
-    rst RstRand
-    cp MINI_P
-    ret nc
     ; un posto 3x3 libero lontano dal giocatore
     ld a, 40
     ldh [hMtmp], a
@@ -1528,8 +1526,35 @@ IsMiniBeaten:
     ret
 
 MiniBit:
-    ld de, SAVE_MINI
-    jp RoomBit
+    jp ChestBit                 ; (le stanze dei guardiani non hanno speciali)
+
+; z se nella stanza (gia' generata, dopo PlaceChest) ci puo' essere un
+; guardiano: una radura, livello >= MINI_MIN_LEVEL, nessuno speciale dal seme
+; e il tiro del seme. Lascia il PRNG dopo il tiro (PrepareMini continua).
+IsMiniRoom::
+    ld a, [wRoomSp]
+    and a
+    jr nz, .no
+    ld a, [wHasClear]
+    and a
+    jr z, .no
+    ldh a, [hLevel]
+    cp MINI_MIN_LEVEL
+    jr c, .no
+    ldh a, [hGX]
+    ld c, a
+    ldh a, [hGY]
+    ld d, a
+    ld b, TAG_MINI
+    call SeedRng
+    rst RstRand
+    cp MINI_P
+    jr nc, .no
+    xor a
+    ret
+.no
+    or 1
+    ret
 
 
 SECTION "Mini boss vars", WRAM0

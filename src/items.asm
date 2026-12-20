@@ -26,10 +26,10 @@ DEF MAX_POTIONS  EQU 9
 DEF TOAST_TIME   EQU 100
 DEF NO_POS       EQU $FF
 
-; Chiave del castello n (in ordine) -> strumento in regalo
+; Boss del castello n sconfitto -> strumento in regalo
 ToolTab:
-    db 0, TOOLB_LANTERN     ; (indice del castello)
-    db 2, TOOLB_PICK
+    db 1, TOOLB_LANTERN     ; (castello, dal boss)
+    db 3, TOOLB_PICK
     db $FF
 
 ; b, c -> hl = &wBGBuf[c * 32 + b]. Usa a.
@@ -165,6 +165,8 @@ CountWalk:
 PlaceChest:
     xor a
     ld [wShrineLit], a
+    ld [wRoomSp], a
+    ld [wLuckRm], a
     ld a, NO_POS
     ld [wChestX], a
     ld [wBoulderX], a
@@ -191,11 +193,20 @@ PlaceChest:
     jr c, .kind
     ld b, SP_CHEST
     cp SHRINE_P + TELE_P + CHEST_P
-    jr c, .kind
-    push bc
-    call LuckChest              ; stats.asm: il forziere della fortuna
-    pop bc
+    jr c, .seeded
+    ; nessuno speciale dal seme: forse un guardiano (allora il bit della
+    ; stanza e' suo), altrimenti forse un forziere della fortuna
+    call IsMiniRoom             ; boss.asm
     ret z
+    call LuckChest              ; stats.asm
+    ret z
+    ld a, 1
+    ld [wLuckRm], a
+    ld b, SP_CHEST
+    jr .kind
+.seeded
+    ld a, 1
+    ld [wRoomSp], a
 .kind
     ld a, b
     ld [wShrine], a
@@ -473,7 +484,7 @@ FacingTile:
     dec b
     ret
 
-; Chiave del castello a (indice in ordine) presa: forse uno strumento
+; Boss del castello a sconfitto: forse uno strumento
 GiveTool:
     ld hl, ToolTab
     ld b, a
@@ -746,5 +757,64 @@ wCellX:    ds 1
 wCellY:    ds 1
 wRandK:    ds 1
 wToastNext: ds 2
+wRoomSp::  ds 1                 ; 1 se la stanza ha uno speciale dal seme
+wLuckRm::  ds 1                 ; 1 se il forziere e' quello della fortuna
 wShrine:   ds 1                 ; 1 se lo speciale della stanza e' una pietra sacra
 wShrineLit: ds 1
+
+SECTION "Item spot code", ROMX, BANK[1]
+; Posto dell'oggetto per il terreno nella stanza: la prima cella di
+; pavimento (non il forziere) a partire da quella centrale -> wItemTX/TY,
+; carry se non c'e'.
+FindItemSpot::
+    ld a, L2_W / 2
+    ld [wCellX], a
+    ld a, L2_H / 2
+    ld [wCellY], a
+    ld a, L2_W * L2_H
+    ld [wCnt2], a
+.try
+    ld a, [wCellX]
+    add a
+    inc a
+    ld b, a
+    ld a, [wCellY]
+    add a
+    inc a
+    ld c, a
+    call ClsAt
+    and a
+    jr nz, .next
+    ld a, [wChestX]
+    cp b
+    jr nz, .ok
+    ld a, [wChestY]
+    cp c
+    jr z, .next
+.ok
+    ld a, b
+    ld [wItemTX], a
+    ld a, c
+    ld [wItemTY], a
+    and a
+    ret
+.next
+    ld a, [wCellX]
+    inc a
+    cp L2_W
+    jr c, .nx
+    ld a, [wCellY]
+    inc a
+    cp L2_H
+    jr c, .ny
+    xor a
+.ny
+    ld [wCellY], a
+    xor a
+.nx
+    ld [wCellX], a
+    ld hl, wCnt2
+    dec [hl]
+    jr nz, .try
+    scf
+    ret

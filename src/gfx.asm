@@ -16,6 +16,10 @@ DEF T_GAME      EQU 10  ; prima tile del set di gioco (10..127, src/gametiles)
 DEF T_MAP       EQU 16  ; 16 tile "a muri sottili" per le mappe (16 + muri)
 DEF T_FONT      EQU 32  ; font da ASCII 32 (' ') a 90 ('Z')
 DEF T_FOG       EQU 91  ; nebbia: stanza mai visitata (set testo)
+DEF T_FSTONE    EQU 92  ; nebbia + pietra del teletrasporto (percezione)
+DEF T_FCHEST    EQU 93  ; nebbia + forziere (percezione)
+DEF T_MSTONE    EQU 128 ; 16 tile mappa (128 + muri) con la pietra
+DEF T_MCHEST    EQU 144 ; 16 tile mappa (144 + muri) con il forziere
 DEF T_STAR      EQU 96  ; --- sprite ---
 DEF T_MARK      EQU 97
 DEF T_KEY       EQU 98
@@ -58,6 +62,9 @@ SECTION "Graphics vars", WRAM0
 wMapFill: ds 1
 wLqCol:   ds 1
 
+SECTION "Map marker pattern", WRAM0, ALIGN[3]
+wMapPat:  ds 8                  ; disegno sovrapposto a GenMapTiles (riga per riga)
+
 SECTION "Graphics", ROM0
 
 ; Genera a runtime le tile delle mappe: indice = base + maschera dei MURI
@@ -96,6 +103,15 @@ GenMapTiles:
     or $01
     ld h, a
 .noE
+    ld a, b
+    add LOW(wMapPat)            ; allineato: niente riporto
+    push de
+    ld e, a
+    ld d, HIGH(wMapPat)
+    ld a, [de]
+    pop de
+    or h
+    ld h, a
     ld a, [wMapFill]
     or h
     ld [de], a
@@ -126,6 +142,10 @@ LoadGraphics:
     ld de, _VRAM + T_STAR * 16
     ld bc, SpriteGfx.end - SpriteGfx
     call Memcpy
+    ASSERT SpriteGfx.end - SpriteGfx == (T_ARROW - T_STAR) * 16
+    ld hl, ArrowGfx             ; (nav.asm, ROM0)
+    ld bc, ArrowGfx.end - ArrowGfx
+    call Memcpy
     ; nemici: sprite 0.. (il posto del boss lo riempie PrepareBoss)
     ld hl, EnemyGfx
     ld de, _VRAM
@@ -150,6 +170,10 @@ LoadGraphics:
 ; mappe, vittoria. Da chiamare a LCD spento.
 LoadTextTiles:
     call Bank3
+    ld hl, wMapPat
+    ld bc, 8
+    xor a
+    call Memset
     ld de, _BGLO + T_MAP * 16
     xor a
     call GenMapTiles
@@ -160,11 +184,67 @@ LoadTextTiles:
     ld de, _BGLO + T_FOG * 16
     ld bc, 16
     call Memcpy
+    ; segnalini della percezione (pietre, forzieri) su mappa e nebbia
+    ld hl, MarkStone
+    ld de, _VRAM + T_MSTONE * 16
+    call .marks
+    ld de, _BGLO + T_FSTONE * 16
+    call .fog
+    ld hl, MarkChest
+    ld de, _VRAM + T_MCHEST * 16
+    call .marks
+    ld de, _BGLO + T_FCHEST * 16
+    call .fog
     ld hl, Font
     ld de, _BGLO + T_FONT * 16
     ld bc, Font.end - Font
     call Copy1bpp
     jp Bank1
+
+; hl = disegno, de = destinazione: 16 varianti di muri con il segnalino
+.marks
+    push de
+    push hl
+    ld de, wMapPat
+    ld bc, 8
+    call Memcpy
+    pop hl
+    pop de
+    push hl
+    xor a
+    call GenMapTiles
+    pop hl
+    ret
+
+; de = destinazione: la nebbia con il segnalino (wMapPat) in bianco
+.fog
+    ld hl, wMapPat
+    ld b, 0
+.f
+    ld a, [hl+]
+    cpl
+    ld c, a
+    bit 0, b
+    ld a, $55               ; righe della nebbia: 2323.. / 3232..
+    jr z, .e
+    ld a, $AA
+.e
+    and c
+    ld [de], a
+    inc de
+    ld a, c
+    ld [de], a
+    inc de
+    inc b
+    ld a, b
+    cp 8
+    jr nz, .f
+    ret
+
+MarkStone:
+    db $00, $10, $38, $7C, $38, $10, $00, $00
+MarkChest:
+    db $00, $00, $3C, $7E, $66, $7E, $00, $00
 
 FogTile:
     REPT 4

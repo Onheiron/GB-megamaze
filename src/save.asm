@@ -8,15 +8,17 @@ DEF TOOLB_PICK    EQU 2     ; piccone: rompe i massi
 ; =============================================================================
 ;
 ; Il mondo si rigenera dal seme, quindi si salva pochissimo:
-;   $A000  "MZ09"                       firma (cambia se cambia il formato)
+;   $A000  "MZ10"                       firma (cambia se cambia il formato)
 ;   $A004  campi di SaveFields, in ordine
 ;   $A0FF  checksum dei campi
-;   $A100  1250 byte: un bit per stanza (forziere aperto)
+;   $A100  1250 byte: un bit per stanza. Con uno speciale dal seme: forziere
+;          aperto, pietra usata; senza, con un guardiano: sconfitto;
+;          altrimenti: c'e' il forziere della fortuna
 ;   $A600  pietre del teletrasporto attive
-;   $A700  1250 byte: un bit per stanza (guardiano sconfitto)
+;   $A700  1250 byte: mappa delle direzioni, bit 0 (nav.asm): non si salva
 ;   $AC00, $B100  labirinto del mondo (maze.asm): si rigenera, non si salva
 ;   $B600  1250 byte: un bit per stanza (gia' visitata: fuori dalla nebbia)
-;   $BB00  1250 byte: un bit per stanza (forziere della fortuna)
+;   $BB00  1250 byte: mappa delle direzioni, bit 1 (nav.asm): non si salva
 ;
 ; La RAM della cartuccia si abilita solo per il tempo dell'accesso, come
 ; vuole l'MBC1: cosi' un reset o lo spegnimento a meta' gioco non la sporca.
@@ -27,13 +29,13 @@ DEF SAVE_SUM     EQU _SRAM + $FF
 DEF SAVE_CHESTS  EQU _SRAM + $100
 DEF CHEST_BYTES  EQU WORLD_BYTES                       ; 1250
 DEF SAVE_TELE    EQU _SRAM + $600   ; n, poi n voci (gx, gy, livello, bioma)
-DEF SAVE_MINI    EQU _SRAM + $700   ; un bit per stanza: guardiano sconfitto
-    ASSERT SAVE_MINI + CHEST_BYTES <= MAZE_EPLANE
+DEF NAV_P0       EQU _SRAM + $700   ; direzioni verso il bersaglio, bit 0
+    ASSERT NAV_P0 + CHEST_BYTES <= MAZE_EPLANE
 DEF SAVE_SEEN    EQU _SRAM + $1600  ; un bit per stanza: visitata
     ASSERT MAZE_SPLANE + WORLD_BYTES <= SAVE_SEEN
-DEF SAVE_LUCK    EQU _SRAM + $1B00  ; un bit per stanza: forziere della fortuna
-    ASSERT SAVE_SEEN + CHEST_BYTES <= SAVE_LUCK
-    ASSERT SAVE_LUCK + CHEST_BYTES <= _SRAM + $2000
+DEF NAV_P1       EQU _SRAM + $1B00  ; bit 1
+    ASSERT SAVE_SEEN + CHEST_BYTES <= NAV_P1
+    ASSERT NAV_P1 + CHEST_BYTES <= _SRAM + $2000
 DEF TELE_MAX     EQU 14
     ASSERT SAVE_CHESTS + CHEST_BYTES <= SAVE_TELE
 
@@ -42,6 +44,10 @@ SECTION "Save code", ROM0
 ; (indirizzo, numero di byte) di ogni campo salvato; 0 = fine
 SaveFields:
     dw wWorldSeed
+    db 2
+    dw wNavMode                 ; bersaglio della freccia (modo, stanza)
+    db 3
+    dw wSpawnX                  ; dove si rinasce (ultima pietra vista)
     db 2
     dw hGX
     db 1
@@ -70,7 +76,7 @@ SaveFields:
     dw 0
 
 SaveMagic:
-    db "MZ09"
+    db "MZ10"
 
 RamOn:
     ld a, CART_RAM_ON
@@ -216,15 +222,7 @@ ClearChests:
     ld bc, CHEST_BYTES
     xor a
     call Memset
-    ld hl, SAVE_MINI
-    ld bc, CHEST_BYTES
-    xor a
-    call Memset
     ld hl, SAVE_SEEN
-    ld bc, CHEST_BYTES
-    xor a
-    call Memset
-    ld hl, SAVE_LUCK
     ld bc, CHEST_BYTES
     xor a
     call Memset
@@ -246,6 +244,9 @@ RoomBit::
 
 ; nz se il forziere della stanza corrente e' gia' stato aperto
 IsChestOpened:
+    ld a, [wLuckRm]
+    and a
+    ret nz                      ; (z: quello della fortuna e' chiuso finche' c'e')
     call ChestBit
     ld b, a
     call RamOn
@@ -271,8 +272,17 @@ MarkChestOpened:
     call ChestBit
     ld b, a
     call RamOn
+    ld a, [wLuckRm]
+    and a
     ld a, [hl]
+    jr nz, .luck
     or b
+    jr .put
+.luck
+    cpl                         ; quello della fortuna: non c'e' piu'
+    or b
+    cpl
+.put
     ld [hl], a
     jp RamOff
 
