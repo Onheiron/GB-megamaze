@@ -439,13 +439,18 @@ EllerDown:
 ; indipendente, quindi le aperture combaciano.
 ; =============================================================================
 
-; EdgePos: b = tag, c = x, d = y, e = n -> a in 0..n-1
+; EdgePos: b = tag, c = x, d = y, e = n -> a in 1..n-2 (mai negli angoli:
+; ogni varco ha una cella per parte lungo il bordo, vedi terrain.asm)
 EdgePos:
     push de
     call SeedRng
     pop de
-    ld b, e
-    jp RandMod
+    ld a, e
+    sub 2
+    ld b, a
+    call RandMod
+    inc a
+    ret
 
 ; ChildCell: b = y, c = x -> hl = &cella in [wMazePtr] (larghezza wMW)
 ChildCell:

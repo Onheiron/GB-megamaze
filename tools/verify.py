@@ -142,30 +142,53 @@ call('UpdateTerrTools')
 ice_checked = 0
 
 
-def slide_ok(cls, gap, din, ICE=ICE):
-    """Senza ramponi, entrando dal varco verso l'interno: ci si ferma solo
-    sul ghiaccio (e si torna fuori)."""
-    def ok(p):
+def ice_gate_ok(cls, gap, ICE=7):
+    """Senza ramponi, in una stanza esterna davanti a un castello di ghiaccio:
+    partendo da qualunque tile di pavimento non si passa mai sul varco, e da
+    ogni punto in cui ci si ferma sul ghiaccio si torna sul pavimento."""
+    def walk(p):
         x, y = p
-        return 0 <= x < 19 and 0 <= y < 17 and (cls(x, y) in (0, 1) or cls(x, y) == ICE)
-    seen = set(); q = [(gap, din)]; stops = set()
+        return 0 <= x < 19 and 0 <= y < 17 and cls(x, y) in (0, 1, ICE)
+    floor = [(x, y) for y in range(17) for x in range(19) if cls(x, y) in (0, 1)]
+    nxt, seen, q, bad = {}, set(floor), list(floor), []
     while q:
-        p, d = q.pop()
-        if (p, d) in seen:
+        p = q.pop()
+        nxt[p] = []
+        for d in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            cur = (p[0] + d[0], p[1] + d[1])
+            if not walk(cur):
+                continue
+            while True:
+                if cur == gap:
+                    bad.append(p)
+                if cls(*cur) != ICE:
+                    break
+                n = (cur[0] + d[0], cur[1] + d[1])
+                if not (0 <= n[0] < 19 and 0 <= n[1] < 17):
+                    cur = None                  # esce dalla stanza
+                    break
+                if not walk(n):
+                    break
+                cur = n
+            if cur is None:
+                continue
+            nxt[p].append(cur)
+            if cur not in seen:
+                seen.add(cur); q.append(cur)
+    stuck = []
+    for p in seen:
+        if cls(*p) != ICE:
             continue
-        seen.add((p, d))
-        if d is not None and cls(*p) == ICE:
-            n = (p[0] + d[0], p[1] + d[1])
-            if not (0 <= n[0] < 19 and 0 <= n[1] < 17):
-                continue                    # esce dalla stanza
-            if ok(n):
-                q.append((n, d)); continue
-        stops.add(p)
-        for d2 in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            n = (p[0] + d2[0], p[1] + d2[1])
-            if ok(n):
-                q.append((n, d2))
-    return all(cls(*p) == ICE for p in stops), stops
+        vis, st = {p}, [p]
+        while st and all(cls(*v) == ICE for v in vis):
+            for n in nxt[st.pop()]:
+                if n not in vis:
+                    vis.add(n); st.append(n)
+        if all(cls(*v) == ICE for v in vis):
+            stuck.append(p)
+    return bad, stuck, nxt
+
+
 M[0x0000] = 0x0A
 RAM = [M[0xA000 + i] for i in range(0x2000)]
 M[0x0000] = 0
@@ -243,6 +266,7 @@ for gy in range(100):
                 cls = lambda x, y: CLASS[buf(x, y)]
                 walk = lambda c: c in (0, 1) or 7 <= c <= 13
                 floor = lambda c: c in (0, 1)
+                slide_nxt = None
                 for d, b in zip('NESW', (N, E, S, W)):
                     line = lines[d][1:-1]           # gli angoli sono sempre muro
                     if any(walk(cls(*p)) for p in (lines[d][0], lines[d][-1])):
@@ -265,14 +289,13 @@ for gy in range(100):
                         want = 5 + ORD[k - 1] if k else 0
                         if cls(*gaps[0]) != want and not (want == 0 and cls(*gaps[0]) == 1):
                             errors.append(('terreno sul varco', gx, gy, d, cls(*gaps[0]), want))
-                        if k and incastle is not None:
-                            # la fila e' fatta per il ghiaccio: la si prova come
-                            # se lo fosse, qualunque sia il terreno
-                            din = {'N': (0, 1), 'S': (0, -1), 'W': (1, 0), 'E': (-1, 0)}[d]
-                            good, stops = slide_ok(cls, gaps[0], din, want)
+                        if k and incastle is None and ORD[k - 1] == 2:
+                            bad, stuck, slide_nxt = ice_gate_ok(cls, gaps[0])
                             ice_checked += 1
-                            if not good:
-                                errors.append(('si entra sul ghiaccio', gx, gy, d, sorted(stops)[:4]))
+                            if bad:
+                                errors.append(('si entra sul ghiaccio', gx, gy, d, bad[:4]))
+                            if stuck:
+                                errors.append(('trappola di ghiaccio', gx, gy, d, stuck[:4]))
                 # elementi: le macchie (wFeat, con il bordo) coincidono fra stanze
                 for fy in range(19):
                     for fx in range(21):
@@ -334,6 +357,14 @@ for gy in range(100):
                             p = (x + dx, y + dy)
                             if p in fl and p not in seen:
                                 seen.add(p); q.append(p)
+                    if slide_nxt is not None:
+                        # col ghiaccio: le mosse vere, scivolate comprese
+                        seen = {st}; q = [st]
+                        while q:
+                            for p in slide_nxt.get(q.pop(), ()):
+                                if p not in seen:
+                                    seen.add(p); q.append(p)
+                        seen &= fl
                     if seen != fl:
                         errors.append(('il terreno chiude una strada fuori', gx, gy))
     if gy % 10 == 9:

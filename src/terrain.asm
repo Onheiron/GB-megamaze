@@ -18,14 +18,22 @@
 ;   - l'ombra trascina all'ingresso della stanza.
 ;
 ; Il terreno sta sul varco fra il castello e la stanza esterna (sbarra
-; l'ingresso), continua nel castello con una fila di celle dritta verso
-; l'interno e fuori lungo il corridoio che porta al varco, finche' questo non
-; ha bivi (lungo un corridoio senza bivi non chiude altre strade). La fila
-; interna finisce in un vicolo cieco e il resto della stanza si attacca solo
-; di lato: chi scivola sul ghiaccio non si ferma mai sulle celle con le
-; uscite laterali, va fino in fondo e poi torna fuori. Le altre stanze del
-; castello k hanno chiazze dei terreni dei castelli 1..k (se ne ha gia'
-; l'oggetto).
+; l'ingresso) e si allarga di qua e di la':
+;   - ghiaccio: la cella del varco diventa il centro di un corridoio lungo il
+;     bordo, perpendicolare all'uscita e chiuso verso l'interno, con tre celle
+;     di ghiaccio (fuori e dentro il castello). Scivolando ci si passa sopra
+;     senza fermarsi mai davanti al varco, quindi senza ramponi non si entra.
+;     Il ghiaccio resta una fila corta: una zona di ghiaccio ramificata puo'
+;     chiudere in trappola chi scivola.
+;   - gli altri, fuori: si tolgono le celle che servono per andare fra le
+;     altre uscite della stanza (si potano le foglie finche' resta lo scheletro
+;     che le unisce) e il terreno si allarga dal varco sulle celle potate, al
+;     massimo OUT_CAP celle piu' le sacche che resterebbero staccate. Non chiude
+;     mai una strada che non porti al castello.
+;   - gli altri, dentro: una fila dritta dal varco verso l'interno, chiusa in
+;     fondo; il resto della stanza si riattacca di lato.
+; Le altre stanze del castello k hanno chiazze dei terreni dei castelli 1..k
+; (se ne ha gia' l'oggetto).
 ;
 ; Classe di tile = TC_WATER + terreno.
 
@@ -43,6 +51,7 @@ DEF TAG_TORD    EQU $C7
 DEF TAG_TPATCH  EQU $D5
 DEF TCELLS      EQU L2_W * L2_H
 DEF TF_FORCE    EQU $80     ; nelle celle: si dipinge anche sopra il resto
+DEF OUT_CAP     EQU 18      ; celle del terreno fuori (sacche escluse)
 
 SECTION "Terrain vars", WRAM0
 wTerrOrd::  ds NUM_TERR     ; terreno del castello k+1
@@ -60,6 +69,13 @@ wTBits:     ds 1
 wTDir:      ds 1
 wTCls:      ds 1
 wTGog:      ds 1
+wTFn:       ds 2            ; ForNbrs: routine per ogni vicino
+wTCF:       ds 2            ; ForCells: routine per ogni cella
+wTFound:    ds 1
+wTMask:     ds 1
+wTQX:       ds 1            ; PrunePass: il vicino rimasto
+wTQY:       ds 1
+wTLine:     ds 1            ; RepairMaze: non riaprire i capi della fila di ghiaccio
 wSlideB::   ds 1            ; ultima direzione tentata (per scivolare)
 wSlideC::   ds 1
 
@@ -475,7 +491,13 @@ SetupTerrain::
     inc a
     or TF_FORCE
     ld [wTT], a
+    cp (TERR_ICE + 1) | TF_FORCE
+    jr nz, .line
+    call IceGate
+    jr .counted
+.line
     call BarrierLine
+.counted
     ld hl, wTN
     inc [hl]
 .cn
@@ -499,7 +521,8 @@ SetupTerrain::
     call CastleTerr
     inc a
     ld [wTT], a
-    call OutsideTrail
+    cp TERR_ICE + 1
+    call z, IceGate             ; gli altri: OutsideRegion, in PaintTerrain
 .on
     ld hl, wTSide
     inc [hl]
@@ -622,6 +645,33 @@ RepairMaze:
     push bc
     call StepXY
     jr c, .jdp
+    ld a, [wTLine]
+    and a
+    jr z, .notL
+    ld a, [wTSide]
+    xor d
+    and 1
+    jr z, .notL                 ; non lungo la fila
+    ld a, [wTSide]
+    and 1
+    jr nz, .lv
+    ld a, [wTPY]
+    cp c
+    jr nz, .notL
+    ld a, [wTPX]
+    sub b
+    jr .near
+.lv
+    ld a, [wTPX]
+    cp b
+    jr nz, .notL
+    ld a, [wTPY]
+    sub c
+.near
+    inc a
+    cp 3
+    jr c, .jdp                  ; un capo della fila: mai lungo il bordo
+.notL
     ld a, [wTPX]
     cp b
     jr nz, .notP
@@ -653,57 +703,424 @@ RepairMaze:
     jr nz, .jy
     ret
 
-; Fuori, lato wTSide verso un castello: il terreno risale il corridoio che
-; porta al varco finche' non trova un bivio (al massimo 4 celle)
-OutsideTrail:
+; Lato wTSide, ghiaccio: la cella del varco al centro di un corridoio lungo
+; il bordo, chiusa verso l'interno; il resto si riattacca senza passare di li'.
+; Segna la cella del varco (forzata) e le due accanto (con wTT).
+IceGate:
     ld a, [wTSide]
     call FindGapCell
+    ld a, b
+    ld [wTPX], a
+    ld a, c
+    ld [wTPY], a
     ld a, [wTSide]
-    ld [wTBack], a
-    ld a, 4
-    ld [wTN], a
-.step
+    inc a
+    and 3
+    ld d, a
+    call OpenEdge               ; i vicini ci sono: il varco non e' in un angolo
+    ld a, d
+    xor 2
+    ld d, a
+    call OpenEdge
+    ld a, [wTSide]
+    xor 2
+    ld d, a
+    call CloseEdge
+    ; la fila e' di tre celle, chiusa ai capi: ci si ferma sempre su un capo
+    ; (e da li' si va verso l'interno), mai sulla cella del varco
+    ld a, [wTSide]
+    inc a
+    and 3
+    ld d, a
     push bc
-    call OutBits
+    call StepXY
+    call CloseEdge              ; in un angolo non c'e' niente da chiudere
     pop bc
-    ld e, a
-    ld a, [wTN]
-    cp 4
-    jr nz, .inner
-    ld a, [wTBack]
-    call MaskOf
-    cp e                        ; la prima: solo il varco esce
-    ret nz
-    jr .deg
-.inner
-    ld a, e
-    and a
-    ret nz
-.deg
-    call CellPtr
-    ld a, [hl]
-    ld [wTBits], a
-    call PopCount4
-    cp 2
-    ret nz                      ; bivio (o vicolo cieco): basta
+    ld a, d
+    xor 2
+    ld d, a
+    push bc
+    call StepXY
+    call CloseEdge
+    pop bc
+    ld a, 1
+    ld [wTLine], a
+    call RepairMaze
+    xor a
+    ld [wTLine], a
+    ld a, [wTSide]
+    call FindGapCell
+    ld a, [wTT]
+    push af
+    or TF_FORCE
+    ld [wTT], a
     call MarkCell
-    ld a, [wTBack]
-    call MaskOf
+    pop af
+    ld [wTT], a
+    ld a, [wTSide]
+    inc a
+    and 3
+    ld d, a
+    push bc
+    call StepXY
+    call MarkCell
+    pop bc
+    ld a, d
+    xor 2
+    ld d, a
+    call StepXY
+    jp MarkCell
+
+; Fuori, lato wTSide verso un castello (terreno che non sia ghiaccio).
+; wReach: 0 scheletro fra le altre uscite, 1 potata, 2 bordo dell'onda,
+; 3 nuova, 4 nel terreno, 5 potata ma raggiungibile senza il terreno,
+; 6 uscita (o cella con un elemento attorno): resta sempre.
+OutsideRegion:
+    ld a, [wTSide]
+    call FindGapCell
+    ld a, b
+    ld [wTPX], a
+    ld a, c
+    ld [wTPY], a
+    ld hl, wReach
+    ld bc, TCELLS
+    xor a
+    call Memset
+    ld hl, FixPass
+    call ForCells
+    ld hl, PrunePass
+    call RepeatCells
+    ld a, [wTPX]
+    ld b, a
+    ld a, [wTPY]
+    ld c, a
+    call ReachPtr
+    ld a, [hl]
+    cp 1
+    ret nz                      ; il varco sta sullo scheletro: solo il varco
+    ld [hl], 2
+    call MarkCell
+    ld a, 1
+    ld [wTN], a
+.grow
+    ld hl, GrowPass
+    call ForCells
+    xor a
+    ld [wTChg], a
+    ld hl, Promote
+    call ForCells
+    ld a, [wTChg]
+    and a
+    jr nz, .grow
+    ld hl, FloodPass
+    call RepeatCells
+    ld hl, PocketPass
+    jp ForCells
+
+; hl = routine: ForCells finche' la routine segna wTChg
+RepeatCells:
+    push hl
+    xor a
+    ld [wTChg], a
+    call ForCells
+    pop hl
+    ld a, [wTChg]
+    and a
+    jr nz, RepeatCells
+    ret
+
+; hl = routine, chiamata con b, c = ogni cella (puo' usare tutto)
+ForCells:
+    ld a, l
+    ld [wTCF], a
+    ld a, h
+    ld [wTCF + 1], a
+    ld c, 0
+.y
+    ld b, 0
+.x
+    push bc
+    call .call
+    pop bc
+    inc b
+    ld a, b
+    cp L2_W
+    jr nz, .x
+    inc c
+    ld a, c
+    cp L2_H
+    jr nz, .y
+    ret
+.call
+    ld a, [wTCF]
+    ld l, a
+    ld a, [wTCF + 1]
+    ld h, a
+    jp hl
+
+; b, c = cella, hl = routine, chiamata con b, c = ogni vicino collegato
+; dentro la stanza (puo' usare a, e, hl). Preserva bc, de.
+ForNbrs:
+    ld a, l
+    ld [wTFn], a
+    ld a, h
+    ld [wTFn + 1], a
+    push de
+    push de
+    call OutBits
+    ld a, e
     cpl
+    and [hl]
+    pop de
+    ld [wTBits], a
+    ld d, 0
+.l
+    ld a, d
+    call MaskOf
     ld e, a
     ld a, [wTBits]
     and e
-    call BitToDir
-    ld d, a
+    jr z, .n
+    push bc
     call StepXY
-    ret c
+    call .call
+    pop bc
+.n
+    inc d
     ld a, d
-    xor 2
-    ld [wTBack], a
-    ld hl, wTN
-    dec [hl]
-    jr nz, .step
+    cp 4
+    jr nz, .l
+    pop de
     ret
+.call
+    ld a, [wTFn]
+    ld l, a
+    ld a, [wTFn + 1]
+    ld h, a
+    jp hl
+
+; le uscite della stanza (non il varco del castello) e le celle con un
+; elemento attorno: 6
+FixPass:
+    ld a, [wTPX]
+    cp b
+    jr nz, .exit
+    ld a, [wTPY]
+    cp c
+    jr z, .feat                 ; il varco del castello non conta come uscita
+.exit
+    call OutBits
+    jr nz, .fix
+.feat
+    call Featured
+    ret z
+.fix
+    call ReachPtr
+    ld [hl], 6
+    ret
+
+; foglia (al piu' un vicino non potato): si pota, e si prosegue subito
+; lungo il corridoio (il vicino rimasto puo' essere diventato una foglia)
+PrunePass:
+    call ReachPtr
+    ld a, [hl]
+    and a
+    ret nz
+    ld a, $FF
+    ld [wTQX], a
+    xor a
+    ld [wTN], a
+    ld hl, .live
+    call ForNbrs
+    ld a, [wTN]
+    cp 2
+    ret nc
+    call ReachPtr
+    ld [hl], 1
+    ld a, 1
+    ld [wTChg], a
+    ld a, [wTQX]
+    cp $FF
+    ret z
+    ld b, a
+    ld a, [wTQY]
+    ld c, a
+    jr PrunePass
+.live
+    call ReachPtr
+    ld a, [hl]
+    and a
+    jr z, .free
+    cp 6
+    ret nz
+    jr .y
+.free
+    ld a, b
+    ld [wTQX], a
+    ld a, c
+    ld [wTQY], a
+.y
+    ld hl, wTN
+    inc [hl]
+    ret
+
+; b, c = cella -> nz se attorno c'e' qualcosa che non e' il labirinto (lago,
+; ponte, radura, masso...): le strade vere non sono quelle delle celle, quindi
+; la cella conta come un'uscita e non si chiude. Preserva bc.
+Featured:
+    push bc
+    call CellPtr
+    ld a, [hl]
+    ld [wTMask], a
+    ld a, b
+    add a
+    inc a
+    ld b, a
+    ld a, c
+    add a
+    inc a
+    ld c, a
+    call ClassAt
+    and a
+    jr nz, .yes
+    dec c
+    ld e, DIR_N
+    call .pass
+    jr nz, .yes
+    inc c
+    inc c
+    ld e, DIR_S
+    call .pass
+    jr nz, .yes
+    dec c
+    dec b
+    ld e, DIR_W
+    call .pass
+    jr nz, .yes
+    inc b
+    inc b
+    ld e, DIR_E
+    call .pass
+    jr nz, .yes
+    dec c                       ; angoli: devono essere muro
+    call .corner
+    jr z, .yes
+    inc c
+    inc c
+    call .corner
+    jr z, .yes
+    dec b
+    dec b
+    call .corner
+    jr z, .yes
+    dec c
+    dec c
+    call .corner
+    jr z, .yes
+    pop bc
+    xor a
+    ret
+.yes
+    pop bc
+    or 1
+    ret
+; passaggio: pavimento solo se il lato e' aperto -> z se e' cosi'
+.pass
+    call ClassAt
+    and a
+    ld a, 0
+    jr nz, .p1
+    ld a, e
+.p1
+    ld d, a
+    ld a, [wTMask]
+    and e
+    xor d
+    ret
+.corner
+    call ClassAt
+    and a
+    ret
+
+; b, c = tile -> a = classe (z se pavimento). Preserva bc, de.
+ClassAt:
+    push hl
+    call BufAddr
+    ld a, [hl]
+    pop hl
+    jp TileClass
+
+; l'onda dal varco: le celle potate accanto al bordo, finche' c'e' posto
+GrowPass:
+    call ReachPtr
+    ld a, [hl]
+    cp 2
+    ret nz
+    ld [hl], 4
+    ld hl, .nb
+    jp ForNbrs
+.nb
+    call ReachPtr
+    ld a, [hl]
+    cp 1
+    ret nz
+    ld a, [wTN]
+    cp OUT_CAP
+    ret nc
+    inc a
+    ld [wTN], a
+    ld [hl], 3
+    jp MarkCell
+
+Promote:
+    call ReachPtr
+    ld a, [hl]
+    cp 3
+    ret nz
+    ld [hl], 2
+    ld a, 1
+    ld [wTChg], a
+    ret
+
+; potata, accanto allo scheletro o a una gia' raggiunta: raggiungibile
+FloodPass:
+    call ReachPtr
+    ld a, [hl]
+    cp 1
+    ret nz
+    xor a
+    ld [wTFound], a
+    ld hl, .nb
+    call ForNbrs
+    ld a, [wTFound]
+    and a
+    ret z
+    call ReachPtr
+    ld [hl], 5
+    ld a, 1
+    ld [wTChg], a
+    ret
+.nb
+    call ReachPtr
+    ld a, [hl]
+    and a
+    jr z, .y
+    cp 5
+    jr z, .y
+    cp 6
+    ret nz
+.y
+    ld a, 1
+    ld [wTFound], a
+    ret
+
+; potata e staccata da tutto il resto: terreno anche lei
+PocketPass:
+    call ReachPtr
+    ld a, [hl]
+    cp 1
+    ret nz
+    jp MarkCell
 
 ; Stanze del castello k senza varchi: una o due chiazze dei terreni 1..k
 InteriorPatches:
@@ -793,6 +1210,17 @@ PaintAt:
     ld a, [wTT]
     bit 7, a
     jr nz, .force
+    ; non forzato: mai sul bordo della stanza (le aperture restano libere)
+    ld a, d
+    and a
+    jr z, .done
+    cp MAZE_TW - 1
+    jr z, .done
+    ld a, e
+    and a
+    jr z, .done
+    cp MAZE_TH - 1
+    jr z, .done
     ld a, [hl]
     call TileClass
     and a
@@ -813,6 +1241,30 @@ PaintAt:
     ret
 
 PaintTerrain::
+    ; fuori: le zone davanti ai cancelli (non di ghiaccio), con laghi, ponti e
+    ; radure gia' al loro posto
+    ld a, [wCurCastle]
+    cp $FF
+    jr nz, .cells
+    xor a
+    ld [wTSide], a
+.os
+    call SideToOther
+    jr nc, .on
+    and a
+    jr z, .on
+    call CastleTerr
+    inc a
+    ld [wTT], a
+    cp TERR_ICE + 1
+    call nz, OutsideRegion
+.on
+    ld hl, wTSide
+    inc [hl]
+    ld a, [hl]
+    cp 4
+    jr nz, .os
+.cells
     ld c, 0
 .y
     ld b, 0
@@ -832,11 +1284,25 @@ PaintTerrain::
     add a
     inc a
     ld e, a
+    ld a, [wTT]
+    bit 7, a
+    jr z, .soft
     call PaintAt
     ld a, 1
     call .pass
     ld a, 2
     call .pass
+    jr .n
+.soft
+    ; le 3x3 tile attorno, dove c'e' pavimento: anche le radure, che
+    ; altrimenti resterebbero sacche di pavimento chiuse dal terreno
+    dec d
+    dec e
+    call .row
+    inc e
+    call .row
+    inc e
+    call .row
 .n
     inc b
     ld a, b
@@ -848,6 +1314,17 @@ PaintTerrain::
     jr nz, .y
     call PaintGaps
     jp FinishTerrain
+
+; d, e = prima tile di tre in fila: le dipinge. Preserva bc, de.
+.row
+    call PaintAt
+    inc d
+    call PaintAt
+    inc d
+    call PaintAt
+    dec d
+    dec d
+    ret
 
 ; a = direzione (E o S): passaggio verso un vicino segnato anche lui.
 ; b, c = cella, d, e = sua tile. Preserva bc, de.
@@ -921,6 +1398,42 @@ PaintGaps:
     add a
     inc a
     add [hl]
+    ld e, a
+    call PaintAt
+    ld a, [wTT]
+    cp (TERR_ICE + 1) | TF_FORCE
+    jr nz, .n
+    ; ghiaccio: anche i due passaggi ai lati della cella del varco, cosi'
+    ; scivolando non ci si ferma mai su di lei
+    ld a, [wTSide]
+    inc a
+    and 3
+    add a
+    ld hl, SideDXY
+    call AddAToHL
+    ld a, b
+    add a
+    inc a
+    ld b, a
+    ld a, c
+    add a
+    inc a
+    ld c, a
+    ld a, b
+    add [hl]
+    ld d, a
+    inc hl
+    ld a, c
+    add [hl]
+    ld e, a
+    call PaintAt
+    ld a, b
+    add a
+    sub d
+    ld d, a
+    ld a, c
+    add a
+    sub e
     ld e, a
     call PaintAt
 .n

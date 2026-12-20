@@ -1140,8 +1140,8 @@ RenderScreen:
     call AutotileWater
     call RepairBridges
     call PlaceGiantTrees
+    call PlaceChest             ; prima del terreno: in un vero vicolo cieco
     call PaintTerrain
-    call PlaceChest
     call PlaceLights
     ; fall-through
 
