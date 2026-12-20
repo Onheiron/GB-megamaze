@@ -10,7 +10,7 @@ make                      # rgbasm/rgblink/rgbfix nel PATH
 make RGBDS=/percorso/rgbds/   # oppure indicando la cartella di RGBDS
 ```
 
-Il risultato è `megamaze.gb`: 64 KB di ROM (4 banchi da 16 KB) con un header **MBC1+RAM+BATTERY** (8 KB di RAM con batteria per il salvataggio). Il codice sta nel banco fisso e nel banco 1, che resta sempre mappato a `$4000`; la musica sta nel banco 2, e solo l'interruzione del timer lo mappa per leggerla, poi rimette il banco 1. Il banco 3 è vuoto. Si apre con qualsiasi emulatore (SameBoy, BGB, mGBA…), su una flash cart, o si scrive su una cartuccia MBC1 standard con RAM e batteria.
+Il risultato è `megamaze.gb`: 64 KB di ROM (4 banchi da 16 KB) con un header **MBC1+RAM+BATTERY** (8 KB di RAM con batteria per il salvataggio). Il codice sta nel banco fisso e nel banco 1, che resta sempre mappato a `$4000`; la musica sta nel banco 2, e solo l'interruzione del timer lo mappa per leggerla, poi rimette il banco attivo (`hCurBank`). Il banco 3 contiene la grafica dei boss: `MemcpyBank3` lo mappa solo per copiarla in VRAM a LCD spento, quando si entra nella stanza del boss. Si apre con qualsiasi emulatore (SameBoy, BGB, mGBA…), su una flash cart, o si scrive su una cartuccia MBC1 standard con RAM e batteria.
 
 ### Grafica: i PNG di `gfx/`
 
@@ -31,15 +31,16 @@ Ogni pixel prende il colore più vicino, quindi una leggera sfumatura dell'edito
 | foglio | celle | contenuto |
 |---|---|---|
 | `tiles.png` | 8×8, sfondo | penombra, forzieri, masso, ponti, acqua, lava, icone dell'HUD, pietre sacre, lampione e fuoco (2 fotogrammi), teletrasporto, i terreni dei castelli (ghiaccio, voragine, sabbia, tempesta ×2, fulmini, ombra, rovi, palude). Acqua e lava sono la tile "in mezzo al lago": le 16 varianti con la riva si calcolano da quella |
-| `bigtiles.png` | 16×16, sfondo | albero gigante, fungo gigante |
-| `biome_walls.png` | 8×10, sfondo | il muro (albero, roccia…) dei 10 biomi; le prime due righe sforano nella tile sopra |
+| `plants.png` | 8×10, sfondo | le piante dei 6 biomi vegetali (foresta, pineta, deserto, palude, neve, funghi), una riga ciascuno; 8 colonne: primavera A e B, estate A e B, autunno A e B, inverno A e B. Le prime due righe sforano nella tile sopra |
+| `giants.png` | 16×16, sfondo | albero gigante (prima riga) e fungo gigante (seconda), con le stesse 8 colonne di `plants.png` |
+| `biome_walls.png` | 8×10, sfondo | il muro dei 4 biomi senza piante (rocce, vulcano, cristalli, rovine); le prime due righe sforano nella tile sopra |
 | `biome_floors.png` | 8×8, sfondo | il pavimento dei 10 biomi (quasi tutto grigio chiaro: l'omino ci passa dietro) |
 | `hud.png` | 8×8, sfondo | tile base 0..9: pavimento, nero, cuori |
 | `sprites.png` | 8×8, sprite | stella, marcatore, chiave, spada, diavoletto, nuvoletta, omino (6 pose), castello, cursore |
 | `enemies.png` | 8×8, sprite | pipistrello, melma, melmina, scheletro (2 fotogrammi ciascuno), osso, scudo |
 | `guardians.png` | 16×16, sprite | i 4 guardiani delle radure, una riga ciascuno, fotogrammi A e B |
 | `items.png` | 8×8, sprite | i 9 oggetti dei terreni, in ordine di terreno (vedi «I nove terreni») |
-| `bosses.png` | 16×16, sprite | i 9 boss, una riga ciascuno in ordine di terreno, fotogrammi A e B |
+| `bosses.png` | 16×16, sprite | i 9 boss, una riga ciascuno in ordine di terreno, 4 fotogrammi (A, B, C, D) |
 | `boss_shots.png` | 8×8, sprite | il proiettile di ogni boss |
 | `font.png` | 8×8, 16 per riga | i caratteri da spazio a `Z`; il font è a 1 bit: il nero è acceso, il resto spento |
 
@@ -224,7 +225,7 @@ Il boss ha il tema del terreno del suo castello, quindi l'ordine dei boss cambia
 | rovi | **albero** | lentissimo, ma spara semi di continuo |
 | palude | **rospo** | salta; evoca melme; sconfitto si divide in due |
 
-Nove boss da 8 tile (due fotogrammi) più il proiettile non stanno tutti nella VRAM degli sprite: c'è un solo posto da 9 tile, e la grafica del boss si copia lì entrando nell'arena, a LCD spento. I brani di combattimento sono tre, assegnati ai temi.
+Nove boss da 16 tile (quattro fotogrammi, uno ogni 16 frame) più il proiettile non stanno tutti nella VRAM degli sprite: c'è un solo posto da 17 tile, e la grafica del boss si copia lì dal banco 3 entrando nell'arena, a LCD spento. I guardiani delle radure usano lo stesso posto e restano a 2 fotogrammi. I brani di combattimento sono tre, assegnati ai temi.
 
 Morendo nella stanza il boss ricomincia con la salute piena. I boss sconfitti sono bit salvati nella RAM della cartuccia (due byte).
 
@@ -251,6 +252,8 @@ Nelle radure, con poche prove casuali, si piantano alberi giganti 2×2, solo se 
 `src/daynight.asm`. L'orologio (salvato) avanza di un passo ogni 2 secondi, 256 passi al giorno: un giorno dura circa 8,5 minuti. Al tramonto la palette non aumenta il contrasto: il colore più chiaro si scurisce gradualmente, finché i dettagli dei vari grigi si confondono; all'alba il contrario.
 
 Le stagioni durano 3 giorni ciascuna (primavera, estate, autunno, inverno) e cambiano la durata della notte: circa 2,7 minuti in primavera, 1,6 in estate, 2,9 in autunno, 4 in inverno. Lo zaino mostra il giorno e la stagione. Di notte la stanza è buia, tranne un cerchio attorno all'omino con la penombra sul bordo: raggio ~2 tile, ~4 con la lanterna. Il buio sostituisce le tile in VRAM, mentre il buffer della stanza resta quello vero. A ogni passo si riscrivono solo le tile che cambiano fra il cerchio vecchio e quello nuovo. Di notte i diavoletti sono uno in più, e del loro corpo nero nel buio si vedono solo gli occhi.
+
+Le piante (`src/plants.asm`) hanno un aspetto per stagione e due fotogrammi: alberi, abeti, cactus, canne, abeti innevati, funghi e anche l'albero e il fungo giganti. In ROM ci sono 8 set (4 stagioni × 2 fotogrammi) da 416 byte. Ogni 32 frame cambia il fotogramma: le tile si copiano nel VBlank un gruppo per frame (una pianta, 48 byte, o un gigante, 64 byte), solo se il VBlank non è già troppo avanti (LY < 149), altrimenti al frame dopo; dopo l'ultimo gruppo si ricalcola la stagione. Il cambio di stagione si vede quindi entro un secondo circa.
 
 ### Strumenti, forzieri, pozioni
 
@@ -345,6 +348,7 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 - `src/daynight.asm`: orologio, palette, buio e luce, coda di scritture in VRAM
 - `src/items.asm`: strumenti, forzieri, massi, pozioni, pietre sacre, zaino
 - `src/lights.asm`: lampioni, fuochi, luce fissa di notte
+- `src/plants.asm`: piante animate e stagionali (copia delle tile nel VBlank)
 - `src/enemies.asm`: pipistrello, melma, scheletro, ossi; `tools/gen_enemies.py` genera `src/enemies.inc` (sprite di nemici, icone degli oggetti, i nove boss)
 - `src/boss.asm`: arena, i nove boss a tema, guardiani delle radure
 - `src/tele.asm`: pietre del teletrasporto e il loro menu

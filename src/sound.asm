@@ -217,7 +217,7 @@ SoundISR:
     dec [hl]
     jr .tick
 .done
-    ld a, 1                 ; il banco del gioco
+    ldh a, [hCurBank]       ; il banco di prima (di solito il 1)
     ld [rROMB0], a
     pop hl
     pop de

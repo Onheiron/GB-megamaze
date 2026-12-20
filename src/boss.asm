@@ -157,23 +157,21 @@ PrepareBoss:
 .lit
     ; la grafica del boss (l'LCD qui e' spento)
     ld a, [wBossTh]
-    ld l, a
-    ld h, 0
-    ld d, h
-    ld e, l
-    add hl, hl
-    add hl, hl
-    add hl, hl
-    add hl, de                  ; * 9
-    add hl, hl
-    add hl, hl
-    add hl, hl
-    add hl, hl                  ; * 144
+    ld h, a
+    ld l, 0                     ; * 256
+    swap a
+    ld e, a
+    and $0F
+    ld d, a
+    ld a, e
+    and $F0
+    ld e, a                     ; * 16
+    add hl, de                  ; * 272 = BOSS_TILES * 16
     ld de, BossGfx
     add hl, de
     ld de, _VRAM + T_BOSS * 16
-    ld bc, 9 * 16
-    call Memcpy
+    ld bc, BOSS_TILES * 16
+    call MemcpyBank3
     xor a
     ld [wItem], a
     ret
@@ -220,7 +218,7 @@ InitBoss:
     ld [wBossP2], a
     ld a, 100
     ld [wBossTimer2], a
-    ld a, T_BOSS + 8
+    ld a, T_BOSS + BOSS_TILES - 1
     ld [wProjTile], a
     ld a, 8 * 8
     ld [wBossX], a
@@ -685,14 +683,18 @@ DrawBoss:
     ld d, a
     ld a, [de]
     ld b, a
-    jr .anim
-.bigT
-    ld b, T_BOSS
-.anim
     ld a, [wFrame]
     and 16
     rrca
-    rrca                        ; 0 o 4
+    rrca                        ; guardiani: 0 o 4 (due fotogrammi)
+    jr .anim
+.bigT
+    ld b, T_BOSS
+    ld a, [wFrame]
+    and 48
+    rrca
+    rrca                        ; boss: 0, 4, 8 o 12 (quattro fotogrammi)
+.anim
     add b
     ld b, a
 .still

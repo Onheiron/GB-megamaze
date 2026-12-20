@@ -60,6 +60,7 @@ INCLUDE "enemies.asm"
 INCLUDE "boss.asm"
 INCLUDE "tele.asm"
 INCLUDE "terrain.asm"
+INCLUDE "plants.asm"
 INCLUDE "sound.asm"
 
 SECTION "Shadow OAM", WRAM0, ALIGN[8]
@@ -116,6 +117,7 @@ hVBlank:    ds 1
 hBGP::      ds 1                ; palette del fondo della fase (sopra l'HUD)
 hJoyHeld:   ds 1
 hJoyPressed: ds 1
+hCurBank::  ds 1                ; banco mappato in $4000 (l'audio lo rimette)
 
 SECTION "Main", ROM0
 
@@ -156,6 +158,18 @@ Memcpy:                     ; hl = src, de = dst, bc = n
     ld a, b
     or c
     jr nz, Memcpy
+    ret
+
+; Come Memcpy, ma dal banco 3 (grafica letta solo a LCD spento). Si chiama
+; anche da codice del banco 1: si torna sempre al banco 1.
+MemcpyBank3::
+    ld a, 3
+    ldh [hCurBank], a           ; prima la variabile: l'audio rimette questa
+    ld [rROMB0], a
+    call Memcpy
+    ld a, 1
+    ldh [hCurBank], a
+    ld [rROMB0], a
     ret
 
 Memset:                     ; hl = dst, a = valore, bc = n (usa d)
@@ -320,6 +334,8 @@ Start:
     ldh [rLYC], a
     ld a, STATF_LYC
     ldh [rSTAT], a
+    ld a, 1
+    ldh [hCurBank], a
     call SoundInit
     ld a, IEF_VBLANK | IEF_STAT | IEF_TIMER
     ldh [rIE], a
@@ -509,6 +525,7 @@ GameLoop:
     call FlushHUD           ; subito, finche' siamo nel VBlank
     call FlushVQ
     call AnimLights
+    call AnimPlants
     call TickClock
     call RepaintStep
     call UpdateMood

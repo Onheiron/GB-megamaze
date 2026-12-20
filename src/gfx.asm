@@ -170,7 +170,8 @@ LoadGameTiles:
     ld hl, GameTilesGfx
     ld de, _BGLO + T_GAME * 16
     ld bc, GameTilesGfx.end - GameTilesGfx
-    jp Memcpy
+    call Memcpy
+    jp PlantsAll                ; piante e giganti della stagione
 
 Copy1bppInv:                ; come Copy1bpp ma con i colori invertiti
     ld a, [hl+]

@@ -5,7 +5,8 @@ uso: python3 tools/gen_gametiles.py > src/gametiles.inc   (lo fa `make`)
 Colori: 0 grigio chiaro (pavimento), 1 bianco, 2 grigio scuro, 3 nero.
 Fogli:
   gfx/tiles.png     8x8, 8 per riga, nell'ordine di NAMES qui sotto
-  gfx/bigtiles.png  16x16: albero gigante, fungo gigante
+  gfx/giants.png    16x16: albero e fungo giganti, 8 colonne (stagioni x 2
+                    fotogrammi, vedi gen_biomes.py): qui serve l'estate A
 Acqua e lava nel foglio sono la tile "in mezzo al lago"; le 16 varianti si
 ricavano qui: il bit del lato (N=1, E=2, S=4, W=8) e' acceso quando su quel
 lato c'e' la riva (bordo nero per l'acqua, grigio scuro per la lava).
@@ -60,7 +61,8 @@ for i, t in enumerate(liquid(sheet['WATER'], '3')):
     add('WATER_%d' % i, t)
 for i, t in enumerate(liquid(sheet['LAVA'], '2')):
     add('LAVA_%d' % i, t)
-big, shroom = load('bigtiles', 16, 16, 2)
+g = load('giants', 16, 16, 16)
+big, shroom = g[2], g[8 + 2]
 for i, q in enumerate(quads(big)):
     add('BIGTREE_%d' % i, q)
 for i, q in enumerate(quads(shroom)):
