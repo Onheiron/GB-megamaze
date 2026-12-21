@@ -299,7 +299,8 @@ TryChestAt:
     jr z, .putUsed
     ld a, [wShrine]
     cp SP_TELE
-    jr nz, .shrine              ; gli altari si riusano: mai "usati"
+    ld a, T_SHRINE_USED
+    jr nz, .putUsed
     ld a, 1
     ld [wShrineLit], a          ; la pietra del teletrasporto attiva brilla
     ld a, T_TELE_ON
@@ -315,7 +316,6 @@ TryChestAt:
     cp SP_TELE
     ld a, T_TELE
     jr z, .putUsed
-.shrine
     rst RstBufAddr
     ld [hl], T_SHRINE
     ld a, 1
@@ -428,7 +428,8 @@ PressA:
 ; A: un cuore in piu' (fino a MAX_HP_CAP), B: un punto di attacco (fino a
 ; BLESS_ATK_MAX). Il costo e' BLESS_COST anime per ogni benedizione gia'
 ; presa, piu' BLESS_COST; cuori pieni dopo ogni benedizione. Le frecce,
-; START o SELECT lasciano perdere. L'altare non si consuma.
+; START o SELECT lasciano perdere. Pagata la benedizione l'altare si
+; consuma (stesso bit dei forzieri); senza pagare resta com'e'.
 Pray:
     ; n = benedizioni prese = cuori dell'altare / 2 + attacco dell'altare
     ld a, [wAltarHP]
@@ -513,6 +514,15 @@ Pray:
     ldh [hHearts], a             ; e cuori pieni
     ld a, SFX_PRAY
     rst PlaySfx
+    call MarkChestOpened
+    ldh a, [hNTX]
+    ld b, a
+    ldh a, [hNTY]
+    ld c, a
+    rst RstBufAddr
+    ld [hl], T_SHRINE_USED
+    ld a, T_SHRINE_USED
+    call Enqueue
     call SaveGame
     call DrawHUD
     pop hl

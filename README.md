@@ -410,7 +410,7 @@ In circa una stanza su 25 (fuori dai castelli) c'è una pietra sacra, in un vico
 - **A**: un cuore intero in più (fino a 7 cuori), e i cuori tornano pieni;
 - **B**: un punto di attacco in più (al massimo 20 dagli altari).
 
-La prima benedizione costa 10 anime, la seconda 20, la k-esima 10·k, qualunque si scelga (il conto sono i cuori dell'altare più l'attacco dell'altare, `wAltarHP` / 2 + `wAltarAtk`). Senza anime abbastanza l'altare dice `NOT ENOUGH SOULS`, al massimo `ALREADY AT MAX`; le frecce, START o SELECT lasciano perdere. Le pietre non si consumano: si può tornare alla stessa.
+La prima benedizione costa 10 anime, la seconda 20, la k-esima 10·k, qualunque si scelga (il conto sono i cuori dell'altare più l'attacco dell'altare, `wAltarHP` / 2 + `wAltarAtk`). Senza anime abbastanza l'altare dice `NOT ENOUGH SOULS`, al massimo `ALREADY AT MAX`; le frecce, START o SELECT lasciano perdere. Ogni pietra si usa una volta sola: pagata la benedizione si spegne (lo stato è nello stesso bit per stanza dei forzieri); se le anime non bastano, o si lascia perdere, resta attiva.
 
 ### Personaggio
 
@@ -460,7 +460,7 @@ Alla fine di `RenderScreen` si dipinge una mappa della luce fissa per la stanza,
 
 ### Salvataggio
 
-`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori, strumenti, pozioni, orologio, boss sconfitti, e il blocco del personaggio: razza, livello, esperienza, punti, statistiche, altari, stamina, arma impugnata, armi trovate, monete, incantesimi imparati, la destinazione della freccia, il punto in cui si rinasce), un checksum, un bit per stanza (`$A100`), la lista delle pietre del teletrasporto attive (`$A600`) e i bit delle stanze visitate (`$B600`). Il bit di `$A100` vale per due cose che non stanno mai nella stessa stanza: nelle stanze con uno speciale dal seme o con il forziere della fortuna vuol dire forziere aperto (o pietra del teletrasporto usata); senza, con un guardiano, guardiano sconfitto. I due piani delle direzioni delle frecce (`$A700`, `$BB00`) stanno nella stessa RAM ma non si salvano: si ricalcolano. La firma è `MZ13`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme, compreso il labirinto del mondo (`$AC00`-`$B5E1`), che sta nella stessa RAM ma non fa parte del salvataggio.
+`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori, strumenti, pozioni, orologio, boss sconfitti, e il blocco del personaggio: razza, livello, esperienza, punti, statistiche, altari, stamina, arma impugnata, armi trovate, monete, incantesimi imparati, la destinazione della freccia, il punto in cui si rinasce), un checksum, un bit per stanza (`$A100`), la lista delle pietre del teletrasporto attive (`$A600`) e i bit delle stanze visitate (`$B600`). Il bit di `$A100` vale per due cose che non stanno mai nella stessa stanza: nelle stanze con uno speciale dal seme o con il forziere della fortuna vuol dire forziere aperto o pietra usata; senza, con un guardiano, guardiano sconfitto. I due piani delle direzioni delle frecce (`$A700`, `$BB00`) stanno nella stessa RAM ma non si salvano: si ricalcolano. La firma è `MZ13`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme, compreso il labirinto del mondo (`$AC00`-`$B5E1`), che sta nella stessa RAM ma non fa parte del salvataggio.
 
 ### Algoritmo di Eller (schermate e interni dei castelli)
 
