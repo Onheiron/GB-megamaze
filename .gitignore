@@ -4,3 +4,4 @@ build/
 *.map
 *.ram
 __pycache__/
+**/.DS_Store
