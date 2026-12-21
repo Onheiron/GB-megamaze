@@ -39,6 +39,8 @@ DEF SFX_DEATH EQU 18
 DEF SFX_BLIP EQU 19
 DEF SFX_SELECT EQU 20
 DEF SFX_STONE EQU 21
+DEF SFX_SHOOT EQU 22
+DEF SFX_COIN EQU 23
 
 SECTION "Music data", ROMX, BANK[2]
 
@@ -814,6 +816,8 @@ SfxTab:
     dw Sfx_blip
     dw Sfx_select
     dw Sfx_stone
+    dw Sfx_shoot
+    dw Sfx_coin
 Sfx_sword:
     db $11
     db $02, $81, $22, $80
@@ -938,5 +942,15 @@ Sfx_stone:
     db $06, $00, $00, $A3, $6B, $87
     db $06, $00, $00, $A3, $9D, $87
     db $10, $00, $00, $B5, $B6, $87
+    db 0
+Sfx_shoot:
+    db $11
+    db $02, $61, $14, $80
+    db $04, $41, $24, $80
+    db 0
+Sfx_coin:
+    db $20
+    db $03, $00, $40, $91, $BE, $87
+    db $08, $00, $40, $92, $CE, $87
     db 0
 ; musica: 5734 byte

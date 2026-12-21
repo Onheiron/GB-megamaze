@@ -47,7 +47,7 @@ SaveFields:
     db 2
     dw wNavMode                 ; bersaglio della freccia (modo, stanza)
     db 3
-    dw wSpawnX                  ; dove si rinasce (ultima pietra vista)
+    dw wSpawnX                  ; dove si rinasce (ultima pietra toccata)
     db 2
     dw hGX
     db 1
@@ -76,7 +76,7 @@ SaveFields:
     dw 0
 
 SaveMagic:
-    db "MZ10"
+    db "MZ11"
 
 RamOn:
     ld a, CART_RAM_ON

@@ -363,6 +363,24 @@ OpenChest:
     ld [hl], T_CHEST_OPEN
     ld a, T_CHEST_OPEN
     call Enqueue
+    call ChestWeapon            ; un'arma? (weapons.asm)
+    and a
+    jr z, .potion
+    push af
+    call GainWeapon
+    call SaveGame
+    call DrawHUD
+    ld hl, strGot
+    call ShowToast
+    pop af
+    call WeaponName
+    ld a, FONT_INV
+    ldh [hFontOfs], a
+    rst RstPrintStr
+    xor a
+    ldh [hFontOfs], a
+    ret
+.potion
     ldh a, [hPotions]
     cp MAX_POTIONS
     jr nc, .full
@@ -629,6 +647,19 @@ ShowBackpack::
     ld hl, strBpHint1
     ld de, _SCRN0 + 17 * 32 + 0
     rst RstPrintStr
+    ld hl, strBpHint0
+    ld de, _SCRN0 + 0 * 32 + 1
+    rst RstPrintStr
+    ld hl, strCoins
+    ld de, _SCRN0 + 2 * 32 + 4
+    rst RstPrintStr
+    inc de
+    ld hl, wCoins
+    ld a, [hl+]
+    ld h, [hl]
+    ld l, a
+    call PutNum4
+    call .weapon
     call LCDOn
 .loop
     call WaitVBlank
@@ -636,6 +667,10 @@ ShowBackpack::
     ldh a, [hJoyPressed]
     bit PADB_A, a
     jr nz, .drink
+    bit PADB_RIGHT, a
+    jr nz, .next
+    bit PADB_LEFT, a
+    jr nz, .prev
     bit PADB_SELECT, a
     jp nz, ShowStats
     and PADF_B | PADF_START
@@ -664,6 +699,58 @@ ShowBackpack::
     ld de, _SCRN0 + 14 * 32 + 14
     ldh a, [hPotions]
     jp PutDigit
+; arma impugnata: la successiva (o precedente) fra quelle trovate
+.next
+    ld c, 1
+    jr .cycle
+.prev
+    ld c, NUM_WEAPONS - 1
+.cycle
+    ld a, [wWeapon]
+.try
+    add c
+    cp NUM_WEAPONS
+    jr c, .in
+    sub NUM_WEAPONS
+.in
+    ld b, a
+    push bc
+    call HasWeapon
+    pop bc
+    ld a, b
+    jr z, .try                  ; (la spada c'e' sempre: si arriva)
+    ld hl, wWeapon
+    cp [hl]
+    jp z, .loop
+    ld [hl], a
+    call ApplyStats
+    ld a, SFX_BLIP
+    rst PlaySfx
+    call WaitVBlank
+    call LoadWeaponGfx          ; (nel VBlank: 2 tile)
+    call .weapon
+    jp .loop
+; riga 16: icona (sprite 10) e nome dell'arma impugnata
+.weapon
+    ld hl, wShadowOAM + 10 * 4
+    ld a, 16 * 8 + 16
+    ld [hl+], a
+    ld a, 2 * 8 + 8
+    ld [hl+], a
+    ld a, T_SWORD_H
+    ld [hl+], a
+    ld [hl], 0
+    ld hl, _SCRN0 + 16 * 32 + 4
+    ld b, 10
+    ld a, " "
+.clr
+    ld [hl+], a                 ; (nel VBlank, o a LCD spento)
+    dec b
+    jr nz, .clr
+    ld a, [wWeapon]
+    call WeaponName
+    ld de, _SCRN0 + 16 * 32 + 4
+    jp PrintStr
 ; gli oggetti dei terreni, nell'ordine dei castelli, con la loro icona
 .items
     ld c, 0

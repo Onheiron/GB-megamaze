@@ -13,6 +13,7 @@ SECTION "Teleport", ROMX, BANK[1]
 
 ; L'omino urta la pietra in (hNTX, hNTY)
 TeleTouch:
+    call SetSpawn               ; toccata (o attivata): ci si rinasce
     ldh a, [hNTX]
     ld b, a
     ldh a, [hNTY]
@@ -28,8 +29,8 @@ TeleTouch:
     ld a, SFX_STONE
     rst PlaySfx
     call TeleAdd
-    call SaveGame
 .open
+    call SaveGame
     ld a, 1
     ld [wTeleReq], a            ; il menu si apre dal loop di gioco
     ret
@@ -295,6 +296,7 @@ TeleportTo:
     rst PlaySfx
     call GoToRoom
     jr z, .done                 ; (non dovrebbe succedere)
+    call SetSpawn               ; arrivati davanti alla pietra
     call SaveGame
 .done
     ld hl, strTeleDone
@@ -334,15 +336,9 @@ GoToRoom:
     or 1
     ret
 
-; Da LoadScreen: in una stanza con la pietra del teletrasporto la si
-; ricorda come punto in cui rinascere
-NoteSpawn:
-    ld a, [wChestX]
-    cp NO_POS
-    ret z
-    ld a, [wShrine]
-    cp SP_TELE
-    ret nz
+; La stanza corrente (con la pietra del teletrasporto appena toccata, o
+; raggiunta col teletrasporto) diventa il punto in cui rinascere
+SetSpawn:
     ldh a, [hGX]
     ld [wSpawnX], a
     ldh a, [hGY]

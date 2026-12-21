@@ -5,8 +5,11 @@ uso: python3 tools/gen_sprites.py > src/sprites.inc   (lo fa `make`)
 
 File:
   gfx/hud/*.png      8x8, tile BG 0..9 (grigio chiaro, bianco, grigio scuro, nero)
-  gfx/sprites/*.png  8x8, tile sprite 96..112 (trasparente, bianco, scuro, nero);
-                     le animazioni hanno i fotogrammi affiancati
+  gfx/sprites/*.png  8x8, tile sprite 96..112 e 115..118 (trasparente, bianco,
+                     scuro, nero); le animazioni hanno i fotogrammi affiancati
+  gfx/armi/*.png     8x8, per ogni arma <arma>_orizzontale (verso destra) e
+                     <arma>_verticale (verso l'alto): quella impugnata va nelle
+                     tile sprite 99-100 (la spada c'e' gia' dall'inizio)
   gfx/font.png       8x8, 16 per riga, caratteri ASCII da ' ' a 'Z': il font e'
                      a 1 bit, ogni pixel nero e' acceso, gli altri sono spenti
 """
@@ -20,8 +23,8 @@ HUD = [('pavimento', ['0: pavimento']), ('muro_grezzo', ['1: (muro grezzo, mai m
        ('nero', ['6: nero']), ('cuore_pieno', ['7: cuore pieno (su nero)']),
        ('cuore_vuoto', ['8: cuore vuoto']), ('mezzo_cuore', ['9: mezzo cuore'])]
 SPRITES = [('stella', ['traguardo (stella)']), ('marcatore', ['marcatore mappa']),
-           ('chiave', ['chiave']), ('spada_orizzontale', ['spada orizzontale']),
-           ('spada_verticale', ['spada verticale']),
+           ('chiave', ['chiave']), ('../armi/spada_orizzontale', ['spada orizzontale']),
+           ('../armi/spada_verticale', ['spada verticale']),
            ('diavoletto', ['diavoletto A', 'diavoletto B (schiacciato)']),
            ('nuvoletta', ['nuvoletta']),
            ('omino_fronte', ['omino di fronte, fermo',
@@ -30,6 +33,13 @@ SPRITES = [('stella', ['traguardo (stella)']), ('marcatore', ['marcatore mappa']
            ('omino_lato', ['omino di lato (verso destra), fermo', 'omino di lato, passo']),
            ('castello', ['castello (mappa del mondo)']),
            ('castello_conquistato', ["castello gia' conquistato"]), ('cursore', ['cursore'])]
+# dopo le frecce della navigazione (113, 114)
+SPRITES2 = [('freccia_orizzontale', ['115: freccia (verso destra)']),
+            ('freccia_verticale', ["116: freccia (verso l'alto)"]),
+            ('moneta', ['117: moneta', '118: moneta di taglio'])]
+# nell'ordine di WP_* (src/weapons.asm)
+WEAPONS = ['spada', 'pugnale', 'spada_lunga', 'mazza', 'ascia', 'martello',
+           'arco', 'arco_lungo', 'balestra']
 FIRST, LAST = ' ', 'Z'
 
 out = ['; Generato da tools/gen_sprites.py (da gfx/*.png): non modificare a mano', '',
@@ -44,6 +54,14 @@ for f, names in SPRITES:
     for name, rows in zip(names, strip('sprites/' + f, 8, 8, len(names), sprite=True)):
         out += dw(rows, '%d: %s' % (96 + i, name))
         i += 1
+out += ['.end', '', 'Sprite2Gfx:']
+for f, names in SPRITES2:
+    for name, rows in zip(names, strip('sprites/' + f, 8, 8, len(names), sprite=True)):
+        out += dw(rows, name)
+out += ['.end', '', '; armi: orizzontale e verticale, 32 byte ciascuna', 'WeaponGfx:']
+for w in WEAPONS:
+    for d in ('orizzontale', 'verticale'):
+        out += dw(strip('armi/%s_%s' % (w, d), 8, 8, 1, sprite=True)[0], '%s %s' % (w, d))
 out += ['.end', '', 'Font:']
 n = ord(LAST) - ord(FIRST) + 1
 for i, rows in enumerate(load('font', 8, 8, n)):

@@ -146,6 +146,11 @@ LoadGraphics:
     ld hl, ArrowGfx             ; (nav.asm, ROM0)
     ld bc, ArrowGfx.end - ArrowGfx
     call Memcpy
+    call Bank3
+    ld hl, Sprite2Gfx           ; freccia dell'arco e moneta (weapons.asm)
+    ld bc, Sprite2Gfx.end - Sprite2Gfx
+    call Memcpy
+    ASSERT T_ARROW + 2 == T_SHOT
     ; nemici: sprite 0.. (il posto del boss lo riempie PrepareBoss)
     ld hl, EnemyGfx
     ld de, _VRAM
@@ -271,7 +276,7 @@ LoadGameTiles:
     ld de, _BGLO + T_LAVA * 16
     ld b, 2                     ; riva grigio scuro
     call GenLiquid
-    call Bank1
+    call LoadWeaponGfx          ; l'arma impugnata (weapons.asm; torna col banco 1)
     call GenBarTiles            ; barra della stamina (stats.asm)
     jp PlantsAll                ; piante e giganti della stagione
 

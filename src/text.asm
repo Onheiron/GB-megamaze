@@ -43,6 +43,18 @@ strSummer:     db "SUMMER", 0
 strAutumn:     db "AUTUMN", 0
 strWinter:     db "WINTER", 0
 strBpHint1:    db "A:DRINK SELECT:STATS", 0
+strBpHint0:    db "LEFT/RIGHT:WEAPON", 0
+strCoins:      db "COINS", 0
+; weapons.asm
+strSword:      db "SWORD", 0
+strDagger:     db "DAGGER", 0
+strLongsword:  db "LONGSWORD", 0
+strMace:       db "MACE", 0
+strAxe:        db "AXE", 0
+strHammer:     db "HAMMER", 0
+strBow:        db "BOW", 0
+strLongbow:    db "LONGBOW", 0
+strCrossbow:   db "CROSSBOW", 0
 
 ; stats.asm
 strLevelUp:    db "LEVEL UP!", 0

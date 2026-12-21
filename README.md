@@ -30,7 +30,8 @@ Ogni pixel prende il colore più vicino, quindi una leggera sfumatura dell'edito
 
 | cartella | misura, tipo | file |
 |---|---|---|
-| `sprites/` | 8×8, sprite | `stella`, `marcatore`, `chiave`, `spada_orizzontale`, `spada_verticale`, `nuvoletta`, `castello`, `castello_conquistato`, `cursore`; con 2 fotogrammi: `diavoletto`, `omino_fronte`, `omino_spalle`, `omino_lato` (fermo, passo; l'omino di lato guarda a destra, a sinistra si specchia) |
+| `sprites/` | 8×8, sprite | `stella`, `marcatore`, `chiave`, `nuvoletta`, `freccia_orizzontale`, `freccia_verticale` (dell'arco), `castello`, `castello_conquistato`, `cursore`; con 2 fotogrammi: `moneta` (di fronte, di taglio), `diavoletto`, `omino_fronte`, `omino_spalle`, `omino_lato` (fermo, passo; l'omino di lato guarda a destra, a sinistra si specchia) |
+| `armi/` | 8×8, sprite | per ogni arma `<arma>_orizzontale` (verso destra) e `<arma>_verticale` (verso l'alto): `spada`, `pugnale`, `spada_lunga`, `mazza`, `ascia`, `martello`, `arco`, `arco_lungo`, `balestra`. Si vede quella impugnata |
 | `nemici/` | 8×8, sprite | 2 fotogrammi: `pipistrello`, `melma`, `melmina`, `scheletro`; 1: `osso`, `scudo` (del cavaliere) |
 | `guardiani/` | 16×16, sprite, 2 fotogrammi | `diavolo`, `pipistrello`, `melma`, `scheletro` |
 | `boss/` | 16×16, sprite, 4 fotogrammi | `kraken` (acqua), `demone` (lava), `golem` (ghiaccio), `arpia` (voragine), `verme` (sabbia), `cavaliere` (fulmini), `ombra`, `albero` (rovi), `rospo` (palude); ognuno con `<boss>_proiettile`, 8×8 |
@@ -61,9 +62,9 @@ Il codice segue le regole del DMG originale, non solo quelle degli emulatori:
 |---|---|
 | Croce | muove l'omino (tenere premuto per camminare) |
 | B tenuto | corsa (doppia velocità, consuma stamina) |
-| A | fendente di spada: colpisce solo davanti, fino al primo muro, respinge e stordisce. Davanti a un masso, col piccone, lo rompe |
+| A | colpo dell'arma impugnata (vedi «Armi»): la spada colpisce solo davanti, fino al primo muro, respinge e stordisce; gli archi tirano una freccia. Davanti a un masso, col piccone, lo rompe |
 | (urtando) | un forziere lo apre; una pietra sacra fa pregare: A un mezzo cuore in più, B un punto di attacco in più (al massimo 2 volte ciascuno, poi dà esperienza); una pietra del teletrasporto apre la lista delle pietre attive (A ci va, B torna) |
-| START | zaino: oggetti dei terreni (con l'icona), strumenti, pozioni, giorno. A beve una pozione (cuori pieni), SELECT apre la pagina delle statistiche, B torna al gioco |
+| START | zaino: monete, oggetti dei terreni (con l'icona), strumenti, pozioni, giorno, arma impugnata. A beve una pozione (cuori pieni), sinistra/destra cambia arma (fra quelle trovate), SELECT apre la pagina delle statistiche, B torna al gioco |
 | (statistiche) | razza, livello, esperienza, punti da spendere e le 12 statistiche: su/giù sceglie, A spende un punto, SELECT torna allo zaino, B al gioco |
 | SELECT | mappa dei dintorni: le frecce la scorrono, SELECT passa alla mappa del mondo, B torna al gioco |
 | (mappa del mondo) | le frecce muovono un cursore (parte dalla stanza del giocatore), A apre la mappa dei dintorni attorno al cursore, START su una stanza già vista la sceglie come destinazione della freccia e torna al gioco (su una mai vista toglie la destinazione scelta), SELECT apre la mappa attorno al giocatore, B torna al gioco |
@@ -71,7 +72,7 @@ Il codice segue le regole del DMG originale, non solo quelle degli emulatori:
 
 Il gioco si salva da solo a ogni cambio di schermata e quando si apre un forziere. Se c'è un salvataggio, il titolo propone CONTINUE o NEW GAME.
 
-Una nuova partita comincia scegliendo la razza (vedi «Personaggio»). Si parte nel centro del primo castello, che è aperto. Ci sono 10 castelli sparsi nel labirinto. Gli oggetti che servono per attraversare i terreni non stanno nei castelli ma in stanze esterne (vedi «Oggetti dei terreni»); il centro dell'ultimo castello custodisce la stella finale. Il personaggio parte debolissimo: uccidendo i mostri guadagna esperienza e sale di livello (vedi «Personaggio»). I nemici tolgono cuori al contatto secondo tipo e livello della stanza. Persi tutti i cuori, si rinasce davanti all'ultima pietra del teletrasporto vista (basta entrare nella sua stanza, anche senza toccarla) o, se non se n'è vista nessuna, nel centro del primo castello; non si perde niente. Il punto in cui si rinasce è salvato.
+Una nuova partita comincia scegliendo la razza (vedi «Personaggio»). Si parte nel centro del primo castello, che è aperto. Ci sono 10 castelli sparsi nel labirinto. Gli oggetti che servono per attraversare i terreni non stanno nei castelli ma in stanze esterne (vedi «Oggetti dei terreni»); il centro dell'ultimo castello custodisce la stella finale. Il personaggio parte debolissimo: uccidendo i mostri guadagna esperienza e sale di livello (vedi «Personaggio»). I nemici tolgono cuori al contatto secondo tipo e livello della stanza. Persi tutti i cuori, si rinasce davanti all'ultima pietra del teletrasporto toccata (attivandola, o toccandola di nuovo, o arrivandoci col teletrasporto) o, se non se n'è toccata nessuna, nel centro del primo castello; non si perde niente. Il punto in cui si rinasce è salvato.
 
 HUD: `L` e il livello della stanza, `P` e il livello del personaggio (`+` al posto di `P` se ci sono punti da spendere), la barra della stamina, pozioni (se ce ne sono), cuori (anche mezzi, fino a 7 contenitori). La mappa dei dintorni mostra 18×11 stanze; quelle mai visitate sono nella nebbia, quelle di castello sono in bianco (dentro un castello, la scritta OPEN o LOCKED). Le stanze visitate sono un bit per stanza nella RAM della cartuccia (`$B600`). Scorrendo, la finestra si ricalcola in un buffer in RAM a LCD acceso e si copia in VRAM in tre VBlank, quattro righe alla volta. La mappa del mondo mostra tutti i castelli, pieni quelli conquistati, e la stella sull'ultimo. Il resto dipende dalla **percezione** (vedi «Percezione e frecce»).
 
@@ -307,11 +308,31 @@ Le piante (`src/plants.asm`) hanno un aspetto per stagione e due fotogrammi: alb
 
 `src/items.asm`. I boss del primo e del terzo castello danno anche uno strumento: **lanterna** (luce più ampia di notte) e **piccone** (rompe i massi). La zattera non c'è più: sull'acqua si cammina con le pinne, sulla lava con i trampoli. Nessuno strumento serve per finire il gioco, perché i ponti tengono tutto connesso: aprono solo scorciatoie e tesori.
 
-In circa una stanza su quattro c'è un forziere in un vicolo cieco, a volte chiuso da un masso nel passaggio. Contiene una pozione (massimo 9). Il forziere è solido e sta in fondo a un vicolo cieco, quindi non taglia mai la stanza. Lo stato dei forzieri aperti è un bit per stanza (1.250 byte) nella RAM della cartuccia.
+In circa una stanza su quattro c'è un forziere in un vicolo cieco, a volte chiuso da un masso nel passaggio. Contiene una pozione (massimo 9) oppure un'arma (vedi «Armi»). Il forziere è solido e sta in fondo a un vicolo cieco, quindi non taglia mai la stanza. Lo stato dei forzieri aperti è un bit per stanza (1.250 byte) nella RAM della cartuccia.
+
+### Armi e monete
+
+`src/weapons.asm`. Si parte con la spada; le altre otto stanno nei forzieri. Ogni forziere, dal seme della sua stanza, ha una probabilità su quattro di contenere un'arma, scelta fra quelle che si trovano al livello della stanza (o più facili); se la si ha già, dentro c'è la pozione. Nello zaino sinistra/destra sceglie quale impugnare; la sua grafica va nelle tile sprite della spada. Ogni arma è una riga di `WeaponTab` che si somma alle statistiche:
+
+| arma | colpo | danno | perforazione | pausa fra i colpi | altro | dal livello |
+|---|---|---|---|---|---|---|
+| spada | davanti | — | — | — | | sempre |
+| pugnale | davanti | −1 | — | −8 frame | | 1 |
+| mazza | davanti | — | — | +8 | spinta +2 tile | 2 |
+| arco | freccia, metà stanza (80 px) | −1 | +1 | +4 | 6 di stamina | 2 |
+| ascia | davanti e ai lati (tre tile di larghezza, dal fianco dell'omino) | — | — | +8 | | 3 |
+| spada lunga | davanti | +2 | — | +10 | | 4 |
+| arco lungo | freccia, tutta la stanza (160 px) | −1 | +1 | +8 | 6 di stamina | 5 |
+| martello | tutto attorno (una tile) | +1 | +2 | +24 | | 6 |
+| balestra | freccia, tutta la stanza | −1 | +3 | +14 | 8 di stamina | 7 |
+
+Il danno resta almeno 1, quindi con l'attacco al minimo il pugnale fa quanto la spada. Il colpo è un riquadro (`wSwX0..wSwY1`, attivo con `wBoxOn`) che mostri, boss, guardiani e proiettili controllano come prima: per le armi da mischia è quello del fendente, per gli archi quello della freccia in volo (3 pixel a frame, una alla volta, si ferma al primo muro o al primo bersaglio). Con il martello e l'ascia la spinta va lontano dall'omino invece che nel verso in cui guarda.
+
+Un mostro ucciso lascia a metà delle volte un mucchietto di monete che vale il livello della stanza. Resta 6 secondi (negli ultimi lampeggia) e si prende passandoci sopra; al massimo tre mucchietti per volta, e cambiando stanza si perdono. Le monete (fino a 9999) si vedono nello zaino e si salvano.
 
 ### Pietre del teletrasporto
 
-In circa una stanza su 36 (fuori dai castelli) c'è una pietra del teletrasporto, in un vicolo cieco. Toccandola la prima volta si attiva (si illumina, anche di notte) e si aggiunge alla lista, salvata nella RAM della cartuccia (fino a 14 pietre: oltre, si dimentica la più vecchia). Ogni volta che la si tocca si apre la lista delle pietre attive, con il bioma prevalente e il livello della loro stanza. Con A si arriva davanti alla pietra scelta. L'ultima pietra di cui si è vista la stanza è anche il punto in cui si rinasce.
+In circa una stanza su 36 (fuori dai castelli) c'è una pietra del teletrasporto, in un vicolo cieco. Toccandola la prima volta si attiva (si illumina, anche di notte) e si aggiunge alla lista, salvata nella RAM della cartuccia (fino a 14 pietre: oltre, si dimentica la più vecchia). Ogni volta che la si tocca si apre la lista delle pietre attive, con il bioma prevalente e il livello della loro stanza. Con A si arriva davanti alla pietra scelta. L'ultima pietra toccata (o raggiunta col teletrasporto) è anche il punto in cui si rinasce: non basta entrare nella sua stanza.
 
 ### Priorità degli sprite
 
@@ -345,7 +366,7 @@ Ci sono 16 brani: titolo, uno per bioma, castello, tre per i boss e i guardiani.
 
 Il brano segue il gioco: si sceglie entrando in una stanza (boss, guardiano, castello, oppure il bioma prevalente) e riparte solo se cambia. Con il livello diventa un po' più veloce, sale di un semitono ogni 3 livelli e le percussioni si arricchiscono (al livello 1 solo il charleston, dal 4 tutte). Di notte rallenta, si abbassa e perde le percussioni, tranne nei castelli e nei combattimenti.
 
-Effetti: spada, colpo, nemico sconfitto, ferita, morte, chiave, forziere, pozione, preghiera, pietra del teletrasporto e teletrasporto, masso rotto, scudo del cavaliere, boss sconfitto, cursore e conferma nei menu. Versi: ogni nemico ne ha uno quando compare (diavoletto, pipistrello, melma, scheletro), e i boss ruggiscono entrando in scena.
+Effetti: spada, freccia, moneta, colpo, nemico sconfitto, ferita, morte, chiave, forziere, pozione, preghiera, pietra del teletrasporto e teletrasporto, masso rotto, scudo del cavaliere, boss sconfitto, cursore e conferma nei menu. Versi: ogni nemico ne ha uno quando compare (diavoletto, pipistrello, melma, scheletro), e i boss ruggiscono entrando in scena.
 
 ### Palette dell'HUD
 
@@ -404,7 +425,7 @@ Alla fine di `RenderScreen` si dipinge una mappa della luce fissa per la stanza,
 
 ### Salvataggio
 
-`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori, strumenti, pozioni, orologio, boss sconfitti, e il blocco del personaggio: razza, livello, esperienza, punti, statistiche, altari, stamina, la razza, la destinazione della freccia, il punto in cui si rinasce), un checksum, un bit per stanza (`$A100`), la lista delle pietre del teletrasporto attive (`$A600`) e i bit delle stanze visitate (`$B600`). Il bit di `$A100` vale per tre cose che non stanno mai nella stessa stanza: nelle stanze con uno speciale dal seme vuol dire forziere aperto o pietra usata; senza, con un guardiano, guardiano sconfitto; altrimenti, forziere della fortuna presente. I due piani delle direzioni delle frecce (`$A700`, `$BB00`) stanno nella stessa RAM ma non si salvano: si ricalcolano. La firma è `MZ10`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme, compreso il labirinto del mondo (`$AC00`-`$B5E1`), che sta nella stessa RAM ma non fa parte del salvataggio.
+`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori, strumenti, pozioni, orologio, boss sconfitti, e il blocco del personaggio: razza, livello, esperienza, punti, statistiche, altari, stamina, arma impugnata, armi trovate, monete, la destinazione della freccia, il punto in cui si rinasce), un checksum, un bit per stanza (`$A100`), la lista delle pietre del teletrasporto attive (`$A600`) e i bit delle stanze visitate (`$B600`). Il bit di `$A100` vale per tre cose che non stanno mai nella stessa stanza: nelle stanze con uno speciale dal seme vuol dire forziere aperto o pietra usata; senza, con un guardiano, guardiano sconfitto; altrimenti, forziere della fortuna presente. I due piani delle direzioni delle frecce (`$A700`, `$BB00`) stanno nella stessa RAM ma non si salvano: si ricalcolano. La firma è `MZ11`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme, compreso il labirinto del mondo (`$AC00`-`$B5E1`), che sta nella stessa RAM ma non fa parte del salvataggio.
 
 ### Algoritmo di Eller (schermate e interni dei castelli)
 
@@ -430,6 +451,7 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 - `src/feature.asm`: laghi, lava, radure, ponti, alberi giganti
 - `src/daynight.asm`: orologio, palette, buio e luce, coda di scritture in VRAM
 - `src/items.asm`: strumenti, forzieri, massi, pozioni, pietre sacre, zaino
+- `src/weapons.asm`: armi (tabella, forme del colpo, frecce), armi nei forzieri, monete lasciate dai mostri
 - `src/lights.asm`: lampioni, fuochi, luce fissa di notte
 - `src/plants.asm`: piante animate e stagionali (copia delle tile nel VBlank)
 - `src/tops.asm`: cime delle piante davanti alle tile speciali (tile composte negli slot 120..127)

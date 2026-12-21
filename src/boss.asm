@@ -542,6 +542,7 @@ BossSword:
     ret nc
     ld a, 1
     ld [wBossHit], a
+    call ArrowHit
     ldh a, [hBossInv]
     and a
     ret nz
@@ -555,7 +556,7 @@ BossSword:
     cp TERR_BOLT
     jr nz, .hit
     ; Cavaliere: di fronte para
-    ldh a, [hFacing]
+    ld a, [wAtkFace]
     ld hl, FacingToDir
     rst AddAToHL
     ld a, [wBossFace]

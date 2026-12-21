@@ -68,6 +68,9 @@ wStat::     ds NUM_STATS
 wAltarHP::  ds 1
 wAltarAtk:: ds 1
 wStamina::  ds 1
+wWeapon::   ds 1                ; arma impugnata (WP_*, weapons.asm)
+wWOwn::     ds 1                ; armi trovate: bit n-1 = arma n (la spada c'e' sempre)
+wCoins::    ds 2
 wPStatsEnd::
 ; derivati (ApplyStats)
 wAtk::      ds 1
@@ -208,6 +211,7 @@ ApplyStats::
     inc a
     add 20                      ; 20 - 3 s (+ SWORD_TIME del fendente)
     ld [wSwordCD], a
+    call WeaponApply            ; l'arma impugnata (weapons.asm)
     jp SetLightRadius
 
 ; -----------------------------------------------------------------------------
@@ -808,7 +812,7 @@ SwordBox::
 ; b, c = angolo di un bersaglio, d = lato -> carry se tocca il colpo.
 ; Preserva bc, d, hl.
 InSwordBox::
-    ldh a, [hSword]
+    ld a, [wBoxOn]              ; fendente o freccia in volo (weapons.asm)
     and a
     ret z                       ; (nc)
     ld a, [wSwX0]
@@ -842,7 +846,10 @@ InSwordBox::
 ; a = armatura del bersaglio -> a = danno della spada
 SwordDamage::
     ld b, a
+    ld a, [wWPrc]
+    ld c, a
     ld a, [wStat + ST_PRC]
+    add c
     ld c, a
     ld a, b
     sub c
@@ -861,7 +868,10 @@ SwordDamage::
 ; a = stazza del bersaglio -> a = tile di spinta (0..3)
 KnockGiven::
     ld b, a
+    ld a, [wWKnock]
+    ld c, a
     ld a, [wStat + ST_MAS]
+    add c
     inc a
     sub b
     jr nc, .p

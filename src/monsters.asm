@@ -90,6 +90,8 @@ StartSword:
     ld a, [wSwordCool]
     and a
     ret nz
+    call AttackStart            ; (archi: freccia e stamina)
+    ret z
     ld a, [wSwordCD]
     add SWORD_TIME
     ld [wSwordCool], a
@@ -118,16 +120,13 @@ UpdateSword:
     dec a
     ld [wSwordCool], a
 .cool
-    ldh a, [hSword]
-    and a
+    call AttackTick             ; riquadro del colpo (weapons.asm)
     jr nz, .on
+    xor a
     ld [wShadowOAM + 4], a
     ret
 .on
-    dec a
-    ldh [hSword], a
-    call SwordBox
-    ldh a, [hFacing]
+    ld a, [wAtkFace]
     add a
     add a                   ; 4 byte per orientamento
     ld hl, SwordTable
@@ -855,6 +854,7 @@ MonSwordCheck:
     ; colpito
     ld a, 1
     ldh [hCHit], a
+    call ArrowHit               ; la freccia si ferma qui
     ldh a, [hCType]
     call MonStatPtr
     inc hl
@@ -881,6 +881,11 @@ MonSwordCheck:
     rst PlaySfx
     jp SlimeSplit
 .poof
+    ldh a, [hCX]
+    ld b, a
+    ldh a, [hCY]
+    ld c, a
+    call DropLoot               ; forse monete (weapons.asm)
     ld a, SFX_POOF
     rst PlaySfx
     ld a, MS_POOF
@@ -894,6 +899,11 @@ MonSwordCheck:
     ; lungo la direzione del colpo, fra quella di partenza e quella di arrivo;
     ; se e' fermo su una tile, prova a spostarlo di una tile. Le tile in piu'
     ; (stazza dell'omino contro quella del mostro) le fa arrivato (hCKnock).
+    ldh a, [hCX]
+    ld b, a
+    ldh a, [hCY]
+    ld c, a
+    call KnockFace              ; verso della spinta -> wKFace
     ld a, STUN_TIME
     ldh [hCStun], a
     ldh a, [hCType]
@@ -925,13 +935,13 @@ MonSwordCheck:
     ldh a, [hCTY]
     cp b
     jr nz, .moving
-    ldh a, [hFacing]
+    ld a, [wKFace]
     ld hl, FacingToDir
     rst AddAToHL
     ld a, [hl]
     jp TryDirAny
 .moving
-    ldh a, [hFacing]
+    ld a, [wKFace]
     and a
     jr z, .down
     dec a

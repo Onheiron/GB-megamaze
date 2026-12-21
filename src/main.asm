@@ -56,6 +56,7 @@ INCLUDE "save.asm"
 INCLUDE "feature.asm"
 INCLUDE "daynight.asm"
 INCLUDE "items.asm"
+INCLUDE "weapons.asm"
 INCLUDE "lights.asm"
 INCLUDE "enemies.asm"
 INCLUDE "boss.asm"
@@ -732,6 +733,7 @@ GameLoop:
     call Landed
 .world
     call UpdateSword
+    call UpdateLoot
     call UpdateMonsters
     call UpdateBoss
     call FlowTick
@@ -763,7 +765,7 @@ GameLoop:
     ld [wStamina], a
     ld a, INVULN_TIME
     ldh [hInvuln], a
-    ; si rinasce all'ultima pietra del teletrasporto vista, o alla partenza
+    ; si rinasce all'ultima pietra del teletrasporto toccata, o alla partenza
     ld a, [wSpawnX]
     ld b, a
     ld a, [wSpawnY]
@@ -1062,10 +1064,10 @@ LoadScreen:
     ld [wEntryPX], a
     ldh a, [hPY]
     ld [wEntryPY], a
+    call ClearAttack        ; niente frecce ne' monete della stanza di prima
     call GenScreen
     call RenderScreen
     call MarkSeen           ; la stanza esce dalla nebbia della mappa
-    call NoteSpawn          ; pietra del teletrasporto: ci si rinasce
     ; oggetto e mostri
     xor a
     ldh [hItem], a

@@ -472,6 +472,8 @@ SFX = [
     ('select', 1, 2, [t1(3, 'E6', env=0xA1), t1(8, 'A6', env=0xA2)]),
     ('stone', 1, 3, [t1(6, 'A5', env=0xA3, duty=0), t1(6, 'E6', env=0xA3, duty=0),
                      t1(16, 'A6', env=0xB5, duty=0)]),
+    ('shoot', 4, 1, [t4(2, 0x61, 0x14), t4(4, 0x41, 0x24)]),
+    ('coin', 1, 2, [t1(3, 'B6', env=0x91, duty=1), t1(8, 'E7', env=0x92, duty=1)]),
 ]
 SFX_CONSTS = ['DEF SFX_%s EQU %d' % (n.upper(), i) for i, (n, _, _, _) in enumerate(SFX)]
 

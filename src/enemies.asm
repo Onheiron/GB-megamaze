@@ -104,7 +104,7 @@ BatTarget:
 
 ; Pipistrello colpito: vola via di due tile nella direzione del colpo
 BatKnock:
-    ldh a, [hFacing]
+    ld a, [wKFace]
     ld hl, KnockTab
     add a
     rst AddAToHL
