@@ -11,9 +11,9 @@ DEF TOOLB_PICK    EQU 2     ; piccone: rompe i massi
 ;   $A000  "MZ10"                       firma (cambia se cambia il formato)
 ;   $A004  campi di SaveFields, in ordine
 ;   $A0FF  checksum dei campi
-;   $A100  1250 byte: un bit per stanza. Con uno speciale dal seme: forziere
-;          aperto, pietra usata; senza, con un guardiano: sconfitto;
-;          altrimenti: c'e' il forziere della fortuna
+;   $A100  1250 byte: un bit per stanza. Con uno speciale dal seme o con il
+;          forziere della fortuna: forziere aperto; senza, con un
+;          guardiano: sconfitto
 ;   $A600  pietre del teletrasporto attive
 ;   $A700  1250 byte: mappa delle direzioni, bit 0 (nav.asm): non si salva
 ;   $AC00, $B100  labirinto del mondo (maze.asm): si rigenera, non si salva
@@ -244,12 +244,6 @@ RoomBit::
 
 ; nz se il forziere della stanza corrente e' gia' stato aperto
 IsChestOpened:
-    ld a, [wLuckRm]
-    and a
-    jr z, .bit
-    xor a                       ; z: quello della fortuna e' chiuso finche' c'e'
-    ret
-.bit
     call ChestBit
     ld b, a
     call RamOn
@@ -275,17 +269,8 @@ MarkChestOpened:
     call ChestBit
     ld b, a
     call RamOn
-    ld a, [wLuckRm]
-    and a
     ld a, [hl]
-    jr nz, .luck
     or b
-    jr .put
-.luck
-    cpl                         ; quello della fortuna: non c'e' piu'
-    or b
-    cpl
-.put
     ld [hl], a
     jp RamOff
 

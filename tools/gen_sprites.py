@@ -47,7 +47,7 @@ SPRITES = [('stella', ['traguardo (stella)']), ('marcatore', ['marcatore mappa']
 # dopo le frecce della navigazione (113, 114)
 SPRITES2 = [('freccia_orizzontale', ['115: freccia (verso destra)']),
             ('freccia_verticale', ["116: freccia (verso l'alto)"]),
-            ('moneta', ['117: moneta', '118: moneta di taglio'])]
+            ('anima', ['117: anima', '118: anima (fiamma mossa)'])]
 # nell'ordine di WP_* (src/weapons.asm)
 WEAPONS = ['spada', 'pugnale', 'spada_lunga', 'mazza', 'ascia', 'martello',
            'arco', 'arco_lungo', 'balestra']

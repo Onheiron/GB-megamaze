@@ -30,7 +30,7 @@ Ogni pixel prende il colore più vicino, quindi una leggera sfumatura dell'edito
 
 | cartella | misura, tipo | file |
 |---|---|---|
-| `sprites/` | 8×8, sprite | `stella`, `marcatore`, `chiave`, `nuvoletta`, `freccia_orizzontale`, `freccia_verticale` (dell'arco), `castello`, `castello_conquistato`, `cursore`; con 2 fotogrammi: `moneta` (di fronte, di taglio), `diavoletto`, `omino_fronte`, `omino_spalle`, `omino_lato` (fermo, passo; l'omino di lato guarda a destra, a sinistra si specchia; alti 10 pixel, vedi «Personaggi alti 10 pixel») |
+| `sprites/` | 8×8, sprite | `stella`, `marcatore`, `chiave`, `nuvoletta`, `freccia_orizzontale`, `freccia_verticale` (dell'arco), `castello`, `castello_conquistato`, `cursore`; con 2 fotogrammi: `anima` (la fiamma si muove), `diavoletto`, `omino_fronte`, `omino_spalle`, `omino_lato` (fermo, passo; l'omino di lato guarda a destra, a sinistra si specchia; alti 10 pixel, vedi «Personaggi alti 10 pixel») |
 | `razze/<razza>/` | 8×8 o 8×10, sprite | l'omino di ogni razza (`umano`, `elfo`, `nano`, `orco`): `omino_fronte`, `omino_spalle`, `omino_lato`, come in `sprites/`. Se la cartella di una razza manca si usa l'omino di `sprites/` |
 | `armi/` | 8×8, sprite | per ogni arma `<arma>_orizzontale` (verso destra) e `<arma>_verticale` (verso l'alto): `spada`, `pugnale`, `spada_lunga`, `mazza`, `ascia`, `martello`, `arco`, `arco_lungo`, `balestra`. Si vede quella impugnata |
 | `magia/` | 8×8, sprite | `palla_di_fuoco` (3 misure: cresce volando), `scheggia_orizzontale`, `scheggia_verticale`, `rovi`, `tomo`; con 2 fotogrammi: `sfera_di_luce`, `scintilla` (del fulmine), `lupo` |
@@ -67,8 +67,8 @@ Il codice segue le regole del DMG originale, non solo quelle degli emulatori:
 | Croce | muove l'omino (tenere premuto per camminare) |
 | B tenuto | corsa (doppia velocità, consuma stamina) |
 | A | colpo dell'arma impugnata (vedi «Armi»): la spada colpisce solo davanti, fino al primo muro, respinge e stordisce; gli archi tirano una freccia; con un incantesimo impugnato lo lancia (vedi «Magia»). Davanti a un masso, col piccone, lo rompe |
-| (urtando) | un forziere lo apre; una pietra sacra fa pregare: A un mezzo cuore in più, B un punto di attacco in più (al massimo 2 volte ciascuno, poi dà esperienza); una pietra del teletrasporto apre la lista delle pietre attive (A ci va, B torna) |
-| START | zaino: monete, oggetti dei terreni (con l'icona), strumenti, pozioni, giorno, arma o incantesimo impugnato. A beve una pozione (cuori pieni), sinistra/destra cambia arma (fra quelle trovate e gli incantesimi imparati), SELECT apre la pagina delle statistiche, B torna al gioco |
+| (urtando) | un forziere lo apre; una pietra sacra fa pregare con le anime: A un cuore in più, B un punto di attacco in più (vedi «Pietre sacre») |
+| START | zaino: anime, oggetti dei terreni (con l'icona), strumenti, pozioni, giorno, arma o incantesimo impugnato. A beve una pozione (cuori pieni), sinistra/destra cambia arma (fra quelle trovate e gli incantesimi imparati), SELECT apre la pagina delle statistiche, B torna al gioco |
 | (statistiche) | razza, livello, esperienza, punti da spendere e le 13 statistiche: su/giù sceglie, A spende un punto, SELECT torna allo zaino, B al gioco |
 | SELECT | mappa dei dintorni: le frecce la scorrono, SELECT passa alla mappa del mondo, B torna al gioco |
 | (mappa del mondo) | le frecce muovono un cursore (parte dalla stanza del giocatore), A apre la mappa dei dintorni attorno al cursore, START su una stanza già vista la sceglie come destinazione della freccia e torna al gioco (su una mai vista toglie la destinazione scelta), SELECT apre la mappa attorno al giocatore, B torna al gioco |
@@ -93,7 +93,7 @@ HUD: `L` e il livello della stanza, `P` e il livello del personaggio (`+` al pos
 | 0 | castelli |
 | 1 | + il prossimo oggetto dei terreni (chiave, anche sulla mappa dei dintorni) |
 | 2 | + le pietre del teletrasporto, anche nella nebbia |
-| 3 | + i forzieri ancora chiusi (quelli del seme, non quelli della fortuna) |
+| 3 | + i forzieri ancora chiusi (anche quelli della fortuna) |
 | 4 | + in ogni stanza una freccia lampeggiante sull'uscita del percorso più breve verso il prossimo obiettivo (l'oggetto, se ce n'è uno da prendere, altrimenti il centro del prossimo castello) |
 
 I segnalini sono 32 tile generate a runtime (16 varianti di muri × pietra/forziere, nelle tile alte `128..159`) più due sulla nebbia (`92`, `93`). Per sapere se una stanza ha una pietra o un forziere si rifà lo stesso tiro dal seme di `PlaceChest`, e i forzieri aperti si leggono dal bit della stanza.
@@ -314,7 +314,7 @@ Le piante (`src/plants.asm`) hanno un aspetto per stagione e due fotogrammi: alb
 
 In circa una stanza su quattro c'è un forziere in un vicolo cieco, a volte chiuso da un masso nel passaggio. Contiene una pozione (massimo 9) oppure un'arma (vedi «Armi»). Il forziere è solido e sta in fondo a un vicolo cieco, quindi non taglia mai la stanza. Lo stato dei forzieri aperti è un bit per stanza (1.250 byte) nella RAM della cartuccia.
 
-### Armi e monete
+### Armi e anime
 
 `src/weapons.asm`. Si parte con la spada; le altre otto stanno nei forzieri. Ogni forziere, dal seme della sua stanza, ha una probabilità su quattro di contenere un'arma, scelta fra quelle che si trovano al livello della stanza (o più facili); se la si ha già, dentro c'è la pozione. Nello zaino sinistra/destra sceglie quale impugnare; la sua grafica va nelle tile sprite della spada. Ogni arma è una riga di `WeaponTab` che si somma alle statistiche:
 
@@ -332,7 +332,7 @@ In circa una stanza su quattro c'è un forziere in un vicolo cieco, a volte chiu
 
 Il danno resta almeno 1, quindi con l'attacco al minimo il pugnale fa quanto la spada. Il colpo è un riquadro (`wSwX0..wSwY1`, attivo con `wBoxOn`) che mostri, boss, guardiani e proiettili controllano come prima: per le armi da mischia è quello del fendente, per gli archi quello della freccia in volo (3 pixel a frame, una alla volta, si ferma al primo muro o al primo bersaglio). Con il martello e l'ascia la spinta va lontano dall'omino invece che nel verso in cui guarda.
 
-Un mostro ucciso lascia a metà delle volte un mucchietto di monete che vale il livello della stanza. Resta 6 secondi (negli ultimi lampeggia) e si prende passandoci sopra; al massimo tre mucchietti per volta, e cambiando stanza si perdono. Le monete (fino a 9999) si vedono nello zaino e si salvano.
+Ogni mostro ucciso lascia la sua anima, che vale il livello della stanza. Resta 6 secondi (negli ultimi lampeggia) e si prende passandoci sopra; al massimo tre per volta, e cambiando stanza si perdono. Le anime (fino a 9999) si vedono nello zaino, si salvano e si spendono alle pietre sacre.
 
 ### Magia
 
@@ -398,7 +398,7 @@ Ci sono 16 brani: titolo, uno per bioma, castello, tre per i boss e i guardiani.
 
 Il brano segue il gioco: si sceglie entrando in una stanza (boss, guardiano, castello, oppure il bioma prevalente) e riparte solo se cambia. Con il livello diventa un po' più veloce, sale di un semitono ogni 3 livelli e le percussioni si arricchiscono (al livello 1 solo il charleston, dal 4 tutte). Di notte rallenta, si abbassa e perde le percussioni, tranne nei castelli e nei combattimenti.
 
-Effetti: spada, freccia, moneta, colpo, nemico sconfitto, ferita, morte, chiave, forziere, pozione, preghiera, pietra del teletrasporto e teletrasporto, masso rotto, scudo del cavaliere, boss sconfitto, cursore e conferma nei menu. Versi: ogni nemico ne ha uno quando compare (diavoletto, pipistrello, melma, scheletro), e i boss ruggiscono entrando in scena.
+Effetti: spada, freccia, anima, colpo, nemico sconfitto, ferita, morte, chiave, forziere, pozione, preghiera, pietra del teletrasporto e teletrasporto, masso rotto, scudo del cavaliere, boss sconfitto, cursore e conferma nei menu. Versi: ogni nemico ne ha uno quando compare (diavoletto, pipistrello, melma, scheletro), e i boss ruggiscono entrando in scena.
 
 ### Palette dell'HUD
 
@@ -406,11 +406,11 @@ Un'interruzione LYC alla riga 136 (inizio dell'HUD) rimette la palette del giorn
 
 ### Pietre sacre
 
-In circa una stanza su 25 (fuori dai castelli) c'è una pietra sacra, in un vicolo cieco come i forzieri. Urtandola si prega, e si sceglie una benedizione:
-- **A**: un mezzo cuore in più, e i cuori tornano pieni;
-- **B**: un punto di attacco in più.
+In circa una stanza su 25 (fuori dai castelli) c'è una pietra sacra, in un vicolo cieco come i forzieri. Urtandola si prega: l'HUD mostra `A HEART B ATK` e il costo in anime della prossima benedizione.
+- **A**: un cuore intero in più (fino a 7 cuori), e i cuori tornano pieni;
+- **B**: un punto di attacco in più (al massimo 20 dagli altari).
 
-Ognuna vale al massimo 2 volte in tutta la partita: sono un piccolo extra rispetto ai livelli. Dopo, pregare dà solo esperienza (4·X(L), scritta BLESSED). Ogni pietra si usa una volta sola: lo stato è nello stesso bit per stanza dei forzieri.
+La prima benedizione costa 10 anime, la seconda 20, la k-esima 10·k, qualunque si scelga (il conto sono i cuori dell'altare più l'attacco dell'altare, `wAltarHP` / 2 + `wAltarAtk`). Senza anime abbastanza l'altare dice `NOT ENOUGH SOULS`, al massimo `ALREADY AT MAX`; le frecce, START o SELECT lasciano perdere. Le pietre non si consumano: si può tornare alla stessa.
 
 ### Personaggio
 
@@ -436,7 +436,7 @@ Ognuna vale al massimo 2 volte in tutta la partita: sono un piccolo extra rispet
 | velocità | +6/64 di pixel per frame (da 32, cioè mezzo pixel; la corsa raddoppia) | 4 |
 | stamina | +15 (da 30) | 8 |
 | perforazione | −1 all'armatura nemica | 5 |
-| fortuna | +12/256 di probabilità di un forziere in più nelle stanze mai viste | 5 |
+| fortuna | +12/256 di stanze senza speciale con un forziere in più | 5 |
 | stazza | respinge di più e viene respinto di meno | 5 |
 | velocità d'attacco | −3 frame di attesa fra due colpi (da 20) | 5 |
 | percezione | che cosa si vede sulle mappe (vedi «Percezione e frecce») | 4 |
@@ -446,7 +446,7 @@ Ognuna vale al massimo 2 volte in tutta la partita: sono un piccolo extra rispet
 
 **Stamina**: correre costa 2 a passo, camminare su un terreno speciale (acqua, lava, ghiaccio, sabbia…) costa 3; un passo normale ricarica 1, e da fermi si ricarica 1 ogni 10 frame. Se finisce, ogni passo che la richiede toglie mezzo cuore. La barra è nell'HUD; durante il combattimento con un boss resta nascosta.
 
-**Fortuna**: entrando in una stanza mai vista senza forziere, con probabilità fortuna·12/256 compare un forziere (il tiro usa `rDIV`, non il PRNG, così la posizione resta quella del seme). Il risultato è il bit della stanza in `$A100` (vedi «Salvataggio»), quindi il forziere resta anche tornando; una volta aperto, il bit si azzera e il forziere non c'è più.
+**Fortuna**: in una stanza senza speciale dal seme (fuori dai castelli e dalla partenza) c'è un forziere in più se un tiro dal seme della stanza (`TAG_LUCK`, `LuckRoll` in `src/stats.asm`) è sotto fortuna·12. Dipende solo dal seme e dalla fortuna attuale, quindi la mappa con percezione 3 lo mostra prima di entrare, e salendo di fortuna compaiono forzieri anche in stanze già viste. Vale come un forziere del seme: il bit della stanza in `$A100` vuol dire aperto, e la stanza non ha guardiano.
 
 ### Luci fisse
 
@@ -460,7 +460,7 @@ Alla fine di `RenderScreen` si dipinge una mappa della luce fissa per la stanza,
 
 ### Salvataggio
 
-`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori, strumenti, pozioni, orologio, boss sconfitti, e il blocco del personaggio: razza, livello, esperienza, punti, statistiche, altari, stamina, arma impugnata, armi trovate, monete, incantesimi imparati, la destinazione della freccia, il punto in cui si rinasce), un checksum, un bit per stanza (`$A100`), la lista delle pietre del teletrasporto attive (`$A600`) e i bit delle stanze visitate (`$B600`). Il bit di `$A100` vale per tre cose che non stanno mai nella stessa stanza: nelle stanze con uno speciale dal seme vuol dire forziere aperto o pietra usata; senza, con un guardiano, guardiano sconfitto; altrimenti, forziere della fortuna presente. I due piani delle direzioni delle frecce (`$A700`, `$BB00`) stanno nella stessa RAM ma non si salvano: si ricalcolano. La firma è `MZ13`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme, compreso il labirinto del mondo (`$AC00`-`$B5E1`), che sta nella stessa RAM ma non fa parte del salvataggio.
+`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori, strumenti, pozioni, orologio, boss sconfitti, e il blocco del personaggio: razza, livello, esperienza, punti, statistiche, altari, stamina, arma impugnata, armi trovate, monete, incantesimi imparati, la destinazione della freccia, il punto in cui si rinasce), un checksum, un bit per stanza (`$A100`), la lista delle pietre del teletrasporto attive (`$A600`) e i bit delle stanze visitate (`$B600`). Il bit di `$A100` vale per due cose che non stanno mai nella stessa stanza: nelle stanze con uno speciale dal seme o con il forziere della fortuna vuol dire forziere aperto (o pietra del teletrasporto usata); senza, con un guardiano, guardiano sconfitto. I due piani delle direzioni delle frecce (`$A700`, `$BB00`) stanno nella stessa RAM ma non si salvano: si ricalcolano. La firma è `MZ13`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme, compreso il labirinto del mondo (`$AC00`-`$B5E1`), che sta nella stessa RAM ma non fa parte del salvataggio.
 
 ### Algoritmo di Eller (schermate e interni dei castelli)
 
@@ -486,7 +486,7 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 - `src/feature.asm`: laghi, lava, radure, ponti, alberi giganti
 - `src/daynight.asm`: orologio, palette, buio e luce, coda di scritture in VRAM
 - `src/items.asm`: strumenti, forzieri, massi, pozioni, pietre sacre, zaino
-- `src/weapons.asm`: armi (tabella, forme del colpo, frecce), armi nei forzieri, monete lasciate dai mostri
+- `src/weapons.asm`: armi (tabella, forme del colpo, frecce), armi nei forzieri, anime lasciate dai mostri
 - `src/magic.asm`: incantesimi (lancio, proiettili magici, fulmine, rovi, lupo, passo d'ombra), tomi
 - `src/lights.asm`: lampioni, fuochi, luce fissa di notte
 - `src/plants.asm`: piante animate e stagionali (copia delle tile nel VBlank)

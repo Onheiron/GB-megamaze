@@ -24,6 +24,8 @@ DEF SP_SHRINE    EQU 1
 DEF SP_TELE      EQU 2
 DEF MAX_POTIONS  EQU 9
 DEF TOAST_TIME   EQU 100
+DEF BLESS_COST   EQU 10         ; anime: la k-esima benedizione ne costa 10 k
+DEF BLESS_ATK_MAX EQU 20
 DEF NO_POS       EQU $FF
 
 ; Boss del castello n sconfitto -> strumento in regalo
@@ -166,7 +168,6 @@ PlaceChest:
     xor a
     ld [wShrineLit], a
     ld [wRoomSp], a
-    ld [wLuckRm], a
     ld a, NO_POS
     ld [wChestX], a
     ld [wBoulderX], a
@@ -194,16 +195,16 @@ PlaceChest:
     ld b, SP_CHEST
     cp SHRINE_P + TELE_P + CHEST_P
     jr c, .seeded
-    ; nessuno speciale dal seme: forse un guardiano (allora il bit della
-    ; stanza e' suo), altrimenti forse un forziere della fortuna
-    call IsMiniRoom             ; boss.asm
+    ; nessuno speciale dal seme: forse un forziere della fortuna, che
+    ; conta come uno del seme; altrimenti forse un guardiano (il bit della
+    ; stanza e' suo, PrepareMini)
+    ldh a, [hGX]
+    ld b, a
+    ldh a, [hGY]
+    ld c, a
+    call LuckRoll               ; stats.asm
     ret z
-    call LuckChest              ; stats.asm
-    ret z
-    ld a, 1
-    ld [wLuckRm], a
-    ld b, SP_CHEST
-    jr .kind
+    ld b, SP_CHEST              ; (allora niente guardiano: wRoomSp)
 .seeded
     ld a, 1
     ld [wRoomSp], a
@@ -298,8 +299,7 @@ TryChestAt:
     jr z, .putUsed
     ld a, [wShrine]
     cp SP_TELE
-    ld a, T_SHRINE_USED
-    jr nz, .putUsed
+    jr nz, .shrine              ; gli altari si riusano: mai "usati"
     ld a, 1
     ld [wShrineLit], a          ; la pietra del teletrasporto attiva brilla
     ld a, T_TELE_ON
@@ -315,6 +315,7 @@ TryChestAt:
     cp SP_TELE
     ld a, T_TELE
     jr z, .putUsed
+.shrine
     rst RstBufAddr
     ld [hl], T_SHRINE
     ld a, 1
@@ -423,11 +424,42 @@ PressA:
     ld [wBoulderX], a
     ret
 
-; L'omino urta la pietra sacra in (hNTX, hNTY): si sceglie una benedizione
+; L'omino urta la pietra sacra: con le anime si compra una benedizione.
+; A: un cuore in piu' (fino a MAX_HP_CAP), B: un punto di attacco (fino a
+; BLESS_ATK_MAX). Il costo e' BLESS_COST anime per ogni benedizione gia'
+; presa, piu' BLESS_COST; cuori pieni dopo ogni benedizione. Le frecce,
+; START o SELECT lasciano perdere. L'altare non si consuma.
 Pray:
+    ; n = benedizioni prese = cuori dell'altare / 2 + attacco dell'altare
+    ld a, [wAltarHP]
+    srl a
+    ld b, a
+    ld a, [wAltarAtk]
+    add b
+    inc a
+    ld l, a
+    ld h, 0
+    add hl, hl
+    ld d, h
+    ld e, l
+    add hl, hl
+    add hl, hl
+    add hl, de                  ; (n + 1) * BLESS_COST
+    ASSERT BLESS_COST == 10
+    ld a, l
+    ld [wPrayCost], a
+    ld a, h
+    ld [wPrayCost+1], a
+    push hl
     ld hl, strPray
     call ShowToast
+    pop hl
+    ld a, FONT_INV
+    ldh [hFontOfs], a
+    ld de, wBGBuf + HUD_ROW * BUF_W + 15
+    call PutNum4
     xor a
+    ldh [hFontOfs], a
     ldh [hToast], a              ; resta finche' non si sceglie
 .wait
     call WaitVBlank
@@ -435,47 +467,67 @@ Pray:
     call FlushVQ
     call ReadJoypad
     ldh a, [hJoyPressed]
+    and PADF_UP | PADF_DOWN | PADF_LEFT | PADF_RIGHT | PADF_START | PADF_SELECT
+    jp nz, DrawHUD
+    ldh a, [hJoyPressed]
     bit PADB_A, a
     jr nz, .heart
     bit PADB_B, a
     jr z, .wait
+    ld a, [wAltarAtk]
+    cp BLESS_ATK_MAX
+    jr nc, .maxed
     ld hl, wAltarAtk
     ld de, strAttackUp
+    ld c, 1
     jr .bless
 .heart
+    ldh a, [hMaxHP]
+    cp MAX_HP_CAP
+    jr nc, .maxed
     ld hl, wAltarHP
     ld de, strHeartUp
+    ld c, 2                     ; un cuore intero
 .bless
-    ; al massimo ALTAR_MAX volte ciascuna: poi solo esperienza
+    push hl
+    push de
+    ld hl, wPrayCost
+    ld a, [wSouls]
+    sub [hl]
+    ld e, a
+    inc hl
+    ld a, [wSouls+1]
+    sbc [hl]
+    jr c, .poor
+    ld [wSouls+1], a
+    ld a, e
+    ld [wSouls], a
+    pop de
+    pop hl
     ld a, [hl]
-    cp ALTAR_MAX
-    jr nc, .xp
-    inc [hl]
-    jr .applied
-.xp
-    ld a, 4
-    call XPTimesL
-    ld de, strBlessed
-.applied
+    add c
+    ld [hl], a
     push de
     call ApplyStats
     ldh a, [hMaxHP]
     ldh [hHearts], a             ; e cuori pieni
-    pop hl
-.done
-    push hl
     ld a, SFX_PRAY
     rst PlaySfx
-    call MarkChestOpened
-    ldh a, [hNTX]
-    ld b, a
-    ldh a, [hNTY]
-    ld c, a
-    rst RstBufAddr
-    ld [hl], T_SHRINE_USED
-    ld a, T_SHRINE_USED
-    call Enqueue
     call SaveGame
+    call DrawHUD
+    pop hl
+    jp ShowToast
+.poor
+    pop de
+    pop hl
+    ld hl, strPoor
+    jr .refuse
+.maxed
+    ld hl, strBlessMax
+.refuse
+    push hl
+    ld a, SFX_BLIP
+    rst PlaySfx
     call DrawHUD
     pop hl
     jp ShowToast
@@ -651,11 +703,11 @@ ShowBackpack::
     ld hl, strBpHint0
     ld de, _SCRN0 + 0 * 32 + 1
     rst RstPrintStr
-    ld hl, strCoins
+    ld hl, strSouls
     ld de, _SCRN0 + 2 * 32 + 4
     rst RstPrintStr
     inc de
-    ld hl, wCoins
+    ld hl, wSouls
     ld a, [hl+]
     ld h, [hl]
     ld l, a
@@ -833,6 +885,7 @@ ShowBackpack::
 SeasonNames:   dw strSpring, strSummer, strAutumn, strWinter
 
 SECTION "Item vars", WRAM0
+wPrayCost:  ds 2                 ; anime che costa la prossima benedizione
 wChestX:   ds 1
 wChestY:   ds 1
 wBoulderX: ds 1
@@ -846,7 +899,6 @@ wCellY:    ds 1
 wRandK:    ds 1
 wToastNext: ds 2
 wRoomSp::  ds 1                 ; 1 se la stanza ha uno speciale dal seme
-wLuckRm::  ds 1                 ; 1 se il forziere e' quello della fortuna
 wShrine:   ds 1                 ; 1 se lo speciale della stanza e' una pietra sacra
 wShrineLit: ds 1
 

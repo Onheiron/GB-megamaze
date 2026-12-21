@@ -147,7 +147,7 @@ LoadGraphics:
     ld bc, ArrowGfx.end - ArrowGfx
     call Memcpy
     call Bank3
-    ld hl, Sprite2Gfx           ; freccia dell'arco e moneta (weapons.asm)
+    ld hl, Sprite2Gfx           ; freccia dell'arco e anima (weapons.asm)
     ld bc, Sprite2Gfx.end - Sprite2Gfx
     call Memcpy
     ASSERT T_ARROW + 2 == T_SHOT

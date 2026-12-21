@@ -23,9 +23,9 @@
 ; proiettili controllano con InSwordBox: per le armi da mischia e' quello del
 ; fendente, per gli archi quello della freccia in volo.
 ;
-; Monete: un mostro ucciso ne lascia a volte un mucchietto (valore = livello
-; della stanza), che resta per qualche secondo; ci si passa sopra per
-; prenderle (wCoins, salvate).
+; Anime: ogni mostro ucciso lascia la sua (valore = livello della stanza),
+; che resta per qualche secondo; ci si passa sopra per prenderla (wSouls,
+; salvate). Servono per pregare agli altari (Pray, items.asm).
 ; =============================================================================
 
 DEF WP_SWORD     EQU 0
@@ -61,14 +61,13 @@ DEF TAG_WEAPON EQU $A7
 DEF ARROW_SPD  EQU 3            ; pixel a frame
 DEF ARROW_OAM  EQU 15
 DEF T_SHOT     EQU 115          ; sprite: freccia orizzontale, poi verticale
-DEF T_COIN     EQU 117          ; sprite: moneta (2 fotogrammi)
+DEF T_SOUL     EQU 117          ; sprite: anima (2 fotogrammi)
 
 DEF LOOT_N     EQU 3
 DEF LOOT_OAM   EQU 16
 DEF LOOT_TIME  EQU 360          ; frame prima che sparisca (6 s)
 DEF LOOT_BLINK EQU 90           ; lampeggia negli ultimi frame
-DEF LOOT_P     EQU 128          ; su 256: mostri che lasciano monete
-DEF MAX_COINS  EQU 9999
+DEF MAX_SOULS  EQU 9999
 
 SECTION "Weapon vars", WRAM0
 wWShape::   ds 1                ; forma del colpo dell'arma impugnata
@@ -651,11 +650,8 @@ KnockFace::
 ; -----------------------------------------------------------------------------
 ; Monete
 ; -----------------------------------------------------------------------------
-; b, c = dove e' morto il mostro (pixel): forse un mucchietto di monete
+; b, c = dove e' morto il mostro (pixel): la sua anima
 DropLoot::
-    rst RstRand
-    cp LOOT_P
-    ret nc
     ld hl, wLoot
     ld de, 0
 .find
@@ -764,7 +760,7 @@ UpdateLoot::
     inc e
     ldh a, [hFrame]
     and 16
-    ld a, T_COIN
+    ld a, T_SOUL
     jr z, .t
     inc a
 .t
@@ -778,13 +774,13 @@ UpdateLoot::
     ld [de], a
     ret
 
-; wLootI = mucchietto preso: monete in piu' (fino a MAX_COINS)
+; wLootI = mucchietto preso: monete in piu' (fino a MAX_SOULS)
 TakeLoot:
     ld hl, wLootV
     ld a, [wLootI]
     rst AddAToHL
     ld a, [hl]
-    ld hl, wCoins
+    ld hl, wSouls
     add [hl]
     ld [hl+], a
     ld a, [hl]
@@ -792,13 +788,13 @@ TakeLoot:
     ld [hl-], a
     ; tetto
     ld a, [hl+]
-    sub LOW(MAX_COINS + 1)
+    sub LOW(MAX_SOULS + 1)
     ld a, [hl]
-    sbc HIGH(MAX_COINS + 1)
+    sbc HIGH(MAX_SOULS + 1)
     jr c, .ok
-    ld a, HIGH(MAX_COINS)
+    ld a, HIGH(MAX_SOULS)
     ld [hl-], a
-    ld [hl], LOW(MAX_COINS)
+    ld [hl], LOW(MAX_SOULS)
 .ok
     ld a, SFX_COIN
     rst PlaySfx

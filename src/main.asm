@@ -1873,7 +1873,7 @@ MapTile:
 
 ; b = gx, c = gy (fuori dai castelli) -> e = 0 niente, 1 pietra del
 ; teletrasporto (percezione >= 2), 2 forziere ancora chiuso (>= 3); z se 0.
-; Come in PlaceChest, ma solo gli speciali dal seme. Preserva bc.
+; Come in PlaceChest (compreso il forziere della fortuna). Preserva bc.
 MapMarker:
     ld e, 0
     ld a, [wStat + ST_PER]
@@ -1901,7 +1901,10 @@ MapMarker:
     jr c, .some
     inc e
     cp SHRINE_P + TELE_P + CHEST_P
-    jr nc, .zero
+    jr c, .chest
+    call LuckRoll           ; nessuno speciale: forse quello della fortuna
+    jr z, .zero
+.chest
     ld a, [wStat + ST_PER]
     cp 3
     jr c, .zero

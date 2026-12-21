@@ -32,8 +32,8 @@
 ;   rigenerazione  mezzo cuore ogni RegenTab[punti] * 8 frame, se non si
 ;              hanno i cuori pieni (RegenTick in main.asm)
 ; La razza, scelta all'inizio, parte con un punto in tre statistiche.
-; Gli altari aggiungono un mezzo cuore o un punto di attacco, al massimo
-; ALTAR_MAX volte ciascuno; poi danno solo esperienza.
+; Gli altari, con le anime, aggiungono un cuore intero (wAltarHP, in mezzi
+; cuori) o un punto di attacco (wAltarAtk): vedi Pray in items.asm.
 
 DEF NUM_STATS   EQU 13
 DEF ST_HP       EQU 0
@@ -51,13 +51,13 @@ DEF ST_PER      EQU 11
 DEF ST_REG      EQU 12
 DEF NUM_RACES   EQU 4
 DEF MAX_PLEVEL  EQU 30
-DEF ALTAR_MAX   EQU 2
 DEF BASE_HP     EQU 4           ; mezzi cuori all'inizio
 DEF WALK_BASE   EQU 32          ; mezzo pixel a frame, corsa 1 pixel
 DEF STA_IDLE_T  EQU 10          ; frame da fermi per un punto di stamina
 DEF RUN_COST    EQU 2
 DEF TERR_COST   EQU 3
 DEF LUCK_STEP   EQU 12          ; su 256 per punto di fortuna
+DEF TAG_LUCK    EQU $6B
 DEF T_BAR       EQU 76          ; 5 tile della barra della stamina (0..4 quarti)
 DEF HUD_STA     EQU 7           ; colonna della barra (3 tile)
 DEF STATS_ROW   EQU 4           ; prima riga della pagina
@@ -75,7 +75,7 @@ wAltarAtk:: ds 1
 wStamina::  ds 1
 wWeapon::   ds 1                ; arma impugnata (WP_*, weapons.asm)
 wWOwn::     ds 1                ; armi trovate: bit n-1 = arma n (la spada c'e' sempre)
-wCoins::    ds 2
+wSouls::    ds 2
 wSpells::   ds 1                ; incantesimi imparati: bit n = SP_n (magic.asm)
 wPStatsEnd::
 ; derivati (ApplyStats)
@@ -894,50 +894,40 @@ KnockGiven::
     ret
 
 ; -----------------------------------------------------------------------------
-; Fortuna: nelle stanze mai viste, forse un forziere in piu' (salvato)
+; Fortuna: un forziere in piu' nelle stanze senza speciale dal seme
 ; -----------------------------------------------------------------------------
-; nz se la stanza ha (o ottiene adesso) il forziere della fortuna. Il bit
-; e' quello dei forzieri (stanze senza speciale e senza guardiano): aperto,
-; si spegne, e il forziere non c'e' piu'.
-LuckChest::
-    call ChestBit               ; (nelle stanze senza speciale: c'e' il forziere)
-    ld b, a
-    call RamOn
-    ld a, [hl]
-    and b
-    jr nz, .yes
-    push hl
-    push bc
-    ld de, SAVE_SEEN
-    call RoomBit
-    ld c, a
-    ld a, [hl]
-    and c
-    pop bc
-    pop hl
-    jr nz, .no                  ; gia' vista: niente nuovi tiri
+; b = gx, c = gy -> nz se la stanza ha il forziere della fortuna: un tiro
+; dal seme della stanza sotto fortuna * LUCK_STEP. Cosi' la mappa lo sa
+; prima di entrarci, e aperto vale come gli altri forzieri (bit = aperto).
+; Preserva bc, de.
+LuckRoll::
     ld a, [wStat + ST_LCK]
     and a
+    ret z
+    push bc
+    push de
+    ld e, a
+    add a
+    add e
+    add a
+    add a                       ; 12 * fortuna
+    ASSERT LUCK_STEP == 12
+    push af
+    ld d, c
+    ld c, b
+    ld b, TAG_LUCK
+    call SeedRng
+    rst RstRand
+    ld b, a
+    pop af
+    cp b                        ; soglia > tiro: c'e'
+    pop de
+    pop bc
     jr z, .no
-    ld c, a
-    xor a
-.mul
-    add LUCK_STEP
-    dec c
-    jr nz, .mul
-    ld c, a
-    ldh a, [rDIV]               ; (non il PRNG: il forziere va messo dove
-    cp c                        ; lo mette il seme della stanza)
-    jr nc, .no
-    ld a, [hl]
-    or b
-    ld [hl], a
-.yes
-    call RamOff
+    jr c, .no
     or 1
     ret
 .no
-    call RamOff
     xor a
     ret
 

@@ -28,8 +28,9 @@ strBuilding:   db "BUILDING WORLD", 0
 strGotLantern: db "GOT LANTERN", 0
 strGotPick:    db "GOT PICK", 0
 strGotPotion:  db "+1 ", 0
-strPray:       db "A HEART  B ATTACK", 0
-strBlessed:    db "BLESSED", 0
+strPray:       db "A HEART B ATK", 0
+strPoor:       db "NOT ENOUGH SOULS", 0
+strBlessMax:   db "ALREADY AT MAX", 0
 strHeartUp:    db "HEART UP", 0
 strAttackUp:   db "ATTACK UP", 0
 strBackpack:   db "BACKPACK", 0
@@ -44,7 +45,7 @@ strAutumn:     db "AUTUMN", 0
 strWinter:     db "WINTER", 0
 strBpHint1:    db "A:DRINK SELECT:STATS", 0
 strBpHint0:    db "LEFT/RIGHT:WEAPON", 0
-strCoins:      db "COINS", 0
+strSouls:      db "SOULS", 0
 ; weapons.asm
 strSword:      db "SWORD", 0
 strDagger:     db "DAGGER", 0
