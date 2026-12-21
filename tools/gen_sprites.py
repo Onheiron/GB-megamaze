@@ -10,6 +10,11 @@ File:
                      L'omino puo' essere 8x10: le 2 righe in alto (la testa)
                      vanno in una tile a parte (81..88), che il gioco
                      disegna sopra il corpo (src/heads.asm)
+  gfx/razze/<razza>/omino_*.png  l'omino di ogni razza (umano, elfo, nano,
+                     orco), 8x8 o 8x10 come in gfx/sprites/: se manca la
+                     cartella si usa quello di gfx/sprites/. RaceGfx: per ogni
+                     razza 6 corpi (tile 104..109) e 6 teste (81..86), che il
+                     gioco copia quando si entra in partita (src/heads.asm)
   gfx/armi/*.png     8x8, per ogni arma <arma>_orizzontale (verso destra) e
                      <arma>_verticale (verso l'alto): quella impugnata va nelle
                      tile sprite 99-100 (la spada c'e' gia' dall'inizio)
@@ -18,7 +23,8 @@ File:
   gfx/font.png       8x8, 16 per riga, caratteri ASCII da ' ' a 'Z': il font e'
                      a 1 bit, ogni pixel nero e' acceso, gli altri sono spenti
 """
-from tiles import load, strip, dw, tall
+import os
+from tiles import load, strip, dw, tall, GFX
 
 # (file, commenti dei fotogrammi), nell'ordine delle tile
 HUD = [('pavimento', ['0: pavimento']), ('muro_grezzo', ['1: (muro grezzo, mai mostrato)']),
@@ -57,6 +63,17 @@ MAGIC = [('palla_di_fuoco', ['68: palla di fuoco piccola', '69: media', '70: gra
          ('rovi', ['77: rovi sanguisuga']),
          ('lupo', ['78: lupo (verso destra)', '79: lupo, passo']),
          ('tomo', ['80: tomo'])]
+# nell'ordine di RaceTab (src/stats.asm)
+RACES = ['umano', 'elfo', 'nano', 'orco']
+MAN = ['omino_fronte', 'omino_spalle', 'omino_lato']
+BLANK = ['00000000'] * 8
+
+
+def man(folder):
+    """-> 6 (corpo, testa) dell'omino in gfx/<folder>/"""
+    return sum((tall('%s/%s' % (folder, f), 2) for f in MAN), [])
+
+
 FIRST, LAST = ' ', 'Z'
 
 out = ['; Generato da tools/gen_sprites.py (da gfx/*.png): non modificare a mano', '',
@@ -67,11 +84,12 @@ for f, names in HUD:
         out += dw(rows, name)
 out += ['.end', '', 'SpriteGfx:']
 i = 0
-heads = []          # (tile del corpo, righe della testa)
+# le prime 6 teste sono dell'omino (le sostituisce quella della razza)
+heads = [(104 + k, head or BLANK) for k, (_, head) in enumerate(man('sprites'))]
 for f, names in SPRITES:
     for name, (rows, head) in zip(names, tall('sprites/' + f, len(names))):
         out += dw(rows, '%d: %s' % (96 + i, name))
-        if head:
+        if head and not f.startswith('omino'):
             heads.append((96 + i, head))
         i += 1
 out += ['.end', '', 'Sprite2Gfx:']
@@ -105,4 +123,16 @@ for k in range(len(heads), HEADS):            # sempre tutte: copia di misura fi
     out += dw(['00000000'] * 8, '%d: libera' % (HEAD0 + k))
 out += ['.end', 'SECTION FRAGMENT "Heads", ROM0']
 out += ['    db %d, %d' % (body, HEAD0 + k) for k, (body, _) in enumerate(heads)] or ['']
+out += ['', '; per razza: 6 corpi dell\'omino (tile 104..109), poi le 6 teste (81..86)',
+        'DEF RACE_BYTES EQU %d' % (12 * 16),
+        'SECTION "Race sprites", ROMX, BANK[3]', 'RaceGfx:']
+for r in RACES:
+    folder = 'razze/' + r if os.path.isdir(os.path.join(GFX, 'razze', r)) else 'sprites'
+    frames = man(folder)
+    out.append('    ; %s (gfx/%s)' % (r, folder))
+    for body, _ in frames:
+        out += dw(body)
+    for _, head in frames:
+        out += dw(head or BLANK)
+out.append('.end')
 print('\n'.join(out))

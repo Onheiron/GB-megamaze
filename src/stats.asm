@@ -1000,6 +1000,7 @@ ChooseRace::
     jr nz, .names
     call .cursor
     call .bonus
+    call RacePreview            ; heads.asm
     call LCDOn
 .loop
     call WaitVBlank
@@ -1026,6 +1027,7 @@ ChooseRace::
     call LCDOff                 ; troppe scritte per un VBlank
     call .cursor
     call .bonus
+    call RacePreview            ; heads.asm
     call LCDOn
     ld a, SFX_BLIP
     rst PlaySfx

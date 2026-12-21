@@ -290,6 +290,8 @@ LoadGameTiles:
     ld de, _BGLO + T_LAVA * 16
     ld b, 2                     ; riva grigio scuro
     call GenLiquid
+    ld a, [wRace]
+    call LoadRaceGfx            ; l'omino della razza (heads.asm)
     call LoadWeaponGfx          ; l'arma impugnata (weapons.asm; torna col banco 1)
     call GenBarTiles            ; barra della stamina (stats.asm)
     jp PlantsAll                ; piante e giganti della stagione

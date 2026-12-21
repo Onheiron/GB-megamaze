@@ -31,6 +31,7 @@ Ogni pixel prende il colore più vicino, quindi una leggera sfumatura dell'edito
 | cartella | misura, tipo | file |
 |---|---|---|
 | `sprites/` | 8×8, sprite | `stella`, `marcatore`, `chiave`, `nuvoletta`, `freccia_orizzontale`, `freccia_verticale` (dell'arco), `castello`, `castello_conquistato`, `cursore`; con 2 fotogrammi: `moneta` (di fronte, di taglio), `diavoletto`, `omino_fronte`, `omino_spalle`, `omino_lato` (fermo, passo; l'omino di lato guarda a destra, a sinistra si specchia; alti 10 pixel, vedi «Personaggi alti 10 pixel») |
+| `razze/<razza>/` | 8×8 o 8×10, sprite | l'omino di ogni razza (`umano`, `elfo`, `nano`, `orco`): `omino_fronte`, `omino_spalle`, `omino_lato`, come in `sprites/`. Se la cartella di una razza manca si usa l'omino di `sprites/` |
 | `armi/` | 8×8, sprite | per ogni arma `<arma>_orizzontale` (verso destra) e `<arma>_verticale` (verso l'alto): `spada`, `pugnale`, `spada_lunga`, `mazza`, `ascia`, `martello`, `arco`, `arco_lungo`, `balestra`. Si vede quella impugnata |
 | `magia/` | 8×8, sprite | `palla_di_fuoco` (3 misure: cresce volando), `scheggia_orizzontale`, `scheggia_verticale`, `rovi`, `tomo`; con 2 fotogrammi: `sfera_di_luce`, `scintilla` (del fulmine), `lupo` |
 | `magia/icone/` | 8×8, sprite | icona di ogni incantesimo nello zaino: `palla_di_fuoco`, `scheggia_di_ghiaccio`, `passo_d_ombra`, `fulmine`, `sfera_di_luce`, `lupo`, `rovi_sanguisuga` |
@@ -360,7 +361,9 @@ In circa una stanza su 36 (fuori dai castelli) c'è una pietra del teletrasporto
 
 Alla fine di ogni frame `UpdateHeads` guarda lo sprite dell'omino e quelli dei quattro mostri. Se la tile del corpo ha una testa, la posa 8 pixel più su, negli sprite OAM 35..39, con gli stessi attributi del corpo ma sempre davanti allo sfondo: la chioma di un albero sotto copre solo le gambe. Davanti a un muro o all'acqua sopra il personaggio, la testa ci sporge sopra. Le collisioni non cambiano: contano solo la tile del corpo.
 
-Il Game Boy disegna al massimo 10 sprite per riga, e uno sprite conta per tutte le sue 8 righe anche se è quasi trasparente: la testa pesa sulla riga sopra il personaggio. Le teste stanno negli ultimi sprite OAM, che sono i primi a essere saltati, quindi con troppi sprite su una riga sparisce per un attimo una testa e non un corpo. Per ora sono alti 10 pixel l'omino e lo scheletro; la melma, il pipistrello, i guardiani e i boss restano come prima.
+Il Game Boy disegna al massimo 10 sprite per riga, e uno sprite conta per tutte le sue 8 righe anche se è quasi trasparente: la testa pesa sulla riga sopra il personaggio. Le teste stanno negli ultimi sprite OAM, che sono i primi a essere saltati, quindi con troppi sprite su una riga sparisce per un attimo una testa e non un corpo. In una partita c'è una razza sola, quindi in VRAM serve solo il suo omino. In ROM (banco 3, `RaceGfx`) ci sono i 6 corpi e le 6 teste di ogni razza, 192 byte ciascuna. `LoadRaceGfx` li copia nelle tile 104..109 e 81..86 quando si entra in gioco, a LCD spento (`LoadGameTiles`, anche dopo zaino e mappe). Nella scelta della razza `RacePreview` mostra a destra dei nomi l'omino di quella scelta.
+
+Per ora sono alti 10 pixel l'omino (tutte le razze) e lo scheletro; la melma, il pipistrello, i guardiani e i boss restano come prima.
 
 ### Priorità degli sprite
 

@@ -105,3 +105,42 @@ HeadOf:
     pop bc
     pop hl
     ret
+
+; --- omino della razza --------------------------------------------------------
+; a = razza: copia i suoi 6 corpi (T_MAN..) e le 6 teste (T_HEAD..) da RaceGfx
+; (gen_sprites.py). LCD spento. Torna con il banco 1.
+LoadRaceGfx::
+    ld hl, RaceGfx
+    and a
+    jr z, .got
+    ld de, RACE_BYTES
+.m
+    add hl, de
+    dec a
+    jr nz, .m
+.got
+    call Bank3
+    ld de, _VRAM + T_MAN * 16
+    ld bc, 6 * 16
+    call Memcpy
+    ld de, _VRAM + T_HEAD * 16
+    ld bc, 6 * 16
+    call Memcpy
+    jp Bank1
+
+; Scelta della razza (stats.asm, a LCD spento): l'omino della razza scelta, di
+; fronte, a destra dei nomi
+DEF PREVIEW_X EQU 15            ; colonna
+DEF PREVIEW_Y EQU 8             ; riga
+RacePreview::
+    ld a, [wRace]
+    call LoadRaceGfx
+    ld hl, wShadowOAM
+    ld a, PREVIEW_Y * 8 + 16
+    ld [hl+], a
+    ld a, PREVIEW_X * 8 + 8
+    ld [hl+], a
+    ld a, T_MAN
+    ld [hl+], a
+    ld [hl], 0
+    jp UpdateHeads
