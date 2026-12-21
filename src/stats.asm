@@ -17,7 +17,8 @@
 ;   difesa     toglie punti dal danno ricevuto (almeno mezzo cuore)
 ;   portata    lunghezza del colpo: 6 + 3 px a punto davanti all'omino
 ;   visione    raggio della luce di notte (2 + punti, +2 con la lanterna)
-;   velocita'  passo: 40 + 6 sessantaquattresimi di pixel a frame a punto
+;   velocita'  passo: WALK_BASE + 6 sessantaquattresimi di pixel a frame a
+;              punto; la corsa (B) lo raddoppia
 ;   stamina    30 + 15 a punto. Correre costa 2 a tile, i terreni speciali 3;
 ;              si recupera camminando piano o stando fermi. A zero, ogni
 ;              passo che costa toglie mezzo cuore.
@@ -52,6 +53,7 @@ DEF NUM_RACES   EQU 4
 DEF MAX_PLEVEL  EQU 30
 DEF ALTAR_MAX   EQU 2
 DEF BASE_HP     EQU 4           ; mezzi cuori all'inizio
+DEF WALK_BASE   EQU 32          ; mezzo pixel a frame, corsa 1 pixel
 DEF STA_IDLE_T  EQU 10          ; frame da fermi per un punto di stamina
 DEF RUN_COST    EQU 2
 DEF TERR_COST   EQU 3
@@ -193,7 +195,7 @@ ApplyStats::
     add a
     add b
     add a                       ; 6 s
-    add 40
+    add WALK_BASE
     ld [wWalkV], a
     ld a, [wStat + ST_STA]
     ld b, a

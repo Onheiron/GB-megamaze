@@ -213,7 +213,7 @@ Grafica: i biomi occupano 40 tile (216..255): pavimento, pavimento con la chioma
 
 ### Nemici
 
-Ogni tipo di nemico ha le sue statistiche, che crescono con il livello L della stanza (`MonStats` in `src/monsters.asm`, tabella `MonTypeTab`; l = L − 1). Salute e danno sono in mezzi cuori, la velocità in 1/64 di pixel per frame (l'omino parte da 40):
+Ogni tipo di nemico ha le sue statistiche, che crescono con il livello L della stanza (`MonStats` in `src/monsters.asm`, tabella `MonTypeTab`; l = L − 1). Salute e danno sono in mezzi cuori, la velocità in 1/64 di pixel per frame (l'omino parte da 32):
 
 | | diavoletto | pipistrello | melma | scheletro |
 |---|---|---|---|---|
@@ -433,7 +433,7 @@ Ognuna vale al massimo 2 volte in tutta la partita: sono un piccolo extra rispet
 | difesa | −1 al danno ricevuto (minimo 1) | 5 |
 | portata | +3 pixel alla spada (da 6) | 5 |
 | visione | +1 al raggio della luce di notte | 3 |
-| velocità | +6/64 di pixel per frame (da 40) | 4 |
+| velocità | +6/64 di pixel per frame (da 32, cioè mezzo pixel; la corsa raddoppia) | 4 |
 | stamina | +15 (da 30) | 8 |
 | perforazione | −1 all'armatura nemica | 5 |
 | fortuna | +12/256 di probabilità di un forziere in più nelle stanze mai viste | 5 |
