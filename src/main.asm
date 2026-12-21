@@ -274,6 +274,18 @@ Bank1::
     ld [rROMB0], a
     ret
 
+; Chiama hl nel banco 2 (codice usato di rado, accanto alla musica) e
+; rimette il banco 1. Quel codice puo' chiamare solo ROM0, e nessuna
+; routine che rimetta il banco 1 (MemcpyBank3, PrintStr...).
+Far2::
+    ld a, 2
+    ldh [hCurBank], a
+    ld [rROMB0], a
+    call .hl
+    jr Bank1
+.hl
+    jp hl
+
 Bank3::
     ld a, 3
     ldh [hCurBank], a
@@ -1352,8 +1364,8 @@ RenderScreen:
     jr nz, .cellRow
 
     call BossArena
-    call FindFeatures
-    call ApplyFeatures
+    ld hl, FeaturesRaw
+    call Far2
     call ComputeBiomes
 
     ; Tile finali: muro/pavimento del bioma di ogni tile. Se sotto c'e' un
@@ -1427,9 +1439,8 @@ RenderScreen:
     dec b
     jr nz, .cvRow
 
-    call AutotileWater
-    call RepairBridges
-    call PlaceGiantTrees
+    ld hl, FeaturesLate
+    call Far2
     call PlaceChest             ; prima del terreno: in un vero vicolo cieco
     call PaintTerrain
     call PlaceLights

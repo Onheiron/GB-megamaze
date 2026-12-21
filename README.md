@@ -10,7 +10,7 @@ make                      # rgbasm/rgblink/rgbfix nel PATH
 make RGBDS=/percorso/rgbds/   # oppure indicando la cartella di RGBDS
 ```
 
-Il risultato è `megamaze.gb`: 64 KB di ROM (4 banchi da 16 KB) con un header **MBC1+RAM+BATTERY** (8 KB di RAM con batteria per il salvataggio). Il codice sta nel banco fisso e nel banco 1, che resta sempre mappato a `$4000`; la musica sta nel banco 2, e solo l'interruzione del timer lo mappa per leggerla, poi rimette il banco attivo (`hCurBank`). Il banco 3 contiene tutta la grafica e i testi (vedi «Banchi, RAM e velocità»). Si apre con qualsiasi emulatore (SameBoy, BGB, mGBA…), su una flash cart, o si scrive su una cartuccia MBC1 standard con RAM e batteria.
+Il risultato è `megamaze.gb`: 64 KB di ROM (4 banchi da 16 KB) con un header **MBC1+RAM+BATTERY** (8 KB di RAM con batteria per il salvataggio). Il codice sta nel banco fisso e nel banco 1, che resta sempre mappato a `$4000`; la musica sta nel banco 2, e l'interruzione del timer lo mappa per leggerla, poi rimette il banco attivo (`hCurBank`). Nel banco 2 sta anche il codice delle macchie delle stanze (laghi, lava, radure, ponti, alberi giganti), chiamato da ROM0 con `Far2`. Il banco 3 contiene tutta la grafica e i testi (vedi «Banchi, RAM e velocità»). Si apre con qualsiasi emulatore (SameBoy, BGB, mGBA…), su una flash cart, o si scrive su una cartuccia MBC1 standard con RAM e batteria.
 
 ### Grafica: i PNG di `gfx/`
 
@@ -153,6 +153,7 @@ Il seme del mondo nasce dal tempo che il giocatore impiega a premere START, quin
 
 ### Banchi, RAM e velocità
 
+- **Banco 2: musica e codice raro.** `Far2` (ROM0) mappa il banco 2, chiama la routine e rimette il banco 1. Ci stanno solo routine che chiamano ROM0 e nessuna che rimetta il banco 1 (niente `PrintStr`, `MemcpyBank3`...): oggi le macchie delle stanze (`FeaturesRaw`, `FeaturesLate`).
 - **Banco 3: grafica e testi.** Tile base, sprite, font, set di gioco, biomi, piante (8 set), nemici, boss e tutte le stringhe stanno nel banco 3, così i banchi 0 e 1 restano al codice. Lo mappano solo routine in ROM0 (`Bank3`/`Bank1`, `MemcpyBank3`, `CopyTilesB3`, `PrintStr`), che rimettono il banco 1 prima di tornare. `hCurBank` dice all'audio quale banco rimettere dopo aver letto la musica nel banco 2. Le tabelle di puntatori ai testi restano accanto al codice che le legge.
 - Le **16 varianti con la riva** di acqua e lava non stanno in ROM: `GenLiquid` le calcola a LCD spento dalla tile base, come faceva lo script.
 - Il **posto del boss** negli sprite non si copia vuoto dalla ROM: lo riempie `PrepareBoss`.
@@ -235,7 +236,7 @@ Il tipo si sceglie quando il nemico compare, dal bioma della sua tile (`src/enem
 |---|---|---|
 | **Diavoletto** | ovunque | di tile in tile; insegue seguendo la mappa delle distanze |
 | **Pipistrello** | di notte ovunque (35%), vulcano | vola in diagonale sopra muri e acqua, verso l'omino se è vicino; fragile e senza stazza |
-| **Melma** | palude e funghi (50%), raro altrove | va a metà velocità; la grande, colpita a morte, si divide in due piccole |
+| **Melma** | palude e funghi (50%), raro altrove | va a salti: sceglie la tile dopo, si prepara ferma e schiacciata, poi balza di una tile in 8 frame (1 px a frame) con un piccolo arco; la pausa è tale che la velocità media resti quella della tabella (circa mezzo secondo al livello 1, che si accorcia col livello), e la piccola si ferma un quarto in meno. Colpita mentre si prepara, la spinta la porta via subito. La grande, colpita a morte, si divide in due piccole |
 | **Scheletro** | rocce, cristalli, rovine e castelli, dal livello 2 | allineato con l'omino (stessa riga o colonna, entro 9 tile) si ferma e lancia un osso. L'osso vola sopra acqua e lava, si ferma sui muri, e la spada lo rompe |
 
 Compaiono uno dopo l'altro lontano dal giocatore, e ricompaiono qualche secondo dopo essere stati sconfitti. Di notte di diavoletti, melme e pipistrelli si vedono solo gli occhi.

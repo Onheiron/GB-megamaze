@@ -563,6 +563,9 @@ UpdateMonster:
     cp MT_SKEL
     call z, SkelThrow           ; nc: ha lanciato (resta fermo)
     call c, MonChooseDir
+    ldh a, [hCType]
+    cp MT_SLIME
+    call z, SlimeHop            ; enemies.asm: pausa, poi il salto
 .checks
     call MonSwordCheck
     ldh a, [hCState]
@@ -952,6 +955,12 @@ MonSwordCheck:
     ld a, KNOCK_SPD
     ldh [hCSpd], a
     ldh a, [hCType]
+    cp MT_SLIME
+    jr nz, .notSlime
+    xor a                       ; la melma colpita mentre si prepara: via subito
+    ldh [hCTimer], a
+.notSlime
+    ldh a, [hCType]
     cp MT_BAT
     jp z, BatKnock
     ldh a, [hCX]
@@ -1124,9 +1133,15 @@ DrawMonster:
     inc hl
     add [hl]
     ld b, a
-    ldh a, [hCType]              ; melma piccola: due tile piu' avanti
-    cp MT_SLIME
+    ldh a, [hCType]              ; melma: schiacciata mentre si prepara,
+    cp MT_SLIME                 ; alta in salto; la piccola due tile avanti
     jr nz, .notSmall
+    ldh a, [hCTimer]
+    and a
+    ld b, T_SLIME
+    jr z, .tall
+    inc b
+.tall
     ldh a, [hCAux]
     and a
     jr z, .notSmall
@@ -1135,8 +1150,10 @@ DrawMonster:
 .notSmall
     pop hl
 .tile
+    call SlimeArc               ; c = quanto e' sollevata (enemies.asm)
     ldh a, [hCY]
     add 16
+    sub c
     ld [hl+], a
     ldh a, [hCX]
     add 8 + 4

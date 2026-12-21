@@ -93,7 +93,21 @@ wHasLake:   ds 1
 wHasClear:  ds 1
 wTarget:    ds 2
 
-SECTION "Feature code", ROMX, BANK[1]
+SECTION "Feature code", ROMX, BANK[2]
+; Nel banco 2 con la musica (Far2 in main.asm): queste routine chiamano solo
+; ROM0, e nessuna che rimetta il banco 1 (niente grafica dal banco 3).
+
+; Prima passata, sul labirinto grezzo: macchie della stanza e loro pittura
+FeaturesRaw::
+    call FindFeatures
+    jp ApplyFeatures
+
+; Seconda passata, dopo i biomi: rive, ponti, alberi giganti
+FeaturesLate::
+    call AutotileWater
+    call RepairBridges
+    jp PlaceGiantTrees
+
 
 SqTable:
 FOR I, DISC_EXT + 3

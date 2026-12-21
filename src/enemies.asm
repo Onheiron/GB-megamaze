@@ -192,6 +192,84 @@ SkelThrow:
     and a
     ret
 
+; Melma: va di tile in tile a salti. Appena scelta la tile dopo, sta ferma
+; (hCTimer) e poi salta a HOP_SPD; la pausa e' tale che la velocita' media
+; resti MS_SPD (una tile = 512 sessantaquattresimi). La piccola si ferma un
+; quarto in meno. hCSpd = MS_SPD (MonBaseSpd appena chiamata).
+DEF HOP_SPD EQU 64              ; 1 px a frame: il salto dura 8 frame
+SlimeHop:
+    ldh a, [hCSpd]
+    cp HOP_SPD
+    ret nc                      ; gia' cosi' veloce: cammina
+    ld e, a
+    ld d, 0
+    ld h, d
+    ld l, d
+    ld b, d
+.div                            ; b = frame per una tile a MS_SPD
+    inc b
+    add hl, de
+    ld a, h
+    cp 2
+    jr c, .div
+    ld a, b
+    sub 8 * 64 / HOP_SPD
+    ld b, a
+    ldh a, [hCAux]
+    and a
+    jr z, .big
+    ld a, b
+    srl a
+    srl a
+    cpl
+    inc a
+    add b
+    ld b, a
+.big
+    ld a, b
+    ldh [hCTimer], a
+    ld a, HOP_SPD
+    ldh [hCSpd], a
+    ret
+
+; Melma in salto -> c = pixel di cui e' sollevata (un arco sulla tile).
+; Preserva b, de, hl.
+SlimeArc:
+    ld c, 0
+    ldh a, [hCType]
+    cp MT_SLIME
+    ret nz
+    ldh a, [hCState]
+    cp MS_ALIVE
+    ret nz
+    ldh a, [hCSpd]
+    cp HOP_SPD
+    ret nz
+    push hl
+    ldh a, [hCTX]
+    ld c, a
+    ldh a, [hCX]
+    sub c
+    call Abs
+    ld c, a
+    ldh a, [hCTY]
+    ld l, a
+    ldh a, [hCY]
+    sub l
+    call Abs
+    add c                       ; pixel che mancano (0..8)
+    cp 9
+    jr c, .in
+    ld a, 8
+.in
+    ld hl, ArcTab
+    rst AddAToHL
+    ld c, [hl]
+    pop hl
+    ret
+ArcTab:
+    db 0, 2, 3, 4, 4, 4, 3, 2, 0
+
 ; Melma grande colpita a morte: diventa piccola e ne compare un'altra
 SlimeSplit:
     ld a, 1
