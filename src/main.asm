@@ -209,6 +209,7 @@ hBGP::      ds 1                ; palette del fondo della fase (sopra l'HUD)
 hJoyHeld:   ds 1
 hJoyPressed: ds 1
 hCurBank::  ds 1                ; banco mappato in $4000 (l'audio lo rimette)
+hOAMBusy:   ds 1                ; il ciclo sta scrivendo wShadowOAM: niente DMA
 
 SECTION "Main", ROM0
 
@@ -231,8 +232,14 @@ VBlankHandler:
     push af
     ldh a, [hBGP]
     ldh [rBGP], a
+    ; se il ciclo non ha finito il fotogramma (sfora il VBlank) la OAM
+    ; ombra e' a meta': si tiene quella vecchia, intera, ancora un frame
+    ldh a, [hOAMBusy]
+    and a
+    jr nz, .skip
     ld a, HIGH(wShadowOAM)
     call hOAMDMA
+.skip
     ld a, 1
     ldh [hVBlank], a
     pop af
@@ -355,6 +362,7 @@ PutChar:                    ; a = carattere -> [de++], col font scelto da hFontO
 WaitVBlank:
     xor a
     ldh [hVBlank], a
+    ldh [hOAMBusy], a       ; fotogramma finito: questo VBlank fa la DMA
 .l
     halt
     ldh a, [hVBlank]
@@ -666,6 +674,8 @@ DrawCursor:
 ; -----------------------------------------------------------------------------
 GameLoop:
     call WaitVBlank
+    ld a, 1                 ; da qui a WaitVBlank la OAM ombra cambia
+    ldh [hOAMBusy], a
     call FlushHUD           ; subito, finche' siamo nel VBlank
     call FlushVQ
     call AnimLights

@@ -57,6 +57,7 @@ Il codice segue le regole del DMG originale, non solo quelle degli emulatori:
 - nella zona ROM `$0000-$7FFF` si scrive solo nei registri dell'MBC (`$0000` per la RAM, `$2000` per il banco ROM);
 - la RAM dell'onda (canale 3) si scrive solo a canale spento, e prima di ogni nota il canale si spegne e si riaccende (sul DMG riavviarlo mentre suona può rovinarne la RAM);
 - durante la DMA degli sprite le interruzioni sono spente, perché la CPU vede solo la HRAM;
+- la DMA del VBlank si salta se il ciclo del gioco non ha finito di scrivere la OAM ombra (fotogramma sforato): si vede ancora un frame la OAM precedente, intera, invece di un corpo spostato con la testa ancora nel posto vecchio;
 - all'accensione si azzerano WRAM **e HRAM**: sull'hardware vero la HRAM parte con valori casuali (gli emulatori di solito la azzerano), e una variabile non inizializzata rovinava la schermata del titolo.
 
 ## Comandi
