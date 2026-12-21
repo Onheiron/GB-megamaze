@@ -156,6 +156,15 @@ LoadGraphics:
     ld bc, MagicGfx.end - MagicGfx
     call Memcpy
     ASSERT T_FIREBALL == ENEMY_TILES
+    ; teste degli sprite alti 10 pixel (heads.asm)
+    ; (i generatori scrivono sempre tutte le 15 tile, anche vuote)
+    ld hl, HeadGfx
+    ld de, _VRAM + T_HEAD * 16
+    ld bc, (T_EHEAD - T_HEAD) * 16
+    call Memcpy
+    ld hl, EnemyHeadGfx
+    ld bc, (T_SPRITES_END - T_EHEAD) * 16
+    call Memcpy
     ; nemici: sprite 0.. (il posto del boss lo riempie PrepareBoss)
     ld hl, EnemyGfx
     ld de, _VRAM
@@ -411,6 +420,11 @@ INCLUDE "biomes.inc"
 
 INCLUDE "gametiles.inc"
     ASSERT GameTilesGfx.end > GameTilesGfx   ; Memcpy con bc = 0 copierebbe 64 KB
+
+; coppie (tile del corpo, tile della testa): i generatori aggiungono i loro
+; pezzi, heads.asm chiude la lista
+SECTION FRAGMENT "Heads", ROM0
+HeadPairs:
 
 INCLUDE "sprites.inc"   ; tile base, sprite e font: da gfx/*.png (tools/gen_sprites.py)
 

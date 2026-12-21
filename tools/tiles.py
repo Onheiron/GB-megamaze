@@ -70,6 +70,24 @@ def strip(rel, cw, ch, frames=1, sprite=False):
                      for x in range(cw)) for y in range(ch)] for f in range(frames)]
 
 
+def tall(rel, frames=1):
+    """Sprite 8x8 o 8x10 (gfx/<rel>.png, fotogrammi affiancati) -> lista di
+    (corpo, testa): il corpo sono le 8 righe in basso; la testa, solo per gli
+    8x10 con qualcosa nelle 2 righe in alto, e' una tile 8x8 con quelle 2
+    righe in fondo (si disegna 8 pixel sopra il corpo), altrimenti None."""
+    im = Image.open(os.path.join(GFX, rel + '.png'))
+    h = im.height
+    if h not in (8, 10):
+        raise ValueError('gfx/%s.png: alto %d, deve essere 8 o 10' % (rel, h))
+    out = []
+    for fr in strip(rel, 8, h, frames, sprite=True):
+        head = None
+        if h == 10 and (fr[0] + fr[1]).strip('0'):
+            head = ['00000000'] * 6 + fr[:2]
+        out.append((fr[-8:], head))
+    return out
+
+
 SEASONS = ['primavera', 'estate', 'autunno', 'inverno']
 
 

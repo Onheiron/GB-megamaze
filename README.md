@@ -30,11 +30,11 @@ Ogni pixel prende il colore più vicino, quindi una leggera sfumatura dell'edito
 
 | cartella | misura, tipo | file |
 |---|---|---|
-| `sprites/` | 8×8, sprite | `stella`, `marcatore`, `chiave`, `nuvoletta`, `freccia_orizzontale`, `freccia_verticale` (dell'arco), `castello`, `castello_conquistato`, `cursore`; con 2 fotogrammi: `moneta` (di fronte, di taglio), `diavoletto`, `omino_fronte`, `omino_spalle`, `omino_lato` (fermo, passo; l'omino di lato guarda a destra, a sinistra si specchia) |
+| `sprites/` | 8×8, sprite | `stella`, `marcatore`, `chiave`, `nuvoletta`, `freccia_orizzontale`, `freccia_verticale` (dell'arco), `castello`, `castello_conquistato`, `cursore`; con 2 fotogrammi: `moneta` (di fronte, di taglio), `diavoletto`, `omino_fronte`, `omino_spalle`, `omino_lato` (fermo, passo; l'omino di lato guarda a destra, a sinistra si specchia; alti 10 pixel, vedi «Personaggi alti 10 pixel») |
 | `armi/` | 8×8, sprite | per ogni arma `<arma>_orizzontale` (verso destra) e `<arma>_verticale` (verso l'alto): `spada`, `pugnale`, `spada_lunga`, `mazza`, `ascia`, `martello`, `arco`, `arco_lungo`, `balestra`. Si vede quella impugnata |
 | `magia/` | 8×8, sprite | `palla_di_fuoco` (3 misure: cresce volando), `scheggia_orizzontale`, `scheggia_verticale`, `rovi`, `tomo`; con 2 fotogrammi: `sfera_di_luce`, `scintilla` (del fulmine), `lupo` |
 | `magia/icone/` | 8×8, sprite | icona di ogni incantesimo nello zaino: `palla_di_fuoco`, `scheggia_di_ghiaccio`, `passo_d_ombra`, `fulmine`, `sfera_di_luce`, `lupo`, `rovi_sanguisuga` |
-| `nemici/` | 8×8, sprite | 2 fotogrammi: `pipistrello`, `melma`, `melmina`, `scheletro`; 1: `osso`, `scudo` (del cavaliere) |
+| `nemici/` | 8×8 o 8×10, sprite | 2 fotogrammi: `pipistrello`, `melma`, `melmina`, `scheletro` (8×10); 1: `osso`, `scudo` (del cavaliere) |
 | `guardiani/` | 16×16, sprite, 2 fotogrammi | `diavolo`, `pipistrello`, `melma`, `scheletro` |
 | `boss/` | 16×16, sprite, 4 fotogrammi | `kraken` (acqua), `demone` (lava), `golem` (ghiaccio), `arpia` (voragine), `verme` (sabbia), `cavaliere` (fulmini), `ombra`, `albero` (rovi), `rospo` (palude); ognuno con `<boss>_proiettile`, 8×8 |
 | `oggetti/` | 8×8, sprite | `pinne`, `trampoli`, `ramponi`, `palloncino`, `occhiali`, `stivali`, `effige`, `machete`, `maschera` |
@@ -354,6 +354,14 @@ I tomi stanno nelle stanze esterne senza oggetto del terreno: dal seme della sta
 
 In circa una stanza su 36 (fuori dai castelli) c'è una pietra del teletrasporto, in un vicolo cieco. Toccandola la prima volta si attiva (si illumina, anche di notte) e si aggiunge alla lista, salvata nella RAM della cartuccia (fino a 14 pietre: oltre, si dimentica la più vecchia). Ogni volta che la si tocca si apre la lista delle pietre attive, con il bioma prevalente e il livello della loro stanza. Con A si arriva davanti alla pietra scelta. L'ultima pietra toccata (o raggiunta col teletrasporto) è anche il punto in cui si rinasce: non basta entrare nella sua stanza.
 
+### Personaggi alti 10 pixel
+
+`src/heads.asm`. Come i muri, che sforano di 2 pixel nella tile sopra, anche l'omino e i nemici possono essere alti 10 pixel: basta disegnare il PNG 8×10 (`gfx/sprites/omino_*`, `gfx/nemici/*`). I generatori tengono le 8 righe in basso come corpo, nella tile di sempre, e mettono le 2 righe in alto (la testa) in fondo a una tile a parte: 81..88 per l'omino (`gen_sprites.py`), 89..95 per i nemici (`gen_enemies.py`). Aggiungono poi la coppia (corpo, testa) a `HeadPairs`, una lista in ROM0 fatta di pezzi (`SECTION FRAGMENT`) che `heads.asm` chiude. Un fotogramma con le 2 righe in alto vuote, o un PNG 8×8, non ha testa e non usa tile.
+
+Alla fine di ogni frame `UpdateHeads` guarda lo sprite dell'omino e quelli dei quattro mostri. Se la tile del corpo ha una testa, la posa 8 pixel più su, negli sprite OAM 35..39, con gli stessi attributi del corpo ma sempre davanti allo sfondo: la chioma di un albero sotto copre solo le gambe. Davanti a un muro o all'acqua sopra il personaggio, la testa ci sporge sopra. Le collisioni non cambiano: contano solo la tile del corpo.
+
+Il Game Boy disegna al massimo 10 sprite per riga, e uno sprite conta per tutte le sue 8 righe anche se è quasi trasparente: la testa pesa sulla riga sopra il personaggio. Le teste stanno negli ultimi sprite OAM, che sono i primi a essere saltati, quindi con troppi sprite su una riga sparisce per un attimo una testa e non un corpo. Per ora sono alti 10 pixel l'omino e lo scheletro; la melma, il pipistrello, i guardiani e i boss restano come prima.
+
 ### Priorità degli sprite
 
 Il bit di priorità OAM (sprite dietro ai colori 1-3 dello sfondo) è acceso solo quando lo sprite sta su una tile con la chioma di un albero che sfora (`SpritePri`). Prima era sempre acceso, e i dettagli chiari dei pavimenti (per esempio le tre righette bianche di un bioma) venivano disegnati sopra l'omino.
@@ -476,6 +484,7 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 - `src/lights.asm`: lampioni, fuochi, luce fissa di notte
 - `src/plants.asm`: piante animate e stagionali (copia delle tile nel VBlank)
 - `src/tops.asm`: cime delle piante davanti alle tile speciali (tile composte negli slot 120..127)
+- `src/heads.asm`: teste degli sprite alti 10 pixel (omino e nemici)
 - `src/text.asm`: tutti i testi, nel banco 3 (si leggono con `PrintStr`)
 - `src/enemies.asm`: pipistrello, melma, scheletro, ossi; `tools/gen_enemies.py` genera `src/enemies.inc` (sprite di nemici, icone degli oggetti, i nove boss)
 - `src/boss.asm`: arena, i nove boss a tema, guardiani delle radure

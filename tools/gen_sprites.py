@@ -6,7 +6,10 @@ uso: python3 tools/gen_sprites.py > src/sprites.inc   (lo fa `make`)
 File:
   gfx/hud/*.png      8x8, tile BG 0..9 (grigio chiaro, bianco, grigio scuro, nero)
   gfx/sprites/*.png  8x8, tile sprite 96..112 e 115..118 (trasparente, bianco,
-                     scuro, nero); le animazioni hanno i fotogrammi affiancati
+                     scuro, nero); le animazioni hanno i fotogrammi affiancati.
+                     L'omino puo' essere 8x10: le 2 righe in alto (la testa)
+                     vanno in una tile a parte (81..88), che il gioco
+                     disegna sopra il corpo (src/heads.asm)
   gfx/armi/*.png     8x8, per ogni arma <arma>_orizzontale (verso destra) e
                      <arma>_verticale (verso l'alto): quella impugnata va nelle
                      tile sprite 99-100 (la spada c'e' gia' dall'inizio)
@@ -15,7 +18,7 @@ File:
   gfx/font.png       8x8, 16 per riga, caratteri ASCII da ' ' a 'Z': il font e'
                      a 1 bit, ogni pixel nero e' acceso, gli altri sono spenti
 """
-from tiles import load, strip, dw
+from tiles import load, strip, dw, tall
 
 # (file, commenti dei fotogrammi), nell'ordine delle tile
 HUD = [('pavimento', ['0: pavimento']), ('muro_grezzo', ['1: (muro grezzo, mai mostrato)']),
@@ -64,9 +67,12 @@ for f, names in HUD:
         out += dw(rows, name)
 out += ['.end', '', 'SpriteGfx:']
 i = 0
+heads = []          # (tile del corpo, righe della testa)
 for f, names in SPRITES:
-    for name, rows in zip(names, strip('sprites/' + f, 8, 8, len(names), sprite=True)):
+    for name, (rows, head) in zip(names, tall('sprites/' + f, len(names))):
         out += dw(rows, '%d: %s' % (96 + i, name))
+        if head:
+            heads.append((96 + i, head))
         i += 1
 out += ['.end', '', 'Sprite2Gfx:']
 for f, names in SPRITES2:
@@ -90,4 +96,13 @@ for i, rows in enumerate(load('font', 8, 8, n)):
     out.append('    db ' + ', '.join('%' + r.replace('0', 'x').replace('1', 'x').replace('2', 'x')
                                      .replace('3', '1').replace('x', '0') for r in rows))
 out.append('.end')
+HEAD0, HEADS = 81, 8        # tile sprite 81..88 (src/heads.asm)
+assert len(heads) <= HEADS, 'troppe teste'
+out += ['', 'SECTION "Sprite heads", ROMX, BANK[3]', 'HeadGfx:']
+for k, (body, rows) in enumerate(heads):
+    out += dw(rows, '%d: testa della tile %d' % (HEAD0 + k, body))
+for k in range(len(heads), HEADS):            # sempre tutte: copia di misura fissa
+    out += dw(['00000000'] * 8, '%d: libera' % (HEAD0 + k))
+out += ['.end', 'SECTION FRAGMENT "Heads", ROM0']
+out += ['    db %d, %d' % (body, HEAD0 + k) for k, (body, _) in enumerate(heads)] or ['']
 print('\n'.join(out))

@@ -6,7 +6,9 @@ uso: python3 tools/gen_enemies.py > src/enemies.inc   (lo fa `make`)
 File (sprite: trasparente, bianco, grigio scuro, nero; i fotogrammi di
 un'animazione sono affiancati da sinistra a destra):
   gfx/nemici/*.png             8x8:   pipistrello, melma, melmina, scheletro
-                                      (2 fotogrammi), osso, scudo del cavaliere
+                                      (2 fotogrammi), osso, scudo del cavaliere;
+                                      anche 8x10: le 2 righe in alto (la testa)
+                                      vanno nelle tile 89..95 (src/heads.asm)
   gfx/guardiani/*.png          16x16: diavolo, pipistrello, melma, scheletro
                                       (2 fotogrammi)
   gfx/oggetti/*.png            8x8:   oggetti dei terreni
@@ -15,7 +17,7 @@ un'animazione sono affiancati da sinistra a destra):
 I 16x16 diventano quattro tile: alto-sinistra, alto-destra, basso-sinistra,
 basso-destra.
 """
-from tiles import strip, one, quads, dw
+from tiles import strip, one, quads, dw, tall
 
 TERRAINS = ['kraken', 'demone', 'golem', 'arpia', 'verme', 'cavaliere', 'ombra',
             'albero', 'rospo']   # in ordine di terreno
@@ -37,8 +39,11 @@ def add16(name, rows):
 SMALL = [('pipistrello', ['BAT', 'BAT_B']), ('melma', ['SLIME', 'SLIME_B']),
          ('melmina', ['SLIMES', 'SLIMES_B']), ('scheletro', ['SKEL', 'SKEL_B']),
          ('osso', ['BONE']), ('scudo', ['SHIELD'])]
+heads = []          # (tile del corpo, righe della testa)
 for f, names in SMALL:
-    for name, rows in zip(names, strip('nemici/' + f, 8, 8, len(names), sprite=True)):
+    for name, (rows, head) in zip(names, tall('nemici/' + f, len(names))):
+        if head:
+            heads.append((len(tiles), head))
         add(name, rows)
 # posto per il boss della stanza (17 tile: corpo in quattro fotogrammi e
 # proiettile), caricato da BossGfx quando serve
@@ -78,5 +83,14 @@ for name in TERRAINS:
     for q in sum((quads(fr) for fr in frames), []) + [one('boss/%s_proiettile' % name, sprite=True)]:
         out += dw(q)
 out.append('.end')
-assert len(tiles) <= 96
+HEAD0, HEADS = 89, 7        # tile sprite 89..95 (src/heads.asm)
+assert len(heads) <= HEADS, 'troppe teste'
+out += ['', 'SECTION "Enemy heads", ROMX, BANK[3]', 'EnemyHeadGfx:']
+for k, (body, rows) in enumerate(heads):
+    out += dw(rows, '%d: testa della tile %d' % (HEAD0 + k, body))
+for k in range(len(heads), HEADS):            # sempre tutte: copia di misura fissa
+    out += dw(['00000000'] * 8, '%d: libera' % (HEAD0 + k))
+out += ['.end', 'SECTION FRAGMENT "Heads", ROM0']
+out += ['    db %d, %d' % (body, HEAD0 + k) for k, (body, _) in enumerate(heads)] or ['']
+assert len(tiles) <= 81
 print('\n'.join(out))

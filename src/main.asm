@@ -66,6 +66,7 @@ INCLUDE "nav.asm"
 INCLUDE "terrain.asm"
 INCLUDE "plants.asm"
 INCLUDE "tops.asm"
+INCLUDE "heads.asm"
 INCLUDE "text.asm"
 INCLUDE "sound.asm"
 
@@ -751,6 +752,7 @@ GameLoop:
     and a
     jr nz, .respawn
     call UpdateBallSprite
+    call UpdateHeads
     jp GameLoop
 
 .respawn
