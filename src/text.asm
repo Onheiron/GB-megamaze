@@ -85,6 +85,7 @@ strStLck:      db "LUCK", 0
 strStMas:      db "MASS", 0
 strStAsp:      db "ATK SPEED", 0
 strStPer:      db "PERCEPTION", 0
+strStReg:      db "REGEN", 0
 strRace:       db "CHOOSE YOUR RACE", 0
 strHuman:      db "HUMAN", 0
 strElf:        db "ELF", 0

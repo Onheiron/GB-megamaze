@@ -69,7 +69,7 @@ Il codice segue le regole del DMG originale, non solo quelle degli emulatori:
 | A | colpo dell'arma impugnata (vedi «Armi»): la spada colpisce solo davanti, fino al primo muro, respinge e stordisce; gli archi tirano una freccia; con un incantesimo impugnato lo lancia (vedi «Magia»). Davanti a un masso, col piccone, lo rompe |
 | (urtando) | un forziere lo apre; una pietra sacra fa pregare: A un mezzo cuore in più, B un punto di attacco in più (al massimo 2 volte ciascuno, poi dà esperienza); una pietra del teletrasporto apre la lista delle pietre attive (A ci va, B torna) |
 | START | zaino: monete, oggetti dei terreni (con l'icona), strumenti, pozioni, giorno, arma o incantesimo impugnato. A beve una pozione (cuori pieni), sinistra/destra cambia arma (fra quelle trovate e gli incantesimi imparati), SELECT apre la pagina delle statistiche, B torna al gioco |
-| (statistiche) | razza, livello, esperienza, punti da spendere e le 12 statistiche: su/giù sceglie, A spende un punto, SELECT torna allo zaino, B al gioco |
+| (statistiche) | razza, livello, esperienza, punti da spendere e le 13 statistiche: su/giù sceglie, A spende un punto, SELECT torna allo zaino, B al gioco |
 | SELECT | mappa dei dintorni: le frecce la scorrono, SELECT passa alla mappa del mondo, B torna al gioco |
 | (mappa del mondo) | le frecce muovono un cursore (parte dalla stanza del giocatore), A apre la mappa dei dintorni attorno al cursore, START su una stanza già vista la sceglie come destinazione della freccia e torna al gioco (su una mai vista toglie la destinazione scelta), SELECT apre la mappa attorno al giocatore, B torna al gioco |
 | (nuova partita) | su/giù sceglie la razza, A conferma |
@@ -440,6 +440,9 @@ Ognuna vale al massimo 2 volte in tutta la partita: sono un piccolo extra rispet
 | stazza | respinge di più e viene respinto di meno | 5 |
 | velocità d'attacco | −3 frame di attesa fra due colpi (da 20) | 5 |
 | percezione | che cosa si vede sulle mappe (vedi «Percezione e frecce») | 4 |
+| rigenerazione (`REGEN`) | mezzo cuore recuperato ogni 30, 20, 15, 10, 6 secondi (1..5 punti) | 5 |
+
+**Rigenerazione**: `RegenTick` (in `src/main.asm`) conta in blocchi di 8 frame (`RegenTab`). Con i cuori pieni il conto riparte da capo, quindi il primo mezzo cuore torna sempre un intervallo intero dopo il colpo subito. Non si salva: alla ripresa riparte.
 
 **Stamina**: correre costa 2 a passo, camminare su un terreno speciale (acqua, lava, ghiaccio, sabbia…) costa 3; un passo normale ricarica 1, e da fermi si ricarica 1 ogni 10 frame. Se finisce, ogni passo che la richiede toglie mezzo cuore. La barra è nell'HUD; durante il combattimento con un boss resta nascosta.
 
@@ -457,7 +460,7 @@ Alla fine di `RenderScreen` si dipinge una mappa della luce fissa per la stanza,
 
 ### Salvataggio
 
-`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori, strumenti, pozioni, orologio, boss sconfitti, e il blocco del personaggio: razza, livello, esperienza, punti, statistiche, altari, stamina, arma impugnata, armi trovate, monete, incantesimi imparati, la destinazione della freccia, il punto in cui si rinasce), un checksum, un bit per stanza (`$A100`), la lista delle pietre del teletrasporto attive (`$A600`) e i bit delle stanze visitate (`$B600`). Il bit di `$A100` vale per tre cose che non stanno mai nella stessa stanza: nelle stanze con uno speciale dal seme vuol dire forziere aperto o pietra usata; senza, con un guardiano, guardiano sconfitto; altrimenti, forziere della fortuna presente. I due piani delle direzioni delle frecce (`$A700`, `$BB00`) stanno nella stessa RAM ma non si salvano: si ricalcolano. La firma è `MZ12`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme, compreso il labirinto del mondo (`$AC00`-`$B5E1`), che sta nella stessa RAM ma non fa parte del salvataggio.
+`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori, strumenti, pozioni, orologio, boss sconfitti, e il blocco del personaggio: razza, livello, esperienza, punti, statistiche, altari, stamina, arma impugnata, armi trovate, monete, incantesimi imparati, la destinazione della freccia, il punto in cui si rinasce), un checksum, un bit per stanza (`$A100`), la lista delle pietre del teletrasporto attive (`$A600`) e i bit delle stanze visitate (`$B600`). Il bit di `$A100` vale per tre cose che non stanno mai nella stessa stanza: nelle stanze con uno speciale dal seme vuol dire forziere aperto o pietra usata; senza, con un guardiano, guardiano sconfitto; altrimenti, forziere della fortuna presente. I due piani delle direzioni delle frecce (`$A700`, `$BB00`) stanno nella stessa RAM ma non si salvano: si ricalcolano. La firma è `MZ13`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme, compreso il labirinto del mondo (`$AC00`-`$B5E1`), che sta nella stessa RAM ma non fa parte del salvataggio.
 
 ### Algoritmo di Eller (schermate e interni dei castelli)
 

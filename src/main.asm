@@ -697,6 +697,7 @@ GameLoop:
     call NavTick
     call NavArrow
     call StaminaTick
+    call RegenTick
 
     ; spinta ricevuta: prima di tutto
     ldh a, [hSteps]
@@ -1161,6 +1162,44 @@ AtCastleCenter:
     ret
 
 ; Sprite 0 = omino. Posa "passo" a meta' movimento, poi "fermo".
+; Rigenerazione: con i cuori pieni (o da morti) il conto riparte da capo,
+; altrimenti ogni 8 frame scende e a zero torna mezzo cuore.
+RegenTick:
+    ld a, [wStat + ST_REG]
+    and a
+    ret z
+    ldh a, [hMaxHP]
+    ld b, a
+    ldh a, [hHearts]
+    and a
+    jr z, .reset
+    cp b
+    jr nc, .reset
+    ldh a, [hFrame]
+    and 7
+    ret nz
+    ld hl, wRegenT
+    ld a, [hl]
+    and a                   ; (punto appena preso: conto da impostare)
+    jr z, .reset
+    dec [hl]
+    ret nz
+    ld hl, hHearts
+    inc [hl]
+    call DrawHUD
+.reset
+    ld a, [wStat + ST_REG]
+    ld hl, RegenTab - 1
+    rst AddAToHL
+    ld a, [hl]
+    ld [wRegenT], a
+    ret
+
+; blocchi di 8 frame fra un mezzo cuore e l'altro, per 1..5 punti:
+; 30, 20, 15, 10, 6 secondi
+RegenTab:
+    db 225, 150, 112, 75, 45
+
 UpdateBallSprite:
     ld a, [wStepHalf]
     ld d, a

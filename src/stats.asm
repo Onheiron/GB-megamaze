@@ -28,11 +28,13 @@
 ;   percezione che cosa mostrano le mappe: 1 gli oggetti per i terreni,
 ;              2 le pietre del teletrasporto, 3 i forzieri, 4 la freccia
 ;              verso il prossimo obiettivo in ogni stanza (nav.asm)
+;   rigenerazione  mezzo cuore ogni RegenTab[punti] * 8 frame, se non si
+;              hanno i cuori pieni (RegenTick in main.asm)
 ; La razza, scelta all'inizio, parte con un punto in tre statistiche.
 ; Gli altari aggiungono un mezzo cuore o un punto di attacco, al massimo
 ; ALTAR_MAX volte ciascuno; poi danno solo esperienza.
 
-DEF NUM_STATS   EQU 12
+DEF NUM_STATS   EQU 13
 DEF ST_HP       EQU 0
 DEF ST_ATK      EQU 1
 DEF ST_DEF      EQU 2
@@ -45,6 +47,7 @@ DEF ST_LCK      EQU 8
 DEF ST_MAS      EQU 9
 DEF ST_ASP      EQU 10
 DEF ST_PER      EQU 11
+DEF ST_REG      EQU 12
 DEF NUM_RACES   EQU 4
 DEF MAX_PLEVEL  EQU 30
 DEF ALTAR_MAX   EQU 2
@@ -96,11 +99,12 @@ wSwY0::     ds 1
 wSwY1::     ds 1
 wSel:       ds 1                ; voce scelta nella pagina
 wLead:      ds 1
+wRegenT::   ds 1                ; blocchi di 8 frame al prossimo mezzo cuore
 
 SECTION "Stats code", ROMX, BANK[1]
 
 StatCap:
-    db 10, 9, 5, 5, 3, 4, 8, 5, 5, 5, 5, 4
+    db 10, 9, 5, 5, 3, 4, 8, 5, 5, 5, 5, 4, 5
     ASSERT @ - StatCap == NUM_STATS
 
 ; per il livello n (1..29): XP per passare al successivo, 8 + 3n^2
@@ -941,6 +945,7 @@ LuckChest::
 StatNames:
     dw strStHP, strStAtk, strStDef, strStRng, strStVis, strStSpd
     dw strStSta, strStPrc, strStLck, strStMas, strStAsp, strStPer
+    dw strStReg
 
 ; per razza: nome, le tre statistiche di partenza, un byte vuoto
 RaceTab::
