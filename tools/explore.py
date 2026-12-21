@@ -91,7 +91,8 @@ def step(d):
         pb.tick(1,False)
         if rd('hSteps') or (rd('hPX'),rd('hPY'),rd('hGX'),rd('hGY'))!=p0: break
     pb.button_release(KEY[d])
-    for _ in range(20):
+    # di notte, coi mostri che ricalcolano la mappa, qualche frame salta: margine
+    for _ in range(40):
         pb.tick(1,False)
         if rd('hSteps')==0: break
 def path_to(target):

@@ -56,6 +56,7 @@ INCLUDE "save.asm"
 INCLUDE "feature.asm"
 INCLUDE "daynight.asm"
 INCLUDE "items.asm"
+INCLUDE "magic.asm"
 INCLUDE "weapons.asm"
 INCLUDE "lights.asm"
 INCLUDE "enemies.asm"
@@ -147,6 +148,8 @@ hCAux:      ds 1                ; melma: 1 = piccola; scheletro: attesa del lanc
 hCAcc:      ds 1                ; frazione di pixel del passo
 hCCool:     ds 1                ; frame prima del prossimo morso
 hCKnock:    ds 1                ; tile di spinta ancora da fare
+hCSlow:     ds 1                ; frame di rallentamento (magic.asm)
+hCZap:      ds 1                ; danno magico in sospeso (magic.asm)
     ASSERT @ - hCur == MON_SIZE
 hMsx:       ds 1
 hMsy:       ds 1
@@ -734,6 +737,7 @@ GameLoop:
 .world
     call UpdateSword
     call UpdateLoot
+    call MagicTick
     call UpdateMonsters
     call UpdateBoss
     call FlowTick
@@ -1088,6 +1092,7 @@ LoadScreen:
     ld a, ITEM_KEY
     ldh [hItem], a
 .itemDone
+    call PlaceTome          ; forse un tomo (magic.asm)
     call PrepareBoss
     call SelectMusic
     call ComputePhase       ; (di notte c'e' un mostro in piu')

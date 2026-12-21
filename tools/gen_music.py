@@ -474,6 +474,11 @@ SFX = [
                      t1(16, 'A6', env=0xB5, duty=0)]),
     ('shoot', 4, 1, [t4(2, 0x61, 0x14), t4(4, 0x41, 0x24)]),
     ('coin', 1, 2, [t1(3, 'B6', env=0x91, duty=1), t1(8, 'E7', env=0x92, duty=1)]),
+    ('magic', 1, 2, [t1(4, hz=500, sweep=0x16, duty=2, env=0xA2),
+                     t1(8, hz=1000, sweep=0x15, duty=2, env=0x93)]),
+    ('zap', 4, 2, [t4(2, 0xF1, 0x10), t4(2, 0xA1, 0x11), t4(6, 0xC2, 0x12)]),
+    ('wolf', 1, 3, [t1(8, 'A4', env=0xA2, duty=2), t1(10, 'E5', env=0xB3, duty=2),
+                    t1(16, 'D5', env=0xA5, duty=2)]),
 ]
 SFX_CONSTS = ['DEF SFX_%s EQU %d' % (n.upper(), i) for i, (n, _, _, _) in enumerate(SFX)]
 

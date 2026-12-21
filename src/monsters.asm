@@ -13,7 +13,7 @@
 ; hCur*, si aggiorna con indirizzi fissi e la si ricopia nello slot.
 
 DEF MON_N         EQU 4         ; fino a 3 + 1 nelle stanze di castello
-DEF MON_SIZE      EQU 18
+DEF MON_SIZE      EQU 20
 DEF MON_OAM       EQU 3         ; primo sprite OAM dei mostri
 DEF SPAWN_DELAY   EQU 40        ; frame fra la comparsa di un mostro e l'altro
 DEF RESPAWN_TIME  EQU 240       ; frame prima che uno sconfitto ricompaia
@@ -462,10 +462,10 @@ MonPtr:
     ld b, a
     add a
     add a
-    add a
     add b
-    add a                   ; * 18 = MON_SIZE
-    ASSERT MON_SIZE == 18
+    add a
+    add a                   ; * 20 = MON_SIZE
+    ASSERT MON_SIZE == 20
     ld hl, wMon
     jp AddAToHL
 
@@ -626,6 +626,15 @@ Abs:
 ; Avvicina (hCX, hCY) a (hCTX, hCTY): hCSpd sessantaquattresimi di pixel
 ; a frame (la frazione si accumula in hCAcc)
 MonMove:
+    ldh a, [hCSlow]             ; rallentato (scheggia di ghiaccio): un frame si', uno no
+    and a
+    jr z, .fast
+    dec a
+    ldh [hCSlow], a
+    ldh a, [hFrame]
+    rrca
+    ret c
+.fast
     ldh a, [hCSpd]
     ld b, a
     ldh a, [hCAcc]
@@ -841,6 +850,25 @@ MonChooseDir:
 
 ; Colpito dalla spada?
 MonSwordCheck:
+    ; danno magico in sospeso (fulmine, rovi, lupo: magic.asm), senza armatura
+    ldh a, [hCZap]
+    and a
+    jr z, .noZap
+    ld b, a
+    xor a
+    ldh [hCZap], a
+    ld hl, hCHP
+    ld a, [hl]
+    sub b
+    jr z, .slain
+    jr c, .slain
+    ld [hl], a
+    ld a, SFX_HIT
+    rst PlaySfx
+    ld a, STUN_TIME / 2
+    ldh [hCStun], a
+    ret
+.noZap
     ldh a, [hCHit]
     and a
     ret nz
@@ -854,6 +882,7 @@ MonSwordCheck:
     ; colpito
     ld a, 1
     ldh [hCHit], a
+    call ProjHitMon             ; (la scheggia di ghiaccio rallenta)
     call ArrowHit               ; la freccia si ferma qui
     ldh a, [hCType]
     call MonStatPtr

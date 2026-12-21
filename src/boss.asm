@@ -525,6 +525,17 @@ BossContact:
     jp HurtBy
 
 BossSword:
+    ld a, [wBossZap]            ; danno magico in sospeso (magic.asm)
+    and a
+    jr z, .noZap
+    ld b, a
+    xor a
+    ld [wBossZap], a
+    ldh a, [hBossInv]
+    and a
+    ret nz
+    jp .dmg
+.noZap
     ld a, [wBossHit]
     and a
     ret nz
@@ -571,6 +582,7 @@ BossSword:
     ld a, [wBossArm]
     call SwordDamage
     ld b, a
+.dmg
     ldh a, [hBossHP]
     sub b
     jr z, .dead

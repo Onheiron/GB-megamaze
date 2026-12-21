@@ -605,6 +605,7 @@ DrawPotionsHUD:
 ; Zaino (SELECT)
 ; -----------------------------------------------------------------------------
 ShowBackpack::
+    call ArrowEnd               ; (cambiando arma, niente proiettili a meta')
     call LCDOff
     call SetDayPalette
     call LoadTextTiles
@@ -704,14 +705,14 @@ ShowBackpack::
     ld c, 1
     jr .cycle
 .prev
-    ld c, NUM_WEAPONS - 1
+    ld c, NUM_ARMS - 1
 .cycle
     ld a, [wWeapon]
 .try
     add c
-    cp NUM_WEAPONS
+    cp NUM_ARMS
     jr c, .in
-    sub NUM_WEAPONS
+    sub NUM_ARMS
 .in
     ld b, a
     push bc
@@ -741,7 +742,7 @@ ShowBackpack::
     ld [hl+], a
     ld [hl], 0
     ld hl, _SCRN0 + 16 * 32 + 4
-    ld b, 10
+    ld b, 14
     ld a, " "
 .clr
     ld [hl+], a                 ; (nel VBlank, o a LCD spento)

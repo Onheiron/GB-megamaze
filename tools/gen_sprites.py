@@ -10,6 +10,8 @@ File:
   gfx/armi/*.png     8x8, per ogni arma <arma>_orizzontale (verso destra) e
                      <arma>_verticale (verso l'alto): quella impugnata va nelle
                      tile sprite 99-100 (la spada c'e' gia' dall'inizio)
+  gfx/magia/*.png    8x8, sprite degli incantesimi e del tomo: tile 68..80
+  gfx/magia/icone/*.png  8x8, icona di ogni incantesimo (nello zaino e in mano)
   gfx/font.png       8x8, 16 per riga, caratteri ASCII da ' ' a 'Z': il font e'
                      a 1 bit, ogni pixel nero e' acceso, gli altri sono spenti
 """
@@ -40,6 +42,18 @@ SPRITES2 = [('freccia_orizzontale', ['115: freccia (verso destra)']),
 # nell'ordine di WP_* (src/weapons.asm)
 WEAPONS = ['spada', 'pugnale', 'spada_lunga', 'mazza', 'ascia', 'martello',
            'arco', 'arco_lungo', 'balestra']
+# nell'ordine di SP_* (src/magic.asm): icone, dopo le armi
+SPELLS = ['palla_di_fuoco', 'scheggia_di_ghiaccio', 'passo_d_ombra', 'fulmine',
+          'sfera_di_luce', 'lupo', 'rovi_sanguisuga']
+# tile sprite 68.. (dopo i nemici)
+MAGIC = [('palla_di_fuoco', ['68: palla di fuoco piccola', '69: media', '70: grande']),
+         ('scheggia_orizzontale', ['71: scheggia di ghiaccio (verso destra)']),
+         ('scheggia_verticale', ["72: scheggia di ghiaccio (verso l'alto)"]),
+         ('sfera_di_luce', ['73: sfera di luce', '74: sfera di luce, bagliore']),
+         ('scintilla', ['75: scintilla del fulmine', '76: scintilla, altro fotogramma']),
+         ('rovi', ['77: rovi sanguisuga']),
+         ('lupo', ['78: lupo (verso destra)', '79: lupo, passo']),
+         ('tomo', ['80: tomo'])]
 FIRST, LAST = ' ', 'Z'
 
 out = ['; Generato da tools/gen_sprites.py (da gfx/*.png): non modificare a mano', '',
@@ -62,6 +76,13 @@ out += ['.end', '', '; armi: orizzontale e verticale, 32 byte ciascuna', 'Weapon
 for w in WEAPONS:
     for d in ('orizzontale', 'verticale'):
         out += dw(strip('armi/%s_%s' % (w, d), 8, 8, 1, sprite=True)[0], '%s %s' % (w, d))
+for w in SPELLS:
+    rows = strip('magia/icone/%s' % w, 8, 8, 1, sprite=True)[0]
+    out += dw(rows, '%s (icona)' % w) + dw(rows)
+out += ['.end', '', 'MagicGfx:']
+for f, names in MAGIC:
+    for name, rows in zip(names, strip('magia/' + f, 8, 8, len(names), sprite=True)):
+        out += dw(rows, name)
 out += ['.end', '', 'Font:']
 n = ord(LAST) - ord(FIRST) + 1
 for i, rows in enumerate(load('font', 8, 8, n)):

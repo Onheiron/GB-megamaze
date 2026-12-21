@@ -38,11 +38,13 @@ DEF WP_BOW       EQU 6
 DEF WP_LONGBOW   EQU 7
 DEF WP_CROSSBOW  EQU 8
 DEF NUM_WEAPONS  EQU 9
+DEF NUM_ARMS     EQU NUM_WEAPONS + NUM_SPELLS   ; armi e incantesimi (magic.asm)
 
 DEF WS_FRONT  EQU 0
 DEF WS_SIDES  EQU 1
 DEF WS_AROUND EQU 2
 DEF WS_SHOOT  EQU 3
+DEF WS_SPELL  EQU 4             ; incantesimo (magic.asm)
 
 DEF WT_DMG   EQU 0
 DEF WT_PRC   EQU 1
@@ -99,11 +101,21 @@ WeaponTab:
     db -1, 1,  4, 0, WS_SHOOT,   80, 6, 2     ; arco: meta' stanza
     db -1, 1,  8, 0, WS_SHOOT,  160, 6, 5     ; arco lungo: tutta la stanza
     db -1, 3, 14, 0, WS_SHOOT,  160, 8, 7     ; balestra: piu' lenta, piu' pen.
-    ASSERT @ - WeaponTab == NUM_WEAPONS * WT_SIZE
+    ; incantesimi (magic.asm): ricarica, portata, stamina e livello dei tomi
+    db  0, 0, 24, 0, WS_SPELL,  160, 12, 3    ; palla di fuoco
+    db  0, 0,  8, 0, WS_SPELL,  160, 8, 3     ; scheggia di ghiaccio
+    db  0, 0, 30, 0, WS_SPELL,    0, 16, 6    ; passo d'ombra
+    db  0, 0, 20, 0, WS_SPELL,    0, 10, 4    ; fulmine
+    db  0, 0, 30, 0, WS_SPELL,  240, 12, 5    ; sfera di luce
+    db  0, 0, 60, 0, WS_SPELL,    0, 24, 8    ; lupo
+    db  0, 0, 40, 0, WS_SPELL,    0, 14, 2    ; rovi sanguisuga
+    ASSERT @ - WeaponTab == NUM_ARMS * WT_SIZE
 
 WeaponNames::
     dw strSword, strDagger, strLongsword, strMace, strAxe, strHammer
     dw strBow, strLongbow, strCrossbow
+    dw strFireball, strIceShard, strShadowWalk, strZap, strLightBall
+    dw strWolf, strLeech
 
 ; a = arma -> hl = la sua riga
 WeaponRow:
@@ -123,10 +135,17 @@ WeaponName::
     ld l, a
     ret
 
-; a = arma -> nz se la si ha (la spada sempre)
+; a = arma o incantesimo -> nz se la si ha (la spada sempre)
 HasWeapon::
     and a
     jr z, .yes
+    cp NUM_WEAPONS
+    jr c, .arm
+    sub NUM_WEAPONS - 1
+    ld b, a
+    ld a, [wSpells]
+    jr .sh
+.arm
     ld b, a
     ld a, [wWOwn]
 .sh
@@ -219,7 +238,7 @@ GainWeapon:
 ; Da ApplyStats, dopo attacco e ricarica: le modifiche dell'arma
 WeaponApply::
     ld a, [wWeapon]
-    cp NUM_WEAPONS
+    cp NUM_ARMS
     jr c, .ok
     xor a
     ld [wWeapon], a
@@ -281,33 +300,67 @@ AttackStart::
     ldh a, [hFacing]
     ld [wAtkFace], a
     ld a, [wWShape]
+    cp WS_SPELL
+    jp z, CastSpell
     cp WS_SHOOT
     jr z, .shoot
     or 1
     ret
 .shoot
-    ld a, [wArrOn]
-    and a
-    jr nz, .no                  ; una freccia alla volta
+    ld a, [wWCost]
+    ld b, a
+    ld a, [wStamina]
+    cp b
+    jr c, .no
+    ld a, PK_ARROW
+    call StartProj
+    ret z
     ld a, [wWCost]
     ld b, a
     ld a, [wStamina]
     sub b
-    jr c, .no
     ld [wStamina], a
     call DrawStaHUD
+    ld a, SFX_SHOOT
+    rst PlaySfx
+    or 1
+    ret
+.no
+    xor a
+    ret
+
+; a = tipo (PK_*): parte un proiettile dall'omino, nel verso in cui guarda.
+; z se ce n'e' gia' uno in volo.
+StartProj::
+    ld b, a
+    ld a, [wArrOn]
+    and a
+    jr nz, .no
+    ld a, b
+    ld [wArrKind], a
     ld a, 1
     ld [wArrOn], a
     ldh a, [hPX]
     ld [wArrX], a
     ldh a, [hPY]
     ld [wArrY], a
+    ld a, b
+    cp PK_LIGHT
+    jr nz, .pos
+    ; la sfera parte allineata alla tile (gira solo sulle tile)
+    ld a, [wArrX]
+    add 4
+    and $F8
+    ld [wArrX], a
+    ld a, [wArrY]
+    add 4
+    and $F8
+    ld [wArrY], a
+.pos
     ldh a, [hFacing]
     ld [wArrDir], a
     ld a, [wWRange]
     ld [wArrLeft], a
-    ld a, SFX_SHOOT
-    rst PlaySfx
     or 1
     ret
 .no
@@ -317,9 +370,10 @@ AttackStart::
 ; Ogni frame (UpdateSword), dopo la cadenza: riquadro del colpo.
 ; z se non c'e' un fendente da mostrare (sprite dell'arma).
 AttackTick::
+    call ArrowStep              ; proiettile in volo (frecce e magie)
     ld a, [wWShape]
     cp WS_SHOOT
-    jr z, .shoot
+    jr nc, .shoot
     ldh a, [hSword]
     and a
     jr z, .off
@@ -333,7 +387,6 @@ AttackTick::
     ld [wBoxOn], a
     ret
 .shoot
-    call ArrowStep
     ld a, [wArrOn]
     ld [wBoxOn], a
     ldh a, [hSword]             ; l'arco si vede per il tempo del fendente
@@ -412,15 +465,29 @@ AttackBox:
     xor a
     ret
 
-; La freccia avanza; si ferma ai muri, ai bordi e a fine portata
+; La freccia (o il proiettile magico) avanza; si ferma ai muri, ai bordi e
+; a fine portata
+ProjSpd:
+    db 3, 1, 5, 4                ; freccia, fuoco, ghiaccio, luce
 ArrowStep:
     ld a, [wArrOn]
     and a
     ret z
+    ld a, [wArrKind]
+    ld hl, ProjSpd
+    rst AddAToHL
+    ld b, [hl]
     ld a, [wArrLeft]
-    sub ARROW_SPD
+    sub b
     jp c, ArrowEnd
     ld [wArrLeft], a
+    ld a, [wArrKind]
+    cp PK_LIGHT
+    jr nz, .dir
+    push bc
+    call LightTurn
+    pop bc
+.dir
     ld a, [wArrDir]
     and a
     jr z, .down
@@ -429,28 +496,28 @@ ArrowStep:
     dec a
     jr z, .right
     ld a, [wArrX]
-    sub ARROW_SPD
+    sub b
     jp c, ArrowEnd
     ld [wArrX], a
     jr .moved
 .right
     ld a, [wArrX]
-    add ARROW_SPD
+    add b
     cp (MAZE_TW - 1) * 8 + 1
-    jr nc, ArrowEnd
+    jp nc, ArrowEnd
     ld [wArrX], a
     jr .moved
 .up
     ld a, [wArrY]
-    sub ARROW_SPD
-    jr c, ArrowEnd
+    sub b
+    jp c, ArrowEnd
     ld [wArrY], a
     jr .moved
 .down
     ld a, [wArrY]
-    add ARROW_SPD
+    add b
     cp (MAZE_TH - 1) * 8 + 1
-    jr nc, ArrowEnd
+    jp nc, ArrowEnd
     ld [wArrY], a
 .moved
     ; muro sotto la punta (il centro della freccia)
@@ -469,7 +536,8 @@ ArrowStep:
     and 31
     ld c, a
     call SwordStop
-    jr nz, ArrowEnd
+    jp nz, ArrowEnd
+    call ProjDamage
     ; riquadro e sprite
     ld a, [wArrX]
     ld [wSwX0], a
@@ -479,26 +547,18 @@ ArrowStep:
     ld [wSwY0], a
     add 8
     ld [wSwY1], a
+    call ProjSprite
     ld hl, wShadowOAM + ARROW_OAM * 4
+    ld d, a
     ld a, [wArrY]
     add 16
     ld [hl+], a
     ld a, [wArrX]
     add 8 + 4
     ld [hl+], a
-    ld a, [wArrDir]
-    add a
-    ld de, ArrowSpr
-    add e
-    ld e, a
-    jr nc, .nc
-    inc d
-.nc
-    ld a, [de]
+    ld a, d
     ld [hl+], a
-    inc de
-    ld a, [de]
-    ld [hl], a
+    ld [hl], e
     ret
 
 ; per verso (giu', su, destra, sinistra): tile, attributi
@@ -509,8 +569,9 @@ ArrowSpr:
     db T_SHOT, OAMF_XFLIP
 
 ; Fine della freccia (anche quando colpisce: ArrowHit)
-ArrowEnd:
+ArrowEnd::
     xor a
+    ld [wDmgOvr], a
     ld [wArrOn], a
     ld [wBoxOn], a
     ld [wShadowOAM + ARROW_OAM * 4], a
@@ -518,13 +579,17 @@ ArrowEnd:
 
 ; Dopo un colpo andato a segno: la freccia si ferma sul bersaglio
 ArrowHit::
-    ld a, [wWShape]
-    cp WS_SHOOT
-    ret nz
+    ld a, [wArrOn]
+    and a
+    ret z
+    ld a, [wArrKind]
+    cp PK_LIGHT
+    ret z                       ; la sfera di luce prosegue
     jr ArrowEnd
 
 ; Nuova stanza o morte: niente colpi ne' monete in giro
 ClearAttack::
+    call ClearMagic
     xor a
     ldh [hSword], a
     ld hl, wLoot

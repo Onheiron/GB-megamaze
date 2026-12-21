@@ -151,6 +151,11 @@ LoadGraphics:
     ld bc, Sprite2Gfx.end - Sprite2Gfx
     call Memcpy
     ASSERT T_ARROW + 2 == T_SHOT
+    ld hl, MagicGfx             ; incantesimi e tomo (magic.asm)
+    ld de, _VRAM + T_FIREBALL * 16
+    ld bc, MagicGfx.end - MagicGfx
+    call Memcpy
+    ASSERT T_FIREBALL == ENEMY_TILES
     ; nemici: sprite 0.. (il posto del boss lo riempie PrepareBoss)
     ld hl, EnemyGfx
     ld de, _VRAM

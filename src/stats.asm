@@ -71,6 +71,7 @@ wStamina::  ds 1
 wWeapon::   ds 1                ; arma impugnata (WP_*, weapons.asm)
 wWOwn::     ds 1                ; armi trovate: bit n-1 = arma n (la spada c'e' sempre)
 wCoins::    ds 2
+wSpells::   ds 1                ; incantesimi imparati: bit n = SP_n (magic.asm)
 wPStatsEnd::
 ; derivati (ApplyStats)
 wAtk::      ds 1
@@ -846,6 +847,10 @@ InSwordBox::
 ; a = armatura del bersaglio -> a = danno della spada
 SwordDamage::
     ld b, a
+    ld a, [wDmgOvr]             ; proiettile magico: il suo danno, niente armatura
+    and a
+    ret nz
+    ld a, b
     ld a, [wWPrc]
     ld c, a
     ld a, [wStat + ST_PRC]

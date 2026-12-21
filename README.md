@@ -32,6 +32,8 @@ Ogni pixel prende il colore più vicino, quindi una leggera sfumatura dell'edito
 |---|---|---|
 | `sprites/` | 8×8, sprite | `stella`, `marcatore`, `chiave`, `nuvoletta`, `freccia_orizzontale`, `freccia_verticale` (dell'arco), `castello`, `castello_conquistato`, `cursore`; con 2 fotogrammi: `moneta` (di fronte, di taglio), `diavoletto`, `omino_fronte`, `omino_spalle`, `omino_lato` (fermo, passo; l'omino di lato guarda a destra, a sinistra si specchia) |
 | `armi/` | 8×8, sprite | per ogni arma `<arma>_orizzontale` (verso destra) e `<arma>_verticale` (verso l'alto): `spada`, `pugnale`, `spada_lunga`, `mazza`, `ascia`, `martello`, `arco`, `arco_lungo`, `balestra`. Si vede quella impugnata |
+| `magia/` | 8×8, sprite | `palla_di_fuoco` (3 misure: cresce volando), `scheggia_orizzontale`, `scheggia_verticale`, `rovi`, `tomo`; con 2 fotogrammi: `sfera_di_luce`, `scintilla` (del fulmine), `lupo` |
+| `magia/icone/` | 8×8, sprite | icona di ogni incantesimo nello zaino: `palla_di_fuoco`, `scheggia_di_ghiaccio`, `passo_d_ombra`, `fulmine`, `sfera_di_luce`, `lupo`, `rovi_sanguisuga` |
 | `nemici/` | 8×8, sprite | 2 fotogrammi: `pipistrello`, `melma`, `melmina`, `scheletro`; 1: `osso`, `scudo` (del cavaliere) |
 | `guardiani/` | 16×16, sprite, 2 fotogrammi | `diavolo`, `pipistrello`, `melma`, `scheletro` |
 | `boss/` | 16×16, sprite, 4 fotogrammi | `kraken` (acqua), `demone` (lava), `golem` (ghiaccio), `arpia` (voragine), `verme` (sabbia), `cavaliere` (fulmini), `ombra`, `albero` (rovi), `rospo` (palude); ognuno con `<boss>_proiettile`, 8×8 |
@@ -62,9 +64,9 @@ Il codice segue le regole del DMG originale, non solo quelle degli emulatori:
 |---|---|
 | Croce | muove l'omino (tenere premuto per camminare) |
 | B tenuto | corsa (doppia velocità, consuma stamina) |
-| A | colpo dell'arma impugnata (vedi «Armi»): la spada colpisce solo davanti, fino al primo muro, respinge e stordisce; gli archi tirano una freccia. Davanti a un masso, col piccone, lo rompe |
+| A | colpo dell'arma impugnata (vedi «Armi»): la spada colpisce solo davanti, fino al primo muro, respinge e stordisce; gli archi tirano una freccia; con un incantesimo impugnato lo lancia (vedi «Magia»). Davanti a un masso, col piccone, lo rompe |
 | (urtando) | un forziere lo apre; una pietra sacra fa pregare: A un mezzo cuore in più, B un punto di attacco in più (al massimo 2 volte ciascuno, poi dà esperienza); una pietra del teletrasporto apre la lista delle pietre attive (A ci va, B torna) |
-| START | zaino: monete, oggetti dei terreni (con l'icona), strumenti, pozioni, giorno, arma impugnata. A beve una pozione (cuori pieni), sinistra/destra cambia arma (fra quelle trovate), SELECT apre la pagina delle statistiche, B torna al gioco |
+| START | zaino: monete, oggetti dei terreni (con l'icona), strumenti, pozioni, giorno, arma o incantesimo impugnato. A beve una pozione (cuori pieni), sinistra/destra cambia arma (fra quelle trovate e gli incantesimi imparati), SELECT apre la pagina delle statistiche, B torna al gioco |
 | (statistiche) | razza, livello, esperienza, punti da spendere e le 12 statistiche: su/giù sceglie, A spende un punto, SELECT torna allo zaino, B al gioco |
 | SELECT | mappa dei dintorni: le frecce la scorrono, SELECT passa alla mappa del mondo, B torna al gioco |
 | (mappa del mondo) | le frecce muovono un cursore (parte dalla stanza del giocatore), A apre la mappa dei dintorni attorno al cursore, START su una stanza già vista la sceglie come destinazione della freccia e torna al gioco (su una mai vista toglie la destinazione scelta), SELECT apre la mappa attorno al giocatore, B torna al gioco |
@@ -153,7 +155,7 @@ Il seme del mondo nasce dal tempo che il giocatore impiega a premere START, quin
 - Le **16 varianti con la riva** di acqua e lava non stanno in ROM: `GenLiquid` le calcola a LCD spento dalla tile base, come faceva lo script.
 - Il **posto del boss** negli sprite non si copia vuoto dalla ROM: lo riempie `PrepareBoss`.
 - **Pila da 256 byte** (`$DF00`-`$DFFF`): misurata in gioco (stanze, menu, boss, generazione del mondo) non supera i 60 byte.
-- **Variabili calde in HRAM.** Le ~55 variabili più usate (posizione dell'omino e della stanza, boss, terreno, cuori…) e il mostro corrente (`hCur`, 18 byte in un blocco unico che si copia da e verso gli slot) stanno in HRAM: `ldh` costa un byte e un ciclo in meno di `ld`.
+- **Variabili calde in HRAM.** Le ~55 variabili più usate (posizione dell'omino e della stanza, boss, terreno, cuori…) e il mostro corrente (`hCur`, 20 byte in un blocco unico che si copia da e verso gli slot) stanno in HRAM: `ldh` costa un byte e un ciclo in meno di `ld`.
 - **Vettori RST** per le routine più chiamate: `TileClass` ($00), `AddAToHL` ($08), `RandMod` ($10), `PrintStr` ($18), `Rand` ($20), `PlaySfx` ($28), `BufAddr` ($30). `rst` è un byte invece di tre; le routine corte stanno intere nel vettore, le altre ci saltano. Il $38 resta libero (è quello che esegue il byte $FF).
 - **Terreno davanti ai castelli.** La potatura dello scheletro usa una coda (gradi e coda in `wQueue`, libera mentre si dipinge il terreno) invece di ripassare tutte le celle; il risultato non dipende dall'ordine, quindi le stanze sono identiche a prima. `Featured` calcola l'indirizzo della tile una volta sola e poi si sposta ai vicini.
 
@@ -330,6 +332,24 @@ Il danno resta almeno 1, quindi con l'attacco al minimo il pugnale fa quanto la 
 
 Un mostro ucciso lascia a metà delle volte un mucchietto di monete che vale il livello della stanza. Resta 6 secondi (negli ultimi lampeggia) e si prende passandoci sopra; al massimo tre mucchietti per volta, e cambiando stanza si perdono. Le monete (fino a 9999) si vedono nello zaino e si salvano.
 
+### Magia
+
+`src/magic.asm`. Gli incantesimi si imparano dai tomi e si usano come le armi: nello zaino sinistra/destra passa anche per quelli imparati (dopo le armi), e A lancia quello impugnato. Non c'è una barra del mana: ogni lancio costa stamina, e senza abbastanza stamina non parte. Sono righe in più di `WeaponTab` (forma `WS_SPELL`), con pausa, portata, costo e livello:
+
+| incantesimo | effetto | pausa | stamina | dal livello |
+|---|---|---|---|---|
+| rovi sanguisuga | i mostri entro 3 tile (e il boss) prendono l'attacco come danno; metà del totale (arrotondata in su) torna in mezzi cuori | +40 | 14 | 2 |
+| palla di fuoco | proiettile lento (1 px a frame, 160 px); il danno è metà attacco + 1 ogni 20 px percorsi, e la palla si ingrandisce | +24 | 12 | 3 |
+| scheggia di ghiaccio | proiettile velocissimo (5 px a frame); danno pari all'attacco, e il mostro colpito va a metà velocità per 3 secondi | +8 | 8 | 3 |
+| fulmine | colpisce il mostro più vicino entro 3,5 tile, poi salta a uno entro 2 tile da quello, poi a un terzo: ogni salto dimezza il danno (attacco + 2, almeno 1). Se il boss è vicino prende il primo colpo | +20 | 10 | 4 |
+| sfera di luce | proiettile veloce (4 px a frame, 240 px) che allineato alla griglia, davanti a un muro, gira a destra o a sinistra (a caso fra le libere) o torna indietro: segue i corridoi | +30 | 12 | 5 |
+| passo d'ombra | un cursore parte dalla tile dell'omino e si muove di al massimo 3 passi; A ci salta se è pavimento o un terreno che si potrebbe attraversare (con l'oggetto giusto), B annulla senza spendere stamina. Il cursore lampeggia sulle tile non valide | +30 | 16 | 6 |
+| lupo | un lupo per 8 secondi: insegue il mostro più vicino (1 px a frame, non passa i muri) e lo morde con l'attacco ogni 40 frame; morde anche il boss | +60 | 24 | 8 |
+
+Il passo d'ombra non funziona nei castelli né nelle stanze accanto a un castello (dice `NOT HERE`): servirebbe solo a saltare i cancelli e i terreni che chiudono gli ingressi. Fulmine, rovi e lupo non passano dal riquadro del colpo: il danno va in `hCZap` del mostro (o in `wBossZap`) e lo applica `MonSwordCheck` (o `BossSword`) al frame dopo. Le tre palle usano lo stesso proiettile delle frecce (uno alla volta), con il danno forzato da `wDmgOvr`.
+
+I tomi stanno nelle stanze esterne senza oggetto del terreno: dal seme della stanza, 3 su 256 ne hanno uno, con un incantesimo del livello della stanza (o più facile) scelto a caso. Se lo si conosce già il tomo non c'è. Si prende passandoci sopra (`LEARNED <nome>`); gli incantesimi imparati sono un byte di bit (`wSpells`) nel salvataggio.
+
 ### Pietre del teletrasporto
 
 In circa una stanza su 36 (fuori dai castelli) c'è una pietra del teletrasporto, in un vicolo cieco. Toccandola la prima volta si attiva (si illumina, anche di notte) e si aggiunge alla lista, salvata nella RAM della cartuccia (fino a 14 pietre: oltre, si dimentica la più vecchia). Ogni volta che la si tocca si apre la lista delle pietre attive, con il bioma prevalente e il livello della loro stanza. Con A si arriva davanti alla pietra scelta. L'ultima pietra toccata (o raggiunta col teletrasporto) è anche il punto in cui si rinasce: non basta entrare nella sua stanza.
@@ -425,7 +445,7 @@ Alla fine di `RenderScreen` si dipinge una mappa della luce fissa per la stanza,
 
 ### Salvataggio
 
-`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori, strumenti, pozioni, orologio, boss sconfitti, e il blocco del personaggio: razza, livello, esperienza, punti, statistiche, altari, stamina, arma impugnata, armi trovate, monete, la destinazione della freccia, il punto in cui si rinasce), un checksum, un bit per stanza (`$A100`), la lista delle pietre del teletrasporto attive (`$A600`) e i bit delle stanze visitate (`$B600`). Il bit di `$A100` vale per tre cose che non stanno mai nella stessa stanza: nelle stanze con uno speciale dal seme vuol dire forziere aperto o pietra usata; senza, con un guardiano, guardiano sconfitto; altrimenti, forziere della fortuna presente. I due piani delle direzioni delle frecce (`$A700`, `$BB00`) stanno nella stessa RAM ma non si salvano: si ricalcolano. La firma è `MZ11`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme, compreso il labirinto del mondo (`$AC00`-`$B5E1`), che sta nella stessa RAM ma non fa parte del salvataggio.
+`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori, strumenti, pozioni, orologio, boss sconfitti, e il blocco del personaggio: razza, livello, esperienza, punti, statistiche, altari, stamina, arma impugnata, armi trovate, monete, incantesimi imparati, la destinazione della freccia, il punto in cui si rinasce), un checksum, un bit per stanza (`$A100`), la lista delle pietre del teletrasporto attive (`$A600`) e i bit delle stanze visitate (`$B600`). Il bit di `$A100` vale per tre cose che non stanno mai nella stessa stanza: nelle stanze con uno speciale dal seme vuol dire forziere aperto o pietra usata; senza, con un guardiano, guardiano sconfitto; altrimenti, forziere della fortuna presente. I due piani delle direzioni delle frecce (`$A700`, `$BB00`) stanno nella stessa RAM ma non si salvano: si ricalcolano. La firma è `MZ12`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme, compreso il labirinto del mondo (`$AC00`-`$B5E1`), che sta nella stessa RAM ma non fa parte del salvataggio.
 
 ### Algoritmo di Eller (schermate e interni dei castelli)
 
@@ -452,6 +472,7 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 - `src/daynight.asm`: orologio, palette, buio e luce, coda di scritture in VRAM
 - `src/items.asm`: strumenti, forzieri, massi, pozioni, pietre sacre, zaino
 - `src/weapons.asm`: armi (tabella, forme del colpo, frecce), armi nei forzieri, monete lasciate dai mostri
+- `src/magic.asm`: incantesimi (lancio, proiettili magici, fulmine, rovi, lupo, passo d'ombra), tomi
 - `src/lights.asm`: lampioni, fuochi, luce fissa di notte
 - `src/plants.asm`: piante animate e stagionali (copia delle tile nel VBlank)
 - `src/tops.asm`: cime delle piante davanti alle tile speciali (tile composte negli slot 120..127)

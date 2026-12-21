@@ -41,6 +41,9 @@ DEF SFX_SELECT EQU 20
 DEF SFX_STONE EQU 21
 DEF SFX_SHOOT EQU 22
 DEF SFX_COIN EQU 23
+DEF SFX_MAGIC EQU 24
+DEF SFX_ZAP EQU 25
+DEF SFX_WOLF EQU 26
 
 SECTION "Music data", ROMX, BANK[2]
 
@@ -818,6 +821,9 @@ SfxTab:
     dw Sfx_stone
     dw Sfx_shoot
     dw Sfx_coin
+    dw Sfx_magic
+    dw Sfx_zap
+    dw Sfx_wolf
 Sfx_sword:
     db $11
     db $02, $81, $22, $80
@@ -952,5 +958,22 @@ Sfx_coin:
     db $20
     db $03, $00, $40, $91, $BE, $87
     db $08, $00, $40, $92, $CE, $87
+    db 0
+Sfx_magic:
+    db $20
+    db $04, $16, $80, $A2, $FA, $86
+    db $08, $15, $80, $93, $7D, $87
+    db 0
+Sfx_zap:
+    db $21
+    db $02, $F1, $10, $80
+    db $02, $A1, $11, $80
+    db $06, $C2, $12, $80
+    db 0
+Sfx_wolf:
+    db $30
+    db $08, $00, $80, $A2, $D6, $86
+    db $0A, $00, $80, $B3, $39, $87
+    db $10, $00, $80, $A5, $21, $87
     db 0
 ; musica: 5734 byte

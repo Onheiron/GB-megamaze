@@ -55,6 +55,16 @@ strHammer:     db "HAMMER", 0
 strBow:        db "BOW", 0
 strLongbow:    db "LONGBOW", 0
 strCrossbow:   db "CROSSBOW", 0
+; magic.asm
+strFireball:   db "FIREBALL", 0
+strIceShard:   db "ICE SHARD", 0
+strShadowWalk: db "SHADOW WALK", 0
+strZap:        db "ZAP", 0
+strLightBall:  db "LIGHT BALL", 0
+strWolf:       db "WOLF GUARDIAN", 0
+strLeech:      db "LEECH THORNS", 0
+strLearned:    db "LEARNED ", 0
+strNotHere:    db "NOT HERE", 0
 
 ; stats.asm
 strLevelUp:    db "LEVEL UP!", 0
