@@ -582,7 +582,7 @@ NavFindGates:
     ld [wNG+1], a
     ld a, l
     ld [wNG], a
-    xor a
+    ld a, 1                     ; (il primo e' solo la partenza)
     ld [wNK], a
 .castle
     xor a
@@ -927,7 +927,7 @@ NavCompute::
     or b
     jr nz, .rev
 .interiors
-    xor a
+    ld a, 1                     ; (il primo e' solo la partenza)
     ld [wNK], a
 .k
     ld a, [wNTC]

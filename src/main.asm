@@ -1689,8 +1689,7 @@ LocalMapAt:
     ld hl, strCastle
     ld de, _SCRN0 + 15 * 32 + 2
     rst RstPrintStr
-    call CastleIndex
-    inc a
+    call CastleIndex            ; (lo 0 e' la partenza: si conta da 1)
     call PutNum2
     call IsCastleClosed
     ld hl, strOpen
@@ -2070,7 +2069,7 @@ WorldMapAt:
     ; castelli (sprite 4..12): pieni quelli conquistati; quello della chiave
     ; e l'ultimo hanno solo la chiave e la stella
     ld hl, wShadowOAM + 16
-    ld de, wCastleG
+    ld de, wCastleG + 2         ; (il primo e' solo la partenza)
 .k
     ld a, [de]
     ld b, a

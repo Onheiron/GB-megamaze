@@ -140,8 +140,8 @@ CandDist:
 CastleAt::
     push de
     push hl
-    ld hl, wCastleG
-    ld d, 0
+    ld hl, wCastleG + 2         ; (il primo e' solo la partenza)
+    ld d, 1
 .l
     ld a, b
     sub [hl]
@@ -170,7 +170,7 @@ CastleAt::
 
 ; Interni e ingressi dei castelli, nei piani di bit del mondo.
 CarveCastles:
-    xor a
+    ld a, 1                     ; (il primo e' solo la partenza)
     ldh [hPK], a
 .k
     ld b, TAG_CASTLE2
@@ -377,6 +377,7 @@ PlaceItemRooms::
     inc [hl]
     jr z, .item                 ; (non succede: dopo ITEMR_TRIES basta)
     ldh a, [hPK]
+    dec a                       ; attorno al castello precedente
     call CastleCenterBC
     ld b, ITEMR_SPAN
     rst RstRandMod
@@ -397,6 +398,7 @@ PlaceItemRooms::
     jr c, .try
 .far
     ldh a, [hPK]
+    dec a
     call CastleCenterBC
     ld a, b
     add d

@@ -1,7 +1,7 @@
 # MEGAMAZE
 
 Gioco per Game Boy (DMG, il primo modello) scritto in assembly SM83 con [RGBDS](https://rgbds.gbdev.io).
-Muovi un omino con la croce direzionale dentro un labirinto di 100×100 schermate generato con l'algoritmo di Eller, fra diavoletti e 10 castelli protetti da nove terreni ostili, ognuno con il suo boss.
+Muovi un omino con la croce direzionale dentro un labirinto di 100×100 schermate generato con l'algoritmo di Eller, fra diavoletti e 9 castelli protetti da nove terreni ostili, ognuno con il suo boss.
 
 ## Compilare
 
@@ -78,13 +78,13 @@ Il codice segue le regole del DMG originale, non solo quelle degli emulatori:
 
 Il gioco si salva da solo a ogni cambio di schermata e quando si apre un forziere. Se c'è un salvataggio, il titolo propone CONTINUE o NEW GAME.
 
-Una nuova partita comincia scegliendo la razza (vedi «Personaggio»). Si parte nel centro del primo castello, che è aperto. Ci sono 10 castelli sparsi nel labirinto. Gli oggetti che servono per attraversare i terreni non stanno nei castelli ma in stanze esterne (vedi «Oggetti dei terreni»); il centro dell'ultimo castello custodisce la stella finale. Il personaggio parte debolissimo: uccidendo i mostri guadagna esperienza e sale di livello (vedi «Personaggio»). I nemici tolgono cuori al contatto secondo tipo e livello della stanza. Persi tutti i cuori, si rinasce davanti all'ultima pietra del teletrasporto toccata (attivandola, o toccandola di nuovo, o arrivandoci col teletrasporto) o, se non se n'è toccata nessuna, nel centro del primo castello; non si perde niente. Il punto in cui si rinasce è salvato.
+Una nuova partita comincia scegliendo la razza (vedi «Personaggio»). Si parte in una stanza normale, al centro di una zona di livello 1 (nessun castello, nessun anello nel labirinto). Ci sono 9 castelli sparsi nel labirinto, numerati da 1 a 9 e tutti chiusi da un terreno. Gli oggetti che servono per attraversare i terreni non stanno nei castelli ma in stanze esterne (vedi «Oggetti dei terreni»); il centro dell'ultimo castello custodisce la stella finale. Il personaggio parte debolissimo: uccidendo i mostri guadagna esperienza e sale di livello (vedi «Personaggio»). I nemici tolgono cuori al contatto secondo tipo e livello della stanza. Persi tutti i cuori, si rinasce davanti all'ultima pietra del teletrasporto toccata (attivandola, o toccandola di nuovo, o arrivandoci col teletrasporto) o, se non se n'è toccata nessuna, nella stanza di partenza; non si perde niente. Il punto in cui si rinasce è salvato.
 
 HUD: `L` e il livello della stanza, `P` e il livello del personaggio (`+` al posto di `P` se ci sono punti da spendere), la barra della stamina, pozioni (se ce ne sono), cuori (anche mezzi, fino a 7 contenitori). La mappa dei dintorni mostra 18×11 stanze; quelle mai visitate sono nella nebbia, quelle di castello sono in bianco (dentro un castello, la scritta OPEN o LOCKED). Le stanze visitate sono un bit per stanza nella RAM della cartuccia (`$B600`). Scorrendo, la finestra si ricalcola in un buffer in RAM a LCD acceso e si copia in VRAM in tre VBlank, quattro righe alla volta. La mappa del mondo mostra tutti i castelli, pieni quelli conquistati, e la stella sull'ultimo. Il resto dipende dalla **percezione** (vedi «Percezione e frecce»).
 
 ### Oggetti dei terreni
 
-`src/castle.asm` (`PlaceItemRooms`). L'oggetto per il terreno del castello k (k = 1..9) sta in una stanza esterna attorno al castello k, scelta dal seme in un quadrato di 25×25 stanze centrato sul castello: fuori da tutti i castelli, ad almeno 3 stanze dal centro, e (per i primi 64 tentativi) di livello k+1, cioè un po' più difficile del castello che apre. La stanza si raggiunge senza oggetti, perché fuori dai castelli il labirinto è un albero connesso e i terreni non chiudono strade. L'oggetto compare (sprite, su una tile di pavimento vicino al centro della stanza) solo quando è il prossimo da prendere: il primo subito, gli altri dopo aver battuto il boss del castello precedente. I boss del primo e del terzo castello danno lanterna e piccone.
+`src/castle.asm` (`PlaceItemRooms`). L'oggetto per il terreno del castello k (k = 1..9) sta in una stanza esterna attorno al castello precedente (per il primo, attorno alla partenza), scelta dal seme in un quadrato di 25×25 stanze centrato lì: fuori da tutti i castelli, ad almeno 3 stanze dal centro (da 3 a 12 per lato), e (per i primi 64 tentativi) di livello k+1, quello del castello che apre. La stanza si raggiunge senza oggetti, perché fuori dai castelli il labirinto è un albero connesso e i terreni non chiudono strade. L'oggetto compare (sprite, su una tile di pavimento vicino al centro della stanza) solo quando è il prossimo da prendere: il primo subito, gli altri dopo aver battuto il boss del castello precedente. I boss del primo e del terzo castello danno lanterna e piccone.
 
 ### Percezione e frecce
 
@@ -106,7 +106,7 @@ Con qualunque percezione, START sulla mappa del mondo sceglie una stanza già vi
 
 ### I nove terreni
 
-`src/terrain.asm`. Ogni castello dal secondo al decimo è protetto da un terreno; l'ordine dei nove terreni è una permutazione che dipende dal seme, e l'oggetto per il terreno del castello k sta in una stanza esterna lì attorno (vedi «Oggetti dei terreni»).
+`src/terrain.asm`. Ogni castello è protetto da un terreno; l'ordine dei nove terreni è una permutazione che dipende dal seme, e l'oggetto per il terreno del castello k sta in una stanza esterna lì attorno (vedi «Oggetti dei terreni»).
 
 | Terreno | Senza l'oggetto | Oggetto |
 |---|---|---|
@@ -182,27 +182,27 @@ Poiché ogni labirinto di Eller è *perfetto* (un albero di copertura), da ogni 
 
 ### Castelli
 
-`src/castle.asm`. Sono 10, ognuno un quadrato di 5×5 stanze (250 stanze in tutto). Le posizioni dipendono solo dal seme, e si scelgono a caso:
-- il primo (la partenza) dovunque;
+`src/castle.asm`. Sono 9, ognuno un quadrato di 5×5 stanze (225 stanze in tutto). Le posizioni dipendono solo dal seme. Nella tabella dei centri (`wCastleG`, 10 voci) la voce 0 è la partenza, che non è un castello: niente buco nel labirinto, niente interno e niente ingressi, quindi attorno non ci sono anelli. Si scelgono a caso:
+- la partenza dovunque;
 - ogni altro fra 28 e 60 passi dal precedente (per i primi 256 tentativi), così il prossimo obiettivo non è né dietro l'angolo né dall'altra parte del mondo;
 - almeno 26 passi da tutti gli altri (per i primi 1024 tentativi; poi basta 16, che è sempre possibile).
 
 Il centro sta fra 3 e 96, quindi attorno a ogni castello c'è sempre almeno un giro di stanze esterne. Non c'è un percorso fisso: per arrivare al prossimo bisogna esplorare il labirinto.
 
-**Connettività.** Un labirinto perfetto ha un solo percorso fra due stanze: chiudere un castello taglierebbe fuori tutto ciò che si raggiunge solo attraversandolo. Per questo in `GenWorld` le stanze dei castelli sono **buchi**: non si uniscono a nessuno e nessuno scende in loro, e l'albero copre solo le 9.750 stanze esterne, connesse anche con tutti i castelli chiusi. L'unico caso delicato è una cella sopra un castello che è l'ultima del suo insieme: non può scendere, quindi si unisce per forza alla cella a destra. La catena finisce sempre alla colonna dopo il castello, che può scendere, perché i castelli sono lontani fra loro.
+**Connettività.** Un labirinto perfetto ha un solo percorso fra due stanze: chiudere un castello taglierebbe fuori tutto ciò che si raggiunge solo attraversandolo. Per questo in `GenWorld` le stanze dei castelli sono **buchi**: non si uniscono a nessuno e nessuno scende in loro, e l'albero copre le 9.775 stanze esterne (partenza compresa), connesse anche con tutti i castelli chiusi. L'unico caso delicato è una cella sopra un castello che è l'ultima del suo insieme: non può scendere, quindi si unisce per forza alla cella a destra. La catena finisce sempre alla colonna dopo il castello, che può scendere, perché i castelli sono lontani fra loro.
 
-Poi `CarveCastles` dà a ogni castello un suo labirinto 5×5 (Eller) e due **ingressi** su due lati diversi, in posizioni casuali ma non negli angoli. Lo stato è solo un contatore (`hKeys`, castelli conquistati): si ha l'oggetto del terreno del castello *k* se `k ≤ hKeys`. `CastleAt` dice in quale castello sta una stanza confrontandola con i 10 centri (20 byte).
+Poi `CarveCastles` dà a ogni castello un suo labirinto 5×5 (Eller) e due **ingressi** su due lati diversi, in posizioni casuali ma non negli angoli. Lo stato è solo un contatore (`hKeys`, castelli conquistati): si ha l'oggetto del terreno del castello *k* se `k ≤ hKeys`. `CastleAt` dice in quale castello sta una stanza confrontandola con i 9 centri (voci 1..9 di `wCastleG`).
 
 ### Livelli
 
-Ogni stanza ha un livello da 1 a 10 (`src/level.asm`). Le stanze del castello k (0..9) hanno livello k + 1. Fuori dai castelli si parte da una media pesata con l'inverso della distanza (interpolazione di Shepard) di 10 ancore, i castelli, su una scala S da 1 a 100 (ancora k: 1 + 11·k):
+Ogni stanza ha un livello da 1 a 10 (`src/level.asm`). Le stanze del castello k (1..9) hanno livello k + 1. Fuori dai castelli si parte da una media pesata con l'inverso della distanza (interpolazione di Shepard) di 10 ancore, la partenza (k = 0) e i castelli, su una scala S da 1 a 100 (ancora k: 1 + 11·k):
 
 - d_j: passi dalla stanza al castello (al suo bordo), almeno 1;
 - e_j = d_j·k_j, con k_j = 128 + 12·j: le ancore basse hanno più forza espansiva;
 - w_j = (4·e1 − e_j) / e_j per le ancore con e_j < 4·e1, dove e1 è il minimo;
 - S = Σw_j·L_j / Σw_j.
 
-Il livello di base è 1 + (S + 4)/11, quindi segue il gradiente fra i castelli. Sopra ci sono le **macchie**: il mondo è diviso in celle di 7×7 stanze, e ogni cella ha, metà delle volte, una macchia in un punto casuale (dal seme, `SeedRng`), con forza 2 o 3. Una macchia alza il livello di forza − distanza (distanza di Chebyshev in stanze, si prende il massimo fra le macchie delle 9 celle vicine), quindi un rilievo a piramide di 3×3 o 5×5 stanze. Non ci sono macchie attorno al primo castello. Il massimo è 10. Fra stanze vicine il livello cambia in media di 0,2, al massimo di 3 (al bordo di una macchia). Il livello di una stanza si calcola quando la si carica.
+Il livello di base è 1 + (S + 4)/11, quindi segue il gradiente fra i castelli. Sopra ci sono le **macchie**: il mondo è diviso in celle di 7×7 stanze, e ogni cella ha, metà delle volte, una macchia in un punto casuale (dal seme, `SeedRng`), con forza 2 o 3. Una macchia alza il livello di forza − distanza (distanza di Chebyshev in stanze, si prende il massimo fra le macchie delle 9 celle vicine), quindi un rilievo a piramide di 3×3 o 5×5 stanze. Non ci sono macchie attorno alla partenza. Il massimo è 10. Fra stanze vicine il livello cambia in media di 0,2, al massimo di 3 (al bordo di una macchia). Il livello di una stanza si calcola quando la si carica.
 
 ### Biomi
 
@@ -304,7 +304,7 @@ Salute 4 volte quella del nemico della stanza (massimo 200 mezzi cuori), armatur
 
 ### Boss
 
-`src/boss.asm`. Stanno nella stanza centrale dei castelli dal secondo al decimo, al posto dell'oggetto (o della stella), che compare quando il boss è sconfitto. Queste stanze sono sempre un'arena senza muri interni. Un boss è 16×16 (quattro sprite) e durante il combattimento l'HUD mostra una barra di 10 cuori al posto di livello e castelli.
+`src/boss.asm`. Stanno nella stanza centrale dei castelli, al posto dell'oggetto (o della stella), che compare quando il boss è sconfitto. Queste stanze sono sempre un'arena senza muri interni. Un boss è 16×16 (quattro sprite) e durante il combattimento l'HUD mostra una barra di 10 cuori al posto di livello e castelli.
 
 Il boss ha il tema del terreno del suo castello, quindi l'ordine dei boss cambia con il seme; la difficoltà invece segue il castello k: salute 20 + 12k mezzi cuori (32..128), danno 1 + 2k/3, armatura k/3, stazza 2 + k/3. Sconfitto dà 20·X(L) di esperienza. Ognuno è una riga di tabella (`BossThTab`): ogni quanti frame si muove, e due abilità con il loro periodo, scelte fra evocare un diavoletto o una melma, sparare verso il giocatore, scattare, sparire e ricomparire lontano o vicino.
 

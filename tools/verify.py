@@ -2,7 +2,7 @@
 dalla ROM (nella RAM della cartuccia), chiama le routine di generazione per
 tutte le 10.000 schermate e controlla che:
 
-- i 10 castelli siano quadrati 5x5 dentro il mondo, lontani fra loro, con il
+- la partenza sia una stanza normale e i 9 castelli siano quadrati 5x5 dentro il mondo, lontani fra loro, con il
   centro nella fascia di distanza dalla partenza prevista;
 - fuori dai castelli il labirinto sia un albero di tutte le stanze esterne
   (connesso anche con tutti i castelli chiusi), ogni castello sia connesso al
@@ -106,6 +106,8 @@ CASTLES = [(M[sym['wCastleG'] + 2 * i], M[sym['wCastleG'] + 2 * i + 1]) for i in
 
 def castle_at(gx, gy):
     for i, (cx, cy) in enumerate(CASTLES):
+        if i == 0:
+            continue            # il primo e' solo la partenza
         if abs(gx - cx) <= 2 and abs(gy - cy) <= 2:
             return i
     return None
@@ -283,8 +285,20 @@ if (M[sym['hGX']], M[sym['hGY']]) != CASTLES[0]:
     errors.append(('partenza fuori dal primo castello', M[sym['hGX']], M[sym['hGY']]))
 print('distanze fra castelli consecutivi:',
       [abs(CASTLES[k][0] - CASTLES[k - 1][0]) + abs(CASTLES[k][1] - CASTLES[k - 1][1]) for k in range(1, 10)])
+# stanze degli oggetti: l'oggetto k a 3..12 stanze dal castello k-1 (o dalla partenza)
+ITEMR = [(M[sym['wItemRm'] + 2 * i], M[sym['wItemRm'] + 2 * i + 1]) for i in range(9)]
+print('stanze degli oggetti:', ITEMR)
+for k, (x, y) in enumerate(ITEMR, 1):
+    cx, cy = CASTLES[k - 1]
+    dx, dy = abs(x - cx), abs(y - cy)
+    if max(dx, dy) > 12 or max(dx, dy) < 3 or castle_at(x, y) is not None:
+        errors.append(('stanza dell\'oggetto', k, x, y))
+print('distanze oggetto - castello precedente:',
+      [abs(x - CASTLES[k][0]) + abs(y - CASTLES[k][1]) for k, (x, y) in enumerate(ITEMR)])
 # interni e cancelli
 for k, (cx, cy) in enumerate(CASTLES):
+    if k == 0:
+        continue
     cells = {p for p, c in castle.items() if c == k}
     if len(cells) != 25:
         errors.append(('castello non 5x5', k, len(cells)))
@@ -452,8 +466,9 @@ try:
     from PIL import ImageDraw
     dr = ImageDraw.Draw(im)   # castelli numerati
     for k, (cx, cy) in enumerate(CASTLES):
-        dr.rectangle(((cx - 2) * 6, (cy - 2) * 6, (cx + 3) * 6 - 1, (cy + 3) * 6 - 1), outline=(255, 255, 255))
-        dr.text(((cx + 3) * 6 + 2, (cy - 2) * 6), str(k + 1), fill=(255, 255, 255))
+        if k:
+            dr.rectangle(((cx - 2) * 6, (cy - 2) * 6, (cx + 3) * 6 - 1, (cy + 3) * 6 - 1), outline=(255, 255, 255))
+        dr.text(((cx + 3) * 6 + 2, (cy - 2) * 6), str(k) if k else 'S', fill=(255, 255, 255))
     im.save(os.path.join(ROOT, 'build', 'levels.png'))
     pal = [(46, 125, 50), (27, 94, 32), (230, 200, 120), (85, 110, 70), (235, 240, 250),
            (130, 120, 110), (200, 90, 140), (60, 30, 30), (120, 200, 230), (170, 160, 140)]

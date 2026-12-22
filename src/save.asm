@@ -76,7 +76,7 @@ SaveFields:
     dw 0
 
 SaveMagic:
-    db "MZ13"
+    db "MZ14"
 
 RamOn:
     ld a, CART_RAM_ON

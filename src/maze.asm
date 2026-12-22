@@ -780,8 +780,8 @@ MarkHolesNext:
     ld [hl+], a
     dec b
     jr nz, .clr
-    ld hl, wCastleG
-    ld b, NUM_CASTLES
+    ld hl, wCastleG + 2         ; (il primo e' solo la partenza)
+    ld b, NUM_CASTLES - 1
 .k
     ld a, [hl+]
     ld c, a                 ; cx
