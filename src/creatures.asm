@@ -636,7 +636,7 @@ MonAct:
 SnailTick:
     call MonDelta
     call FacingMon
-    ret c
+    jr c, SnailShut
     ldh a, [hCAux]
     and a
     ret nz
@@ -660,6 +660,27 @@ SnailTick:
     ld a, SFX_SHOOT
     rst PlaySfx
     and a
+    ret
+
+; Chiocciola che si chiude: se era a meta' passo si assesta sulla tile piu'
+; vicina, cosi' occupa (e sbarra) una tile sola e da quella accanto la spada
+; la raggiunge. -> c
+SnailShut:
+    ldh a, [hCX]
+    add 4
+    and $F8
+    ldh [hCX], a
+    ldh [hCTX], a
+    ldh [hCPX], a
+    ldh a, [hCY]
+    add 4
+    and $F8
+    ldh [hCY], a
+    ldh [hCTY], a
+    ldh [hCPY], a
+    xor a
+    ldh [hCAcc], a
+    scf
     ret
 
 ; Palla chiodata arrivata su una tile: in carica va avanti finche' puo'

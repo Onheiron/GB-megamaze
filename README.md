@@ -257,7 +257,7 @@ Poi, per i nuovi, `PickNew` (`NewSpawnTab`) prova in ordine queste righe: se bio
 
 | Nemico | Dove | Quando | Dal livello | Probabilità | Comportamento |
 |---|---|---|---|---|---|
-| **Chiocciola** | foresta, palude, funghi | di giorno; doppia in primavera e autunno | 1 | 20% | lentissima, armatura alta, l'omino non ci passa attraverso. Se l'omino la guarda (cono di 90° davanti a lui) si chiude, si ferma e non morde; se si gira e lei è entro 4 tile gli sputa acido, che passa la difesa |
+| **Chiocciola** | foresta, palude, funghi | di giorno; doppia in primavera e autunno | 1 | 20% | lentissima, armatura alta, l'omino non ci passa attraverso. Se l'omino la guarda (cono di 90° davanti a lui) si chiude, si ferma (se era a metà passo si assesta sulla tile più vicina, così da quella accanto la spada la raggiunge) e non morde; se si gira e lei è entro 4 tile gli sputa acido, che passa la difesa |
 | **Scorpione** | deserto, vulcano | sempre; doppia d'estate | 2 | 23% | la puntura dà veleno, debolezza o nausea |
 | **Ragno** | foresta, pineta, funghi | di notte; doppia d'autunno | 2 | 27% | come lo scorpione, più veloce e meno forte; la puntura dà frenesia, cecità o confusione |
 | **Palla chiodata** | neve, rocce, cristalli, rovine e castelli | sempre | 3 | 18% | rotola piano; allineata con l'omino (stessa riga o colonna, entro 10 tile, senza muri in mezzo) carica velocissima fino al muro, passandogli attraverso; contro il muro resta stordita per ~1,7 s, ferma e innocua |
