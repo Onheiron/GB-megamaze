@@ -513,7 +513,7 @@ Title:
     xor a
     ldh [rSCX], a
     ldh [rSCY], a
-    call LoadTitleLogo          ; righe 1..10 (gfx.asm)
+    call LoadTitleLogo          ; righe 0..11 (gfx.asm)
     ld hl, strSub1
     ld de, _SCRN0 + 12 * 32 + 3
     rst RstPrintStr

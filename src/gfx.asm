@@ -194,26 +194,48 @@ LoadHighTiles:
     call Copy1bppInv
     jp Bank1
 
-; Logo del titolo (src/title.inc) nelle righe 1.. dello schermo: tile dalla
-; 128 (salvo la 215, vuota) e, se non bastano, dalla 94 (libere nel set
-; testo). LCD spento. Uscendo dal titolo LoadHighTiles e LoadTextTiles
-; rimettono biomi, font invertito e segnalini delle mappe.
+; Logo del titolo (src/title.inc) dalla riga 0 dello schermo, nei posti
+; liberi del titolo (TitleRuns). LCD spento. Uscendo dal titolo
+; LoadHighTiles e LoadTextTiles rimettono biomi, font invertito e mappe.
 LoadTitleLogo:
     call Bank3
-    ld hl, TitleGfx
-    ld de, _VRAM + $800
-    ld bc, (215 - 128) * 16
-    call Memcpy
-    ld de, _VRAM + $800 + (216 - 128) * 16  ; la 215 resta vuota
-    ld bc, (TITLE_NA - (215 - 128)) * 16
-    call Memcpy
-    IF TITLE_NB > 0
-    ld de, _BGLO + 94 * 16
-    ld bc, TITLE_NB * 16
-    call Memcpy
-    ENDC
+    ld hl, TitleRuns
+    ld de, TitleGfx
+.run
+    ld a, [hl+]                 ; prima tile (0 = fine)
+    and a
+    jr z, .map
+    ld c, [hl]                  ; quante
+    inc hl
+    push hl
+    ld l, a                     ; indirizzo: $9000 + t*16 (t < 128), $8000 + t*16
+    ld h, 0
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    bit 7, a
+    ld a, HIGH(_VRAM)
+    jr nz, .hi
+    ld a, HIGH(_BGLO)
+.hi
+    add h
+    ld h, a
+.tile
+    REPT 16
+    ld a, [de]
+    ld [hl+], a
+    inc de
+    ENDR
+    dec c
+    jr nz, .tile
+    pop hl
+    jr .run
+.map
+    ld h, d
+    ld l, e
     ASSERT TitleGfx.end == TitleMap
-    ld de, _SCRN0 + 32
+    ld de, _SCRN0
     ld b, TITLE_H
 .row
     ld c, 20
