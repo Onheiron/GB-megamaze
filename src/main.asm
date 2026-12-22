@@ -514,9 +514,6 @@ Title:
     ldh [rSCX], a
     ldh [rSCY], a
     call LoadTitleLogo          ; righe 0..11 (gfx.asm)
-    ld hl, strSub1
-    ld de, _SCRN0 + 12 * 32 + 3
-    rst RstPrintStr
     xor a
     ld [wMenu], a
     call CheckSave
