@@ -569,6 +569,11 @@ StepPixels::
     jr nz, .v
     ld a, [wWalkV]
     ld b, a
+    ld a, [wAfl + AF_SLOW]       ; ghiaccio del mago: meta' passo
+    and a
+    jr z, .ns
+    srl b
+.ns
     ld a, [wRun]
     and a
     ld a, b
@@ -868,7 +873,7 @@ SwordDamage::
     xor a
 .arm
     ld b, a                     ; armatura che resta
-    ld a, [wAtk]
+    call AtkNow                 ; (dimezzato dalla debolezza)
     sub b
     jr z, .one
     ret nc

@@ -17,6 +17,18 @@ INCLUDE "enemies.inc"
 DEF PROJ_N   EQU 2
 DEF PROJ_OAM EQU 7
 DEF PROJ_SPD EQU 2
+DEF PROJ_SIZE EQU 8             ; tipo, x, y, dx, dy, vita, danno, effetto
+; tipi di proiettile (0 = slot vuoto)
+DEF PJ_BONE  EQU 1              ; osso o proiettile del boss (wProjTile)
+DEF PJ_ACID  EQU 2
+DEF PJ_FIRE  EQU 3
+DEF PJ_ICE   EQU 4
+DEF PJ_CURSE EQU 5
+DEF PJ_BREW  EQU 6
+; effetto: 0 niente, 1 + FX_* stato alterato, PFX_WARP teletrasporto;
+; PFX_PIERCE: il danno passa la difesa
+DEF PFX_WARP   EQU $40
+DEF PFX_PIERCE EQU $80
 
 SECTION "Enemy code", ROMX, BANK[1]
 
@@ -49,7 +61,7 @@ ClampPix:
 ; Pipistrello: se sente il giocatore (entro l'aggro, in linea d'aria) un
 ; punto vicino a lui, altrimenti un punto a caso della stanza
 BatTarget:
-    ld a, MT_BAT
+    ldh a, [hCType]              ; (anche il vampiro)
     call MonStatPtr
     ld a, MS_AGG
     rst AddAToHL
@@ -333,15 +345,8 @@ SlimeSplit:
     jp MonSwordCheck.knock
 
 ; Tipo del mostro che compare in (hCX, hCY) -> a
+; (lascia in hMtmp il bioma, per PickNew)
 PickType:
-    ldh a, [hPhase]
-    cp PH_NIGHT
-    jr nz, .day
-    rst RstRand
-    cp 90
-    ld a, MT_BAT
-    ret c
-.day
     ; bioma della tile
     ldh a, [hCY]
     and $F8
@@ -367,6 +372,14 @@ PickType:
     ldh a, [hMtmp]
 .castle
     ldh [hMtmp], a
+    ldh a, [hPhase]
+    cp PH_NIGHT
+    jr nz, .day
+    rst RstRand
+    cp 90
+    ld a, MT_BAT
+    ret c
+.day
     rst RstRand
     ld b, a
     ldh a, [hMtmp]
@@ -418,11 +431,11 @@ PickType:
     ret
 
 ; -----------------------------------------------------------------------------
-; Ossi
+; Proiettili dei nemici: ossi, acido, incantesimi, pozioni
 ; -----------------------------------------------------------------------------
 ClearProj:
     ld hl, wProj
-    ld bc, PROJ_N * 5
+    ld bc, PROJ_N * PROJ_SIZE
     xor a
     call Memset
     xor a
@@ -430,20 +443,34 @@ ClearProj:
     ld [wShadowOAM + PROJ_OAM * 4 + 4], a
     ret
 
-; b, c = posizione, d, e = velocita' -> carry se non c'e' posto
+; b, c = posizione, d, e = velocita' -> carry se non c'e' posto. Osso (o
+; proiettile del boss): danno wProjDmg, vola finche' non sbatte.
 SpawnProj:
+    xor a
+    ld [wPkFx], a
+    ld [wPkLife], a
+    ld a, [wProjDmg]
+    ld [wPkDmg], a
+    ld a, PJ_BONE
+    ; fall-through
+; a = tipo (PJ_*), come SpawnProj; danno, effetto e vita (frame, 0 = finche'
+; non sbatte) da wPkDmg, wPkFx, wPkLife
+SpawnProjK:
+    push af
     ld hl, wProj
     ld a, [hl]
     and a
     jr z, .free
-    ld hl, wProj + 5
+    ld hl, wProj + PROJ_SIZE
     ld a, [hl]
     and a
+    jr z, .free
+    pop af
     scf
-    ret nz
+    ret
 .free
-    ld [hl], 1
-    inc hl
+    pop af
+    ld [hl+], a
     ld [hl], b
     inc hl
     ld [hl], c
@@ -451,6 +478,13 @@ SpawnProj:
     ld [hl], d
     inc hl
     ld [hl], e
+    inc hl
+    ld a, [wPkLife]
+    ld [hl+], a
+    ld a, [wPkDmg]
+    ld [hl+], a
+    ld a, [wPkFx]
+    ld [hl], a
     and a
     ret
 
@@ -459,10 +493,10 @@ UpdateProj:
     ld [wProjI], a
 .loop
     ld a, [wProjI]
-    ld b, a
     add a
     add a
-    add b                       ; * 5
+    add a                       ; * PROJ_SIZE
+    ASSERT PROJ_SIZE == 8
     ld hl, wProj
     rst AddAToHL
     ld a, [hl]
@@ -475,6 +509,7 @@ UpdateProj:
     and a
     jr z, .hide
     ; disegno: gira specchiandolo
+    ld e, a                     ; tipo
     inc hl
     ld b, [hl]
     inc hl
@@ -486,7 +521,17 @@ UpdateProj:
     ld a, b
     add 8 + 4
     ld [hl+], a
+    ld a, e
+    dec a
     ld a, [wProjTile]
+    jr z, .t
+    push hl
+    ld hl, ProjTiles - 2
+    ld a, e
+    rst AddAToHL
+    ld a, [hl]
+    pop hl
+.t
     ld [hl+], a
     ldh a, [hFrame]
     and %00001100
@@ -505,7 +550,7 @@ UpdateProj:
     cp PROJ_N
     jr nz, .loop
     ret
-; -> hl = sprite OAM dell'osso wProjI
+; -> hl = sprite OAM del proiettile wProjI
 .oam
     ld a, [wProjI]
     add PROJ_OAM
@@ -513,7 +558,7 @@ UpdateProj:
     add a
     ld hl, wShadowOAM
     jp AddAToHL
-; hl = osso: lo muove e controlla gli urti
+; hl = proiettile: lo muove e controlla gli urti
 .step
     push hl
     inc hl
@@ -533,6 +578,17 @@ UpdateProj:
     ld [hl], b
     inc hl
     ld [hl], c
+    inc hl
+    inc hl
+    inc hl                      ; vita: a zero (se contata) si rompe
+    ld a, [hl]
+    and a
+    jr z, .alive
+    dec [hl]
+    jr nz, .alive
+    pop hl
+    jr .kill
+.alive
     pop hl
     ; fuori dalla stanza?
     ld a, b
@@ -591,13 +647,18 @@ UpdateProj:
     and a
     jr nz, .kill
     push hl
-    ld a, [wProjDmg]
-    call HurtBy
+    call ProjHitPlayer          ; creatures.asm
     pop hl
 .kill
     ld [hl], 0
     ret
 
+ProjTiles:                      ; da PJ_ACID
+    db T_ACID, T_FIREBALL + 1, T_SHARD, T_CURSE, T_BREW
+
 SECTION "Enemy vars", WRAM0
-wProj:   ds PROJ_N * 5          ; stato, x, y, dx, dy
+wProj:   ds PROJ_N * PROJ_SIZE
+wPkDmg:  ds 1                   ; per SpawnProjK
+wPkFx:   ds 1
+wPkLife: ds 1
 wProjI:  ds 1

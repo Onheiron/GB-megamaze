@@ -36,6 +36,7 @@ Ogni pixel prende il colore più vicino, quindi una leggera sfumatura dell'edito
 | `magia/` | 8×8, sprite | `palla_di_fuoco` (3 misure: cresce volando), `scheggia_orizzontale`, `scheggia_verticale`, `rovi`, `tomo`; con 2 fotogrammi: `sfera_di_luce`, `scintilla` (del fulmine), `lupo` |
 | `magia/icone/` | 8×8, sprite | icona di ogni incantesimo nello zaino: `palla_di_fuoco`, `scheggia_di_ghiaccio`, `passo_d_ombra`, `fulmine`, `sfera_di_luce`, `lupo`, `rovi_sanguisuga` |
 | `nemici/` | 8×8 o 8×10, sprite | 2 fotogrammi: `pipistrello`, `melma`, `melmina`, `scheletro` (8×10); 1: `osso`, `scudo` (del cavaliere) |
+| `nemici/` (nuovi) | 8×8, sprite | 2 fotogrammi: `chiocciola`, `palla_chiodata`, `scorpione`, `ragno`, `mago`, `strega`, `vampiro` (in volo), `vampiro_uomo`; 1: `chiocciola_chiusa`, `acido`, `maledizione` (incantesimi), `pozione_nemica`. Vanno nelle tile sprite 128.. (fino a 32), che in gioco sono libere: le stesse tile di sfondo servono solo ai segnalini delle mappe, e `LoadGameTiles` le ricarica tornando al gioco. Per ora sono segnaposto da ridisegnare |
 | `guardiani/` | 16×16, sprite, 2 fotogrammi | `diavolo`, `pipistrello`, `melma`, `scheletro` |
 | `boss/` | 16×16, sprite, 4 fotogrammi | `kraken` (acqua), `demone` (lava), `golem` (ghiaccio), `arpia` (voragine), `verme` (sabbia), `cavaliere` (fulmini), `ombra`, `albero` (rovi), `rospo` (palude); ognuno con `<boss>_proiettile`, 8×8 |
 | `oggetti/` | 8×8, sprite | `pinne`, `trampoli`, `ramponi`, `palloncino`, `occhiali`, `stivali`, `effige`, `machete`, `maschera` |
@@ -227,6 +228,18 @@ Ogni tipo di nemico ha le sue statistiche, che crescono con il livello L della s
 | stazza | l/3 | 0 | 1 + l/3 | 1 + l/3 |
 | esperienza | 2·X(L) | X(L) | X(L) | 3·X(L) |
 
+I nuovi (`src/creatures.asm`):
+
+| | chiocciola | palla chiodata | scorpione | ragno | mago | strega | vampiro |
+|---|---|---|---|---|---|---|---|
+| salute | 4 + 3l | 3 + 2l | 3 + 2l | 2 + l | 3 + 2l | 4 + 2l | 3 + 2l |
+| armatura | 3 + l/3 | 2 + l/3 | 1 + l/3 | l/3 | l/3 | l/3 | 1 + l/3 |
+| danno | 1 + 3l/4 | 1 + 3l/4 | 1 + l/2 | 1 + l/4 | 1 + l/2 | 1 + l/2 | 1 + 3l/4 |
+| velocità | 5 + L | 8 + L (carica 144) | 16 + 2L | 24 + 3L | 14 + L | 12 + L | 22 + 3L |
+| aggressività (tile) | 5 + L | 7 + L | 5 + L | 6 + L | 8 + L | 6 + L | 5 + L |
+| stazza | 3 + l/3 | 2 + l/3 | 1 + l/3 | l/3 | 1 + l/3 | 1 + l/3 | 0 |
+| esperienza | 3·X(L) | 3·X(L) | 3·X(L) | 2·X(L) | 4·X(L) | 4·X(L) | 4·X(L) |
+
 X(L) = L(L+1)/2. Fra un morso e l'altro passano 50 − 3L frame, lo scheletro lancia un osso ogni 118 − 8L frame. Quanti: 1 + (L≥4) + (L≥7), +1 nei castelli, +1 di notte. A livello 10 un diavoletto ha 20 di salute e toglie 3 cuori e mezzo: con il personaggio a livello 1 la stanza non si sopravvive.
 
 **Intelligenza** (`src/ai.asm`): una mappa delle distanze dal giocatore (BFS sulle tile di pavimento) si ricalcola a pezzi, 16 tile per frame, in due buffer che si alternano, solo quando l'omino cambia tile. I buffer sono quelli che servono solo durante la generazione della stanza, quindi non costano RAM. Arrivato su una tile, un nemico entro la sua aggressività (in passi veri, non in linea d'aria) scende lungo la mappa verso il giocatore, aggirando i muri; fuori portata vaga, e se è vicino in linea d'aria a volte prova la via diretta. Il pipistrello punta l'omino solo se è entro la sua portata, altrimenti vola verso punti a caso.
@@ -239,6 +252,33 @@ Il tipo si sceglie quando il nemico compare, dal bioma della sua tile (`src/enem
 | **Pipistrello** | di notte ovunque (35%), vulcano | vola in diagonale sopra muri e acqua, verso l'omino se è vicino; fragile e senza stazza |
 | **Melma** | palude e funghi (50%), raro altrove | va a salti: sceglie la tile dopo, si prepara ferma e schiacciata, poi balza di una tile in 8 frame (1 px a frame) con un piccolo arco; la pausa è tale che la velocità media resti quella della tabella (circa mezzo secondo al livello 1, che si accorcia col livello), e la piccola si ferma un quarto in meno. Colpita mentre si prepara, la spinta la porta via subito. La grande, colpita a morte, si divide in due piccole |
 | **Scheletro** | rocce, cristalli, rovine e castelli, dal livello 2 | allineato con l'omino (stessa riga o colonna, entro 9 tile) si ferma e lancia un osso. L'osso vola sopra acqua e lava, si ferma sui muri, e la spada lo rompe |
+
+Poi, per i nuovi, `PickNew` (`NewSpawnTab`) prova in ordine queste righe: se bioma, ora e livello vanno bene compare quel nemico con la probabilità indicata (doppia nelle stagioni indicate), altrimenti resta quello di prima.
+
+| Nemico | Dove | Quando | Dal livello | Probabilità | Comportamento |
+|---|---|---|---|---|---|
+| **Chiocciola** | foresta, palude, funghi | di giorno; doppia in primavera e autunno | 1 | 20% | lentissima, armatura alta, l'omino non ci passa attraverso. Se l'omino la guarda (cono di 90° davanti a lui) si chiude, si ferma e non morde; se si gira e lei è entro 4 tile gli sputa acido, che passa la difesa |
+| **Scorpione** | deserto, vulcano | sempre; doppia d'estate | 2 | 23% | la puntura dà veleno, debolezza o nausea |
+| **Ragno** | foresta, pineta, funghi | di notte; doppia d'autunno | 2 | 27% | come lo scorpione, più veloce e meno forte; la puntura dà frenesia, cecità o confusione |
+| **Palla chiodata** | neve, rocce, cristalli, rovine e castelli | sempre | 3 | 18% | rotola piano; allineata con l'omino (stessa riga o colonna, entro 10 tile, senza muri in mezzo) carica velocissima fino al muro, passandogli attraverso; contro il muro resta stordita per ~1,7 s, ferma e innocua |
+| **Strega** | pineta, palude, funghi | di notte; doppia d'autunno | 3 | 21% | da vicino (5 tile) lancia pozioni che si rompono dopo ~5 tile: nausea, debolezza, frenesia, veleno o silenzio. Ferita, a volte beve e recupera metà della salute |
+| **Vampiro** | neve, rocce, rovine e castelli | di notte; doppia in autunno e inverno | 3 | 23% | vola come il pipistrello; entro 3 tile dall'omino diventa uomo, gli va addosso e recupera metà del danno che infligge |
+| **Mago** | cristalli, rovine e castelli | sempre | 4 | 16% | si teletrasporta su una tile a caso lontana dall'omino e, se l'omino è entro 9 tile, lancia un incantesimo: palla di fuoco, scheggia di ghiaccio (rallenta), silenzio, confusione, cecità o teletrasporto (l'omino finisce su una tile della stanza che raggiungerebbe a piedi) |
+
+Acido, incantesimi e pozioni sono proiettili come l'osso (`SpawnProjK` in `src/enemies.asm`, 8 byte: tipo, posizione, velocità, vita, danno, effetto): vanno verso l'omino in 8 direzioni, si fermano sui muri e la spada li rompe.
+
+**Stati alterati** (`wAfl`, secondi): compare il nome nell'HUD e, finché dura, l'iniziale nell'ultima colonna. Ricevuto di nuovo riparte da capo; si azzerano morendo.
+
+| Stato | HUD | Durata | Effetto |
+|---|---|---|---|
+| frenesia (HASTE) | H | 10 s | si corre sempre, pagando la stamina |
+| debolezza (FEEBLE) | F | 12 s | attacco della spada dimezzato (almeno 1) |
+| veleno (POISONED) | P | 12 s | mezzo cuore ogni 3 s, ma non uccide: lascia almeno mezzo cuore |
+| cecità (BLINDED) | B | 10 s | la stanza è buia come di notte (`DarkFlag`) |
+| silenzio (MUTED) | M | 12 s | niente incantesimi |
+| nausea (NAUSEA) | N | 15 s | niente pozioni |
+| confusione (CONFUSED) | C | 15 s | le mappe sono tutte nebbia, senza segnalini |
+| lentezza (SLUGGISH) | S | 5 s | (scheggia del mago) passo dimezzato |
 
 Compaiono uno dopo l'altro lontano dal giocatore, e ricompaiono qualche secondo dopo essere stati sconfitti. Di notte di diavoletti, melme e pipistrelli si vedono solo gli occhi.
 

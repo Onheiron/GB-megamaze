@@ -114,6 +114,9 @@ SpellName::
 ; Lancio (AttackStart, arma = incantesimo): nz se e' partito. La stamina
 ; si paga solo se parte.
 CastSpell::
+    ld a, [wAfl + AF_MUTE]       ; silenzio (creatures.asm)
+    and a
+    jr nz, .mute
     ld a, [wWCost]
     ld b, a
     ld a, [wStamina]
@@ -137,6 +140,9 @@ CastSpell::
     call DrawStaHUD
     or 1
     ret
+.mute
+    ld a, SFX_BLIP
+    rst PlaySfx
 .no
     xor a
     ret

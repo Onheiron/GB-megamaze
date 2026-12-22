@@ -352,6 +352,10 @@ LoadGameTiles:
     ld de, _BGLO + T_GAME_B * 16
     ld bc, GameTilesB.end - GameTilesB
     call Memcpy
+    ld hl, EnemyGfx3            ; i nemici nuovi (tile sprite 128..)
+    ld de, _VRAM + T_SNAIL * 16
+    ld bc, EnemyGfx3.end - EnemyGfx3
+    call Memcpy
     ld hl, WaterBase
     ld de, _BGLO + T_WATER * 16
     ld b, 3                     ; riva nera

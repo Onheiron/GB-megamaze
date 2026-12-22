@@ -31,7 +31,18 @@ DEF MT_BAT   EQU 1          ; vola sopra muri e acqua, in diagonale
 DEF MT_SLIME EQU 2          ; lenta; la grande colpita a morte si divide in due
 DEF MT_SKEL  EQU 3          ; allineato col giocatore si ferma e lancia un osso
 DEF SKEL_MIN_LEVEL EQU 2
-DEF NUM_MT   EQU 4
+; i nuovi (creatures.asm)
+DEF MT_SNAIL  EQU 4         ; lentissima; guardata si chiude, girati sputa acido
+DEF MT_SPIKE  EQU 5         ; rotola; allineata carica fino al muro, poi stordita
+DEF MT_SCORP  EQU 6         ; la puntura da' uno stato alterato
+DEF MT_SPIDER EQU 7         ; come lo scorpione, piu' veloce e piu' debole
+DEF MT_MAGE   EQU 8         ; si teletrasporta e lancia incantesimi
+DEF MT_WITCH  EQU 9         ; lancia pozioni da vicino, si cura bevendo
+DEF MT_VAMP   EQU 10        ; vola come il pipistrello; vicino diventa uomo e morde
+DEF NUM_MT   EQU 11
+; per tipo (MonFlags)
+DEF MFB_FLY  EQU 0          ; vola (sopra muri, acqua e alberi)
+DEF MFB_AUX  EQU 1          ; hCAux e' un conto alla rovescia (pausa fra i lanci)
 
 ; statistiche per tipo nella stanza (wMS)
 DEF MS_HP    EQU 0          ; salute (la melma grande; la piccola ne ha meta')
@@ -57,10 +68,12 @@ wMonMax:    ds 1
 wMdx:       ds 1
 wMdy:       ds 1
 ; giocatore
-wMS::       ds NUM_MT * MS_SIZE
 wProjDmg::  ds 1                ; danno di ossi e proiettili
 wSkelCD:    ds 1                ; frame fra due lanci dello scheletro
 wDead::     ds 1
+
+SECTION "Monster stats", WRAMX
+wMS::       ds NUM_MT * MS_SIZE
 
 SECTION "Monster code", ROMX, BANK[1]
 
@@ -180,7 +193,8 @@ HurtPlayer:
     ld a, d
     call SetKnock
     pop af
-    ; fall-through
+    call HurtBy
+    jp BiteFx                   ; veleni, vampiro (creatures.asm)
 ; a = mezzi cuori tolti, meno la difesa (almeno uno); a zero segnala la
 ; morte (gestita dal loop di gioco)
 HurtBy:
@@ -195,6 +209,7 @@ HurtBy:
     ld a, 1
 .dmg
     ld b, a
+    ld [wLastDmg], a
     ld a, INVULN_TIME
     ldh [hInvuln], a
     ldh a, [hHearts]
@@ -265,14 +280,21 @@ SetupMonsters:
 ; stazza base, esperienza base. Con l = L - 1 (0..9):
 ;   salute = hp + hpG * l        armatura = arm + l / 3
 ;   danno  = 1 + dmgG * l / 4    velocita' = spd + spdG * L
-;   aggro  = agg + L             stazza = mass + l / 3 (i pipistrelli 0)
+;   aggro  = agg + L             stazza = mass + l / 3 ($80: sempre 0)
 ;   XP     = xp * L(L+1)/2       pausa fra i morsi = 50 - 3L
 MonTypeTab:
     ;  hp hpG arm dmgG spd spdG agg mass xp
     db 2, 2,  0,  3,   20, 3,   5,  0,   2     ; diavoletto
-    db 1, 1,  0,  2,   22, 3,   4,  0,   1     ; pipistrello
+    db 1, 1,  0,  2,   22, 3,   4,  $80, 1     ; pipistrello
     db 3, 2,  0,  2,   12, 2,   3,  1,   1     ; melma
     db 2, 2,  1,  2,   16, 2,   6,  1,   3     ; scheletro
+    db 4, 3,  3,  3,   5,  1,   5,  3,   3     ; chiocciola
+    db 3, 2,  2,  3,   8,  1,   7,  2,   3     ; palla chiodata
+    db 3, 2,  1,  2,   16, 2,   5,  1,   3     ; scorpione
+    db 2, 1,  0,  1,   24, 3,   6,  0,   2     ; ragno
+    db 3, 2,  0,  2,   14, 1,   8,  1,   4     ; mago
+    db 4, 2,  0,  2,   12, 1,   6,  1,   4     ; strega
+    db 3, 2,  1,  3,   22, 3,   5,  $80, 4     ; vampiro
 DEF MTT_SIZE EQU 9
 
 ; a = tipo -> hl = sua riga di wMS. Preserva bc, de.
@@ -363,14 +385,16 @@ MonStats:
     inc hl
     ld [de], a                  ; MS_AGG
     inc de
-    ld a, c
-    cp NUM_MT - MT_BAT
+    ld a, [hl+]
+    bit 7, a
+    jr z, .massG
+    xor a                       ; chi vola non ha stazza
+    jr .mass
+.massG
+    ld b, a
     ld a, [wTmp3]
-    jr nz, .mass
-    xor a                       ; i pipistrelli non hanno stazza
+    add b
 .mass
-    add [hl]
-    inc hl
     ld [de], a                  ; MS_MASS
     inc de
     ; XP
@@ -507,15 +531,14 @@ UpdateMonster:
     dec a
     ldh [hCCool], a
 .noCool
-    ldh a, [hCAux]               ; attesa del lancio (scheletro)
+    ldh a, [hCType]              ; attesa del lancio (scheletro, ...)
+    call MonFlag
+    bit MFB_AUX, a
+    jr z, .noAux
+    ldh a, [hCAux]
     and a
     jr z, .noAux
-    ld b, a
-    ldh a, [hCType]
-    cp MT_SKEL
-    jr nz, .noAux
-    dec b
-    ld a, b
+    dec a
     ldh [hCAux], a
 .noAux
     ldh a, [hCTimer]             ; fermo (scheletro che lancia)
@@ -526,9 +549,18 @@ UpdateMonster:
     jr .checks
 .free
     ldh a, [hCType]
-    cp MT_BAT
-    jr nz, .walker
+    cp MT_SNAIL
+    jr nz, .notSnail
+    call SnailTick              ; c: guardata, chiusa e ferma
+    jr c, .checks
+.notSnail
+    ldh a, [hCType]
+    call MonFlag
+    bit MFB_FLY, a
+    jr z, .walker
     call MonMove
+    call VampNear               ; c: vampiro vicino, punta dritto all'omino
+    jr c, .checks
     call AtTarget
     jr nz, .checks
     call MonBaseSpd
@@ -555,13 +587,13 @@ UpdateMonster:
     xor a
     ldh [hCKnock], a
 .noKnock
+    call SpikeStep              ; nc: palla in carica (o appena schiantata)
+    jr nc, .checks
     call MonBaseSpd
     ldh a, [hCStun]
     and a
     jr nz, .checks
-    ldh a, [hCType]
-    cp MT_SKEL
-    call z, SkelThrow           ; nc: ha lanciato (resta fermo)
+    call MonAct                 ; nc: ha lanciato, caricato... (creatures.asm)
     call c, MonChooseDir
     ldh a, [hCType]
     cp MT_SLIME
@@ -577,6 +609,8 @@ UpdateMonster:
     ret nz
     ldh a, [hCCool]
     and a
+    ret nz
+    call NoBite                 ; nz: palla stordita, chiocciola chiusa
     ret nz
     ldh a, [hCX]
     ld b, a
@@ -961,8 +995,9 @@ MonSwordCheck:
     ldh [hCTimer], a
 .notSlime
     ldh a, [hCType]
-    cp MT_BAT
-    jp z, BatKnock
+    call MonFlag
+    bit MFB_FLY, a
+    jp nz, BatKnock
     ldh a, [hCX]
     ld b, a
     ldh a, [hCTX]
@@ -1077,6 +1112,7 @@ MonSpawn:
     ld a, SPAWN_COOL
     ldh [hCCool], a
     call PickType
+    call PickNew                ; i nuovi, per bioma e ora (creatures.asm)
     ldh [hCType], a
     add SFX_CRY_DEVIL           ; il verso del mostro (MT_* nello stesso ordine)
     rst PlaySfx
@@ -1148,6 +1184,7 @@ DrawMonster:
     inc b
     inc b
 .notSmall
+    call MonTileFix             ; chiocciola chiusa, vampiro uomo, ...
     pop hl
 .tile
     call SlimeArc               ; c = quanto e' sollevata (enemies.asm)
@@ -1161,9 +1198,12 @@ DrawMonster:
     ld a, b
     ld [hl+], a
     ldh a, [hCType]
-    cp MT_BAT
-    ld a, 0                     ; i pipistrelli volano sopra
-    jr z, .attr
+    push hl
+    call MonFlag
+    pop hl
+    rrca                        ; MFB_FLY
+    ld a, 0                     ; chi vola sta sopra
+    jr c, .attr
     push bc
     ldh a, [hCX]
     ld b, a
@@ -1183,3 +1223,22 @@ MonTileTab:
     db 4, T_BAT
     db 16, T_SLIME
     db 8, T_SKEL
+    db 16, T_SNAIL
+    db 8, T_SPIKE
+    db 8, T_SCORP
+    db 4, T_SPIDER
+    db 16, T_MAGE
+    db 16, T_WITCH
+    db 4, T_VAMP
+    ASSERT @ - MonTileTab == NUM_MT * 2
+
+; a = tipo -> a = MonFlags. Usa hl.
+MonFlag:
+    ld hl, MonFlags
+    rst AddAToHL
+    ld a, [hl]
+    ret
+MonFlags:
+    db 0, 1 << MFB_FLY, 0, 1 << MFB_AUX
+    db 1 << MFB_AUX, 0, 0, 0, 1 << MFB_AUX, 1 << MFB_AUX, 1 << MFB_FLY
+    ASSERT @ - MonFlags == NUM_MT

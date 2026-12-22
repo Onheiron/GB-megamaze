@@ -745,6 +745,9 @@ ShowBackpack::
     ldh a, [hPotions]
     and a
     jr z, .loop
+    ld a, [wAfl + AF_NAUSEA]     ; nausea: non si beve
+    and a
+    jr nz, .nope
     ldh a, [hMaxHP]
     ld b, a
     ldh a, [hHearts]
@@ -757,6 +760,10 @@ ShowBackpack::
     ld a, SFX_DRINK
     rst PlaySfx
     call .potions               ; siamo ancora nel VBlank: 2 tile
+    jr .loop
+.nope
+    ld a, SFX_BLIP
+    rst PlaySfx
     jr .loop
 .potions
     ld de, _SCRN0 + 14 * 32 + 14

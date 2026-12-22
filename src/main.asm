@@ -60,6 +60,7 @@ INCLUDE "magic.asm"
 INCLUDE "weapons.asm"
 INCLUDE "lights.asm"
 INCLUDE "enemies.asm"
+INCLUDE "creatures.asm"
 INCLUDE "boss.asm"
 INCLUDE "tele.asm"
 INCLUDE "nav.asm"
@@ -638,6 +639,8 @@ EnterGame:
     ldh [hSlideB], a
     ldh [hSlideC], a
     ld [wKnockN], a
+    call FxClear
+    xor a
     ld [wKnockMv], a
     ld [wSwordCool], a
     ld [wMoveAcc], a
@@ -704,6 +707,7 @@ GameLoop:
     bit PADB_A, a
     call nz, PressA
     call TickToast
+    call FxTick             ; stati alterati (creatures.asm)
     call NavTick
     call NavArrow
     call StaminaTick
@@ -780,6 +784,8 @@ GameLoop:
     ; cuori finiti: si ricomincia dall'ingresso della schermata
     xor a
     ld [wDead], a
+    call FxClear
+    xor a
     ldh [hSteps], a
     ldh [hSword], a
     ldh [hSlideB], a
@@ -945,6 +951,10 @@ TryMove:
     jp z, ExitNorth
     cp MAZE_TH
     jp z, ExitSouth
+    push bc
+    call SnailBlocks        ; la chiocciola sbarra la strada
+    pop bc
+    jr c, .solid
     call TileAtNT
     rst TileClass
     ld [wMoveCls], a
@@ -973,6 +983,8 @@ TryMove:
     ; B tenuto: corsa (velocita' doppia, costa stamina)
     ldh a, [hJoyHeld]
     and PADF_B
+    ld hl, wAfl + AF_HASTE   ; frenesia: si corre sempre
+    or [hl]
     ld [wRun], a
     ld a, STEP_PX
     ldh [hSteps], a
@@ -1499,6 +1511,7 @@ DrawHUD:
     dec c
     jr nz, .heart
     call DrawPotionsHUD
+    call DrawFxChar         ; l'iniziale dello stato alterato
     call DrawBossBar
     ld a, 1
     ld [wHudDirty], a
@@ -1687,6 +1700,7 @@ LocalMapAt:
     rst RstPrintStr
 .noCastle
     call LocalMarkers
+    call ConfuseHide
     call LCDOn
 .loop
     call WaitVBlank
@@ -1838,6 +1852,10 @@ BuildMapBuf:
 
 ; b = gx, c = gy -> a = tile della stanza sulla mappa. Preserva bc.
 MapTile:
+    ld a, [wAfl + AF_CONFUSE] ; confusione: tutto nebbia
+    and a
+    ld a, T_FOG
+    ret nz
     push bc
     call RamOn
     ld de, SAVE_SEEN
@@ -2100,6 +2118,7 @@ WorldMapAt:
     ld a, [wShadowOAM + 4]
     ld [wMarkY], a
     call PlaceCursor
+    call ConfuseHide
     call PrintCurPos
     call LCDOn
 .loop

@@ -22,6 +22,16 @@ strHintW:      db "A:ZOOM ST:GO B:BACK", 0
 strWin:        db "YOU WIN!", 0
 strBuilding:   db "BUILDING WORLD", 0
 
+; creatures.asm: stati alterati
+strFxHaste:    db "HASTE!", 0
+strFxWeak:     db "FEEBLE!", 0
+strFxPoison:   db "POISONED!", 0
+strFxBlind:    db "BLINDED!", 0
+strFxMute:     db "MUTED!", 0
+strFxNausea:   db "NAUSEA!", 0
+strFxConfuse:  db "CONFUSED!", 0
+strFxSlow:     db "SLUGGISH!", 0
+
 ; items.asm
 strGotLantern: db "GOT LANTERN", 0
 strGotPick:    db "GOT PICK", 0

@@ -464,6 +464,18 @@ SFX = [
                          t1(5, hz=250, sweep=0x2B, duty=2, env=0x62)]),
     ('cry_skel', 4, 0, [t4(2, 0x71, 0x31), t4(2, 0x00, 0x31), t4(2, 0x71, 0x21),
                         t4(2, 0x00, 0x21), t4(3, 0x71, 0x31)]),
+    ('cry_snail', 1, 0, [t1(8, hz=200, sweep=0x2B, duty=2, env=0x62)]),
+    ('cry_spike', 4, 0, [t4(2, 0xA1, 0x13), t4(4, 0x71, 0x23), t4(2, 0x51, 0x13)]),
+    ('cry_scorp', 4, 0, [t4(1, 0x61, 0x10), t4(2, 0x00, 0x10), t4(1, 0x61, 0x10),
+                         t4(2, 0x00, 0x10), t4(1, 0x61, 0x10)]),
+    ('cry_spider', 1, 0, [t1(2, hz=3000, duty=0, env=0x41), t1(2, hz=3300, duty=0, env=0x41),
+                          t1(2, hz=3000, duty=0, env=0x31)]),
+    ('cry_mage', 1, 0, [t1(4, hz=600, sweep=0x14, duty=2, env=0x72),
+                        t1(5, hz=900, sweep=0x14, duty=2, env=0x62)]),
+    ('cry_witch', 1, 0, [t1(3, 'A5', env=0x71, duty=1), t1(3, 'F5', env=0x71, duty=1),
+                         t1(3, 'A5', env=0x71, duty=1), t1(4, 'F5', env=0x61, duty=1)]),
+    ('cry_vamp', 1, 0, [t1(3, hz=1600, duty=0, env=0x51),
+                        t1(6, hz=500, sweep=0x1E, duty=1, env=0x72)]),
     ('roar', 4, 4, [t4(10, 0xF1, 0x6E), t4(40, 0xF7, 0x7F)]),
     ('roar_small', 4, 3, [t4(25, 0xC5, 0x6E)]),
     ('death', 1, 4, [t1(10, 'E5', env=0xF2, duty=2), t1(10, 'C5', env=0xF2, duty=2),
@@ -479,6 +491,8 @@ SFX = [
     ('zap', 4, 2, [t4(2, 0xF1, 0x10), t4(2, 0xA1, 0x11), t4(6, 0xC2, 0x12)]),
     ('wolf', 1, 3, [t1(8, 'A4', env=0xA2, duty=2), t1(10, 'E5', env=0xB3, duty=2),
                     t1(16, 'D5', env=0xA5, duty=2)]),
+    ('curse', 1, 3, [t1(8, hz=700, sweep=0x2D, duty=2, env=0xA2),
+                     t1(10, hz=500, sweep=0x2D, duty=2, env=0x83)]),
 ]
 SFX_CONSTS = ['DEF SFX_%s EQU %d' % (n.upper(), i) for i, (n, _, _, _) in enumerate(SFX)]
 

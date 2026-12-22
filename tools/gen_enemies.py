@@ -12,6 +12,10 @@ un'animazione sono affiancati da sinistra a destra):
   gfx/guardiani/*.png          16x16: diavolo, pipistrello, melma, scheletro
                                       (2 fotogrammi)
   gfx/oggetti/*.png            8x8:   oggetti dei terreni
+  gfx/nemici/ (NEW)            8x8:   chiocciola, palla chiodata, scorpione,
+                                      ragno, mago, strega, vampiro (2 fotogrammi),
+                                      chiocciola chiusa, vampiro in forma umana,
+                                      acido, maledizione, pozione: tile 128..
   gfx/boss/<boss>.png          16x16: 4 fotogrammi (si alternano ogni 16 frame)
   gfx/boss/<boss>_proiettile.png  8x8
 I 16x16 diventano quattro tile: alto-sinistra, alto-destra, basso-sinistra,
@@ -93,4 +97,24 @@ for k in range(len(heads), HEADS):            # sempre tutte: copia di misura fi
 out += ['.end', 'SECTION FRAGMENT "Heads", ROM0']
 out += ['    db %d, %d' % (body, HEAD0 + k) for k, (body, _) in enumerate(heads)] or ['']
 assert len(tiles) <= 81
+# nemici nuovi: tile sprite 128.. (in gioco sono libere: le stesse tile di
+# sfondo servono solo ai segnalini delle mappe, che LoadTextTiles rifa'),
+# copiati da LoadGameTiles
+NEW = [('chiocciola', ['SNAIL', 'SNAIL_B']), ('chiocciola_chiusa', ['SNAIL_SHUT']),
+       ('palla_chiodata', ['SPIKE', 'SPIKE_B']), ('scorpione', ['SCORP', 'SCORP_B']),
+       ('ragno', ['SPIDER', 'SPIDER_B']), ('mago', ['MAGE', 'MAGE_B']),
+       ('strega', ['WITCH', 'WITCH_B']), ('vampiro', ['VAMP', 'VAMP_B']),
+       ('vampiro_uomo', ['VAMPM', 'VAMPM_B']), ('acido', ['ACID']),
+       ('maledizione', ['CURSE']), ('pozione_nemica', ['BREW'])]
+NEW0 = 128
+out += ['', 'SECTION "Enemy tiles 3", ROMX, BANK[3]', 'EnemyGfx3:']
+n = 0
+for f, names in NEW:
+    for name, rows in zip(names, strip('nemici/' + f, 8, 8, len(names), sprite=True)):
+        if not name.endswith('_B'):
+            out.insert(1, 'DEF T_%-10s EQU %d' % (name, NEW0 + n))
+        out += dw(rows, name)
+        n += 1
+out.append('.end')
+assert n <= 32, 'troppe tile per i nemici nuovi (128..159)'
 print('\n'.join(out))

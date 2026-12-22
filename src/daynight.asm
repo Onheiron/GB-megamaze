@@ -85,8 +85,7 @@ SetDayPalette:
 
 ; BGP secondo hPhase
 SetPalette:
-    ld a, [wDarkRoom]
-    and a
+    call DarkFlag               ; stanza buia o cecita'
     ld a, PH_NIGHT
     jr nz, .p
     ldh a, [hPhase]
@@ -171,8 +170,7 @@ VQReset:
 ; palette e buio immediato se e' notte.
 ; z se la stanza va mostrata buia (notte, o stanza sempre buia)
 IsDark:
-    ld a, [wDarkRoom]
-    and a
+    call DarkFlag               ; stanza buia o cecita'
     jr nz, .yes
     ldh a, [hPhase]
     cp PH_NIGHT
@@ -241,8 +239,7 @@ TickClock:
     ret z
     ; si entra nella notte: prima scende il buio con la palette della sera,
     ; poi (RepaintStep, a buio finito) la palette della notte
-    ld a, [wDarkRoom]
-    and a
+    call DarkFlag               ; stanza buia o cecita'
     jr nz, .pal
     ldh a, [hTmp]
     cp PH_NIGHT
@@ -252,11 +249,10 @@ TickClock:
     jr nz, .pal
     ld a, 1
     ld [wPalPend], a
-    jr .repaint
+    jr Relight
 .pal
     call SetPalette
-    ld a, [wDarkRoom]
-    and a
+    call DarkFlag               ; stanza buia o cecita'
     ret nz                      ; stanza sempre buia: non cambia nulla
     ; notte <-> non notte?
     ldh a, [hTmp]
@@ -265,11 +261,12 @@ TickClock:
     jr z, .wasNight
     cp PH_NIGHT
     ret nz
-    jr .repaint
+    jr Relight
 .wasNight
     cp PH_NIGHT
     ret z
-.repaint
+; Ridisegna la stanza (luce attorno all'omino), riga per riga
+Relight::
     call SetLightRadius
     call PlayerTile
     ld a, b

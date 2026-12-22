@@ -33,17 +33,25 @@ DEF SFX_CRY_DEVIL EQU 12
 DEF SFX_CRY_BAT EQU 13
 DEF SFX_CRY_SLIME EQU 14
 DEF SFX_CRY_SKEL EQU 15
-DEF SFX_ROAR EQU 16
-DEF SFX_ROAR_SMALL EQU 17
-DEF SFX_DEATH EQU 18
-DEF SFX_BLIP EQU 19
-DEF SFX_SELECT EQU 20
-DEF SFX_STONE EQU 21
-DEF SFX_SHOOT EQU 22
-DEF SFX_COIN EQU 23
-DEF SFX_MAGIC EQU 24
-DEF SFX_ZAP EQU 25
-DEF SFX_WOLF EQU 26
+DEF SFX_CRY_SNAIL EQU 16
+DEF SFX_CRY_SPIKE EQU 17
+DEF SFX_CRY_SCORP EQU 18
+DEF SFX_CRY_SPIDER EQU 19
+DEF SFX_CRY_MAGE EQU 20
+DEF SFX_CRY_WITCH EQU 21
+DEF SFX_CRY_VAMP EQU 22
+DEF SFX_ROAR EQU 23
+DEF SFX_ROAR_SMALL EQU 24
+DEF SFX_DEATH EQU 25
+DEF SFX_BLIP EQU 26
+DEF SFX_SELECT EQU 27
+DEF SFX_STONE EQU 28
+DEF SFX_SHOOT EQU 29
+DEF SFX_COIN EQU 30
+DEF SFX_MAGIC EQU 31
+DEF SFX_ZAP EQU 32
+DEF SFX_WOLF EQU 33
+DEF SFX_CURSE EQU 34
 
 SECTION "Music data", ROMX, BANK[2]
 
@@ -813,6 +821,13 @@ SfxTab:
     dw Sfx_cry_bat
     dw Sfx_cry_slime
     dw Sfx_cry_skel
+    dw Sfx_cry_snail
+    dw Sfx_cry_spike
+    dw Sfx_cry_scorp
+    dw Sfx_cry_spider
+    dw Sfx_cry_mage
+    dw Sfx_cry_witch
+    dw Sfx_cry_vamp
     dw Sfx_roar
     dw Sfx_roar_small
     dw Sfx_death
@@ -824,6 +839,7 @@ SfxTab:
     dw Sfx_magic
     dw Sfx_zap
     dw Sfx_wolf
+    dw Sfx_curse
 Sfx_sword:
     db $11
     db $02, $81, $22, $80
@@ -918,6 +934,47 @@ Sfx_cry_skel:
     db $02, $00, $21, $80
     db $03, $71, $31, $80
     db 0
+Sfx_cry_snail:
+    db $00
+    db $08, $2B, $80, $62, $71, $85
+    db 0
+Sfx_cry_spike:
+    db $01
+    db $02, $A1, $13, $80
+    db $04, $71, $23, $80
+    db $02, $51, $13, $80
+    db 0
+Sfx_cry_scorp:
+    db $01
+    db $01, $61, $10, $80
+    db $02, $00, $10, $80
+    db $01, $61, $10, $80
+    db $02, $00, $10, $80
+    db $01, $61, $10, $80
+    db 0
+Sfx_cry_spider:
+    db $00
+    db $02, $00, $00, $41, $D4, $87
+    db $02, $00, $00, $41, $D8, $87
+    db $02, $00, $00, $31, $D4, $87
+    db 0
+Sfx_cry_mage:
+    db $00
+    db $04, $14, $80, $72, $26, $87
+    db $05, $14, $80, $62, $6E, $87
+    db 0
+Sfx_cry_witch:
+    db $00
+    db $03, $00, $40, $71, $6B, $87
+    db $03, $00, $40, $71, $44, $87
+    db $03, $00, $40, $71, $6B, $87
+    db $04, $00, $40, $61, $44, $87
+    db 0
+Sfx_cry_vamp:
+    db $00
+    db $03, $00, $00, $51, $AE, $87
+    db $06, $1E, $40, $72, $FA, $86
+    db 0
 Sfx_roar:
     db $41
     db $0A, $F1, $6E, $80
@@ -975,5 +1032,10 @@ Sfx_wolf:
     db $08, $00, $80, $A2, $D6, $86
     db $0A, $00, $80, $B3, $39, $87
     db $10, $00, $80, $A5, $21, $87
+    db 0
+Sfx_curse:
+    db $30
+    db $08, $2D, $80, $A2, $45, $87
+    db $0A, $2D, $80, $83, $FA, $86
     db 0
 ; musica: 5734 byte
