@@ -609,6 +609,28 @@ QueueToast:
 
 ; hl = messaggio nella riga dell'HUD per un po'. -> de = dopo il testo
 ShowToast:
+    ; sopra al level up: questo si mostra, il level up torna dopo
+    ld a, l
+    xor LOW(wLvlStr)
+    ld b, a
+    ld a, h
+    xor HIGH(wLvlStr)
+    or b
+    ld a, 1
+    jr z, .flag                 ; e' il level up
+    ld a, [wToastLvl]
+    and a
+    jr z, .flag
+    ldh a, [hToast]
+    and a
+    jr z, .flag                 ; (a = 0)
+    push hl
+    ld hl, wLvlStr
+    call QueueToast
+    pop hl
+    xor a
+.flag
+    ld [wToastLvl], a
     push hl
     ld hl, wBGBuf + HUD_ROW * BUF_W
     ld bc, 20

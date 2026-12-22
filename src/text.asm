@@ -76,7 +76,6 @@ strLearned:    db "LEARNED ", 0
 strNotHere:    db "NOT HERE", 0
 
 ; stats.asm
-strLevelUp:    db "LEVEL UP!", 0
 strStats:      db "STATS", 0
 strStLv:       db "LV ", 0
 strStXP:       db " XP ", 0

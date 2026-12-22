@@ -101,7 +101,10 @@ wSwY0::     ds 1
 wSwY1::     ds 1
 wSel:       ds 1                ; voce scelta nella pagina
 wLead:      ds 1
-wRegenT::   ds 1                ; blocchi di 8 frame al prossimo mezzo cuore
+wRegenT::   ds 1
+wLvlUps:    ds 1                ; livelli presi in questo AddXP
+wLvlStr::   ds 18               ; messaggio del level up
+wToastLvl:: ds 1                ; il messaggio in corso e' il level up                ; blocchi di 8 frame al prossimo mezzo cuore
 
 SECTION "Stats code", ROMX, BANK[1]
 
@@ -230,6 +233,8 @@ AddXP8::
     ld d, 0
 ; de = XP guadagnata. Puo' far salire di piu' livelli.
 AddXP::
+    xor a
+    ld [wLvlUps], a
     ld a, [wPLevel]
     cp MAX_PLEVEL
     ret nc
@@ -261,24 +266,76 @@ AddXP::
     ld c, a
     ld a, [hl]
     sbc d
-    ret c                       ; non basta
+    jr c, .done                 ; non basta
     ld [hl-], a
     ld [hl], c
     ld hl, wPLevel
     inc [hl]
     ld hl, wPoints
     inc [hl]
-    ld a, SFX_KEY
-    rst PlaySfx
-    call DrawHUD
-    ld hl, strLevelUp
-    call ShowToast
+    ld hl, wLvlUps
+    inc [hl]
     jr .check
 .maxed
     xor a
     ld [wXP], a
     ld [wXP+1], a
-    ret
+.done
+    ld a, [wLvlUps]
+    and a
+    ret z
+    ld a, SFX_KEY
+    rst PlaySfx
+    call DrawHUD
+    ; "LEVEL UP! LV n" o "+k LEVELS! LV n", in RAM
+    ld de, wLvlStr
+    ld a, [wLvlUps]
+    cp 2
+    ld hl, LvTxt1
+    jr c, .txt
+    ld b, a
+    ld a, "+"
+    ld [de], a
+    inc de
+    ld a, b
+    add "0"
+    ld [de], a
+    inc de
+    ld hl, LvTxtN
+.txt
+    ld a, [hl+]
+    and a
+    jr z, .num
+    ld [de], a
+    inc de
+    jr .txt
+.num
+    ld a, [wPLevel]
+    ld b, "0"
+.tens
+    cp 10
+    jr c, .unit
+    sub 10
+    inc b
+    jr .tens
+.unit
+    ld c, a
+    ld a, b
+    cp "0"
+    jr z, .one
+    ld [de], a
+    inc de
+.one
+    ld a, c
+    add "0"
+    ld [de], a
+    inc de
+    xor a
+    ld [de], a
+    ld hl, wLvlStr
+    jp ShowToast                ; (gli altri messaggi non lo cancellano)
+LvTxt1: db "LEVEL UP! LV ", 0
+LvTxtN: db " LEVELS! LV ", 0
 
 ; a = tipo del mostro (MT_*) ucciso: esperienza dalla tabella della stanza
 MonsterXP::
@@ -286,7 +343,7 @@ MonsterXP::
     ld a, MS_XP
     rst AddAToHL
     ld a, [hl]
-    jr AddXP8
+    jp AddXP8
 
 ; a = moltiplicatore: a * XPL(livello della stanza) XP. Usa tutto.
 XPTimesL::
@@ -299,7 +356,7 @@ XPTimesL::
     call Mul8                   ; hl = a * b
     ld d, h
     ld e, l
-    jr AddXP
+    jp AddXP
 
 ; -----------------------------------------------------------------------------
 ; Stamina
