@@ -8,7 +8,6 @@
 SECTION "Text", ROMX, BANK[3]
 
 ; main.asm
-strTitle:      db "MEGAMAZE", 0
 strSub1:       db "100X100 SCREENS", 0
 strStart:      db "PRESS START", 0
 strContinue:   db "CONTINUE", 0

@@ -513,11 +513,9 @@ Title:
     xor a
     ldh [rSCX], a
     ldh [rSCY], a
-    ld hl, strTitle
-    ld de, _SCRN0 + 5 * 32 + 6
-    rst RstPrintStr
+    call LoadTitleLogo          ; righe 1..10 (gfx.asm)
     ld hl, strSub1
-    ld de, _SCRN0 + 7 * 32 + 3
+    ld de, _SCRN0 + 12 * 32 + 3
     rst RstPrintStr
     xor a
     ld [wMenu], a
@@ -528,15 +526,15 @@ Title:
     and a
     jr z, .menu
     ld hl, strStart
-    ld de, _SCRN0 + 12 * 32 + 4
+    ld de, _SCRN0 + 15 * 32 + 4
     rst RstPrintStr
     jr .shown
 .menu
     ld hl, strContinue
-    ld de, _SCRN0 + 11 * 32 + 6
+    ld de, _SCRN0 + 14 * 32 + 6
     rst RstPrintStr
     ld hl, strNewGame
-    ld de, _SCRN0 + 13 * 32 + 6
+    ld de, _SCRN0 + 16 * 32 + 6
     rst RstPrintStr
     call DrawCursor
 .shown
@@ -571,6 +569,9 @@ Title:
     jr z, .wait
     ld a, SFX_SELECT
     rst PlaySfx
+    call LCDOff                 ; il logo copriva le tile alte
+    call LoadHighTiles
+    call LoadTextTiles          ; (e i segnalini delle mappe)
     ld a, [wNoSave]
     and a
     jr nz, NewGame
@@ -676,9 +677,9 @@ DrawCursor:
     ld b, a
     ld a, " "
 .s
-    ld [_SCRN0 + 11 * 32 + 4], a
+    ld [_SCRN0 + 14 * 32 + 4], a
     ld a, b
-    ld [_SCRN0 + 13 * 32 + 4], a
+    ld [_SCRN0 + 16 * 32 + 4], a
     ret
 
 ; -----------------------------------------------------------------------------

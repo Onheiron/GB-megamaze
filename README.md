@@ -46,6 +46,7 @@ Ogni pixel prende il colore più vicino, quindi una leggera sfumatura dell'edito
 | `biomi/muri/` | 8×10, sfondo | il muro dei biomi senza piante: `rocce`, `vulcano`, `cristalli`, `rovine`; le prime due righe sforano nella tile sopra |
 | `biomi/pavimenti/` | 8×8, sfondo | il pavimento dei 10 biomi (quasi tutto grigio chiaro: l'omino ci passa dietro) |
 | `hud/` | 8×8, sfondo | tile base 0..9: `pavimento`, `nero`, `cuore_pieno`, `cuore_vuoto`, `mezzo_cuore`, `cancello_aperto`, e `muro_grezzo`, `acqua_grezza`, `lava_grezza`, `libera` (mai mostrate) |
+| `titolo.png` | 160 × multiplo di 8, sfondo | il logo del titolo (oggi 160×80, «Mi-Me Maze!»), nelle righe 1.. dello schermo. Le tile uguali si mettono una volta sola; ne stanno al massimo 143 diverse (`tools/gen_title.py`: le tile alte 128..255 tranne la 215, poi 94..111); uscendo dal titolo il gioco rimette biomi, font invertito e segnalini delle mappe |
 | `font.png` | 8×8, 16 per riga | i caratteri da spazio a `Z`, in un foglio unico; il font è a 1 bit: il nero è acceso, il resto spento |
 
 ### Compatibilità con l'hardware vero

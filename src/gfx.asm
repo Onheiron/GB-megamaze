@@ -58,6 +58,8 @@ DEF TC_SWAMP     EQU 13
 ; sopra. Le varianti _OV sono composte cosi': il muro piu' in basso sta davanti.
 ; RenderScreen sceglie la variante guardando la tile sottostante.
 
+INCLUDE "title.inc"     ; logo del titolo: da gfx/titolo.png (tools/gen_title.py)
+
 SECTION "Graphics vars", WRAM0
 wMapFill: ds 1
 wLqCol:   ds 1
@@ -174,7 +176,14 @@ LoadGraphics:
     ld de, _VRAM + (T_BOSS + BOSS_TILES) * 16
     ld bc, EnemyGfx2.end - EnemyGfx2
     call Memcpy
-    ; tile alte (128..255), condivise: font invertito dell'HUD e biomi
+    call LoadHighTiles
+    ; fall-through
+
+; Tile alte (128..255), condivise: font invertito dell'HUD e biomi. Le
+; copre il logo del titolo, che le rimette uscendo. LCD spento; torna col
+; banco 1.
+LoadHighTiles:
+    call Bank3
     ld hl, BiomeTiles
     ld de, _VRAM + T_BFLOOR * 16
     ld bc, BiomeTiles.end - BiomeTiles
@@ -183,7 +192,46 @@ LoadGraphics:
     ld de, _VRAM + (T_FONT + FONT_INV) * 16
     ld bc, (FONT_INV_END - " " + 1) * 8
     call Copy1bppInv
-    ; fall-through
+    jp Bank1
+
+; Logo del titolo (src/title.inc) nelle righe 1.. dello schermo: tile dalla
+; 128 (salvo la 215, vuota) e, se non bastano, dalla 94 (libere nel set
+; testo). LCD spento. Uscendo dal titolo LoadHighTiles e LoadTextTiles
+; rimettono biomi, font invertito e segnalini delle mappe.
+LoadTitleLogo:
+    call Bank3
+    ld hl, TitleGfx
+    ld de, _VRAM + $800
+    ld bc, (215 - 128) * 16
+    call Memcpy
+    ld de, _VRAM + $800 + (216 - 128) * 16  ; la 215 resta vuota
+    ld bc, (TITLE_NA - (215 - 128)) * 16
+    call Memcpy
+    IF TITLE_NB > 0
+    ld de, _BGLO + 94 * 16
+    ld bc, TITLE_NB * 16
+    call Memcpy
+    ENDC
+    ASSERT TitleGfx.end == TitleMap
+    ld de, _SCRN0 + 32
+    ld b, TITLE_H
+.row
+    ld c, 20
+.col
+    ld a, [hl+]
+    ld [de], a
+    inc de
+    dec c
+    jr nz, .col
+    ld a, e
+    add 32 - 20
+    ld e, a
+    jr nc, .nc
+    inc d
+.nc
+    dec b
+    jr nz, .row
+    jp Bank1
 
 ; Set "testo" nelle tile BG 10..127: tile delle mappe e font. Per titolo,
 ; mappe, vittoria. Da chiamare a LCD spento.
