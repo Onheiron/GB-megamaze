@@ -1201,6 +1201,7 @@ ShowStats::
     jr c, .refuse
     ld a, SFX_SELECT
     rst PlaySfx
+    call WaitVBlank             ; (SpendPoint salva: il VBlank e' passato)
     ld a, [wSel]
     call .value
     call .points
