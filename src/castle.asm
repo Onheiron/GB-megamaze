@@ -334,10 +334,10 @@ RegionItem:
 ; Stanze degli oggetti per i terreni
 ; -----------------------------------------------------------------------------
 ; L'oggetto k (1..9) apre il terreno del castello k. Sta in una stanza esterna
-; vicina al castello k (a 3..12 stanze dal centro) e del suo livello (k + 1),
-; dal seme; compare solo dopo il boss del castello k-1 (il primo subito).
+; a k + 2 stanze dal centro del castello k-1 (0 = la partenza), di livello k + 1
+; se si trova, dal seme; compare solo dopo il boss del castello k-1 (il primo
+; subito).
 DEF TAG_ITEMR    EQU $4D
-DEF ITEMR_SPAN   EQU 25         ; quadrato di ricerca attorno al castello
 DEF ITEMR_TRIES  EQU 64         ; poi va bene qualunque livello
 DEF NUM_ITEMS    EQU NUM_CASTLES - 1
 
@@ -376,26 +376,31 @@ PlaceItemRooms::
     ld hl, wIRTry
     inc [hl]
     jr z, .item                 ; (non succede: dopo ITEMR_TRIES basta)
+    ; a distanza k + 2 dal castello precedente (stanze per lato, Chebyshev):
+    ; una coordinata a +-d, l'altra in -d..d
     ldh a, [hPK]
-    dec a                       ; attorno al castello precedente
-    call CastleCenterBC
-    ld b, ITEMR_SPAN
-    rst RstRandMod
-    sub ITEMR_SPAN / 2
-    ld d, a                     ; dx
-    ld b, ITEMR_SPAN
-    rst RstRandMod
-    sub ITEMR_SPAN / 2
-    ld e, a                     ; dy
-    ; almeno 3 stanze dal centro (fuori dal castello e dai suoi ingressi)
+    add 2
+    ld e, a                     ; d
+    add a
+    inc a
+    ld b, a
+    rst RstRandMod              ; 0..2d
+    sub e
+    ld d, a                     ; posizione lungo il lato
+    rst RstRand
+    bit 0, a
+    jr z, .side
+    ld b, a
+    xor a
+    sub e
+    ld e, a                     ; -d
+    ld a, b
+.side
+    bit 1, a
+    jr z, .far
     ld a, d
-    call AbsA
-    cp CASTLE_R + 1
-    jr nc, .far
-    ld a, e
-    call AbsA
-    cp CASTLE_R + 1
-    jr c, .try
+    ld d, e
+    ld e, a
 .far
     ldh a, [hPK]
     dec a

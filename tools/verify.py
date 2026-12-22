@@ -285,16 +285,16 @@ if (M[sym['hGX']], M[sym['hGY']]) != CASTLES[0]:
     errors.append(('partenza fuori dal primo castello', M[sym['hGX']], M[sym['hGY']]))
 print('distanze fra castelli consecutivi:',
       [abs(CASTLES[k][0] - CASTLES[k - 1][0]) + abs(CASTLES[k][1] - CASTLES[k - 1][1]) for k in range(1, 10)])
-# stanze degli oggetti: l'oggetto k a 3..12 stanze dal castello k-1 (o dalla partenza)
+# stanze degli oggetti: l'oggetto k a k + 2 stanze (per lato) dal castello k-1 (o dalla partenza)
 ITEMR = [(M[sym['wItemRm'] + 2 * i], M[sym['wItemRm'] + 2 * i + 1]) for i in range(9)]
 print('stanze degli oggetti:', ITEMR)
 for k, (x, y) in enumerate(ITEMR, 1):
     cx, cy = CASTLES[k - 1]
     dx, dy = abs(x - cx), abs(y - cy)
-    if max(dx, dy) > 12 or max(dx, dy) < 3 or castle_at(x, y) is not None:
+    if max(dx, dy) != k + 2 or castle_at(x, y) is not None:
         errors.append(('stanza dell\'oggetto', k, x, y))
-print('distanze oggetto - castello precedente:',
-      [abs(x - CASTLES[k][0]) + abs(y - CASTLES[k][1]) for k, (x, y) in enumerate(ITEMR)])
+print('distanze oggetto - castello precedente (per lato):',
+      [max(abs(x - CASTLES[k][0]), abs(y - CASTLES[k][1])) for k, (x, y) in enumerate(ITEMR)])
 # interni e cancelli
 for k, (cx, cy) in enumerate(CASTLES):
     if k == 0:
