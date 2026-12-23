@@ -25,7 +25,7 @@ $(GEN): src/%.inc: tools/gen_%.py tools/tiles.py
 src/music.inc: tools/gen_music.py
 	$(PYTHON) $< > $@.tmp && mv $@.tmp $@
 
-build/main.o: src/*.asm $(GEN) src/music.inc src/hardware.inc
+build/main.o: src/*.asm $(GEN) src/music.inc src/propfont.inc src/hardware.inc
 	@mkdir -p build
 	$(ASM) -Wall -I src -o $@ src/main.asm
 
@@ -33,22 +33,11 @@ $(ROM): build/main.o
 	$(LINK) -n $(ROM:.gb=.sym) -m $(ROM:.gb=.map) -o $@ $<
 	$(FIX) -v -p 0xFF -m MBC1+RAM+BATTERY -r 2 -t MEGAMAZE $@
 
-# prova del font proporzionale: un'altra ROM, megamaze_prop.gb
-PROPROM := megamaze_prop.gb
-prop: $(PROPROM)
-
+# font proporzionale (tools/gen_propfont.py)
 src/propfont.inc: tools/gen_propfont.py tools/tiles.py gfx/font.png
 	$(PYTHON) $< > $@.tmp && mv $@.tmp $@
 
-build/main_prop.o: src/*.asm $(GEN) src/music.inc src/hardware.inc src/propfont.inc
-	@mkdir -p build
-	$(ASM) -Wall -DPROP -I src -o $@ src/main.asm
-
-$(PROPROM): build/main_prop.o
-	$(LINK) -n $(PROPROM:.gb=.sym) -m $(PROPROM:.gb=.map) -o $@ $<
-	$(FIX) -v -p 0xFF -m MBC1+RAM+BATTERY -r 2 -t MEGAMAZE $@
-
 clean:
-	rm -rf build $(ROM) $(ROM:.gb=.sym) $(ROM:.gb=.map) $(PROPROM) $(PROPROM:.gb=.sym) $(PROPROM:.gb=.map)
+	rm -rf build $(ROM) $(ROM:.gb=.sym) $(ROM:.gb=.map)
 
-.PHONY: all clean prop
+.PHONY: all clean

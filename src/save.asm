@@ -41,6 +41,19 @@ DEF TELE_MAX     EQU 14
 
 SECTION "Save code", ROM0
 
+RamOn:
+    ld a, CART_RAM_ON
+    ld [rRAMG], a
+    ret
+
+RamOff:
+    ld a, CART_RAM_OFF
+    ld [rRAMG], a
+    ret
+
+; (il resto si chiama col banco 1, come quasi tutto il codice)
+SECTION "Save code 1", ROMX, BANK[1]
+
 ; (indirizzo, numero di byte) di ogni campo salvato; 0 = fine
 SaveFields:
     dw wWorldSeed
@@ -79,16 +92,6 @@ SaveFields:
 
 SaveMagic:
     db "MZ15"
-
-RamOn:
-    ld a, CART_RAM_ON
-    ld [rRAMG], a
-    ret
-
-RamOff:
-    ld a, CART_RAM_OFF
-    ld [rRAMG], a
-    ret
 
 ; Scrive lo stato. Preserva bc, de, hl.
 SaveGame:
@@ -231,6 +234,8 @@ ClearChests:
     xor a
     ld [SAVE_TELE], a           ; nessuna pietra del teletrasporto attiva
     jp RamOff
+
+SECTION "Save code 2", ROM0
 
 ; Bit della stanza corrente nel registro dei forzieri:
 ; hl = byte in SRAM, a = maschera. Stanza = gy * 100 + gx.

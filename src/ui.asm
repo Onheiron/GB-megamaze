@@ -29,7 +29,20 @@ PauseMenu::
     ldh a, [rLCDC]
     res LCDCB_OBJ, a            ; niente sprite sopra le finestre
     ldh [rLCDC], a
-    ld a, FONT_INV
+    ; un messaggio in corso lascia il posto all'HUD (le sue tile servono
+    ; al menu) e finisce appena si riprende
+    ldh a, [hToast]
+    and a
+    jr z, .nt
+    ld a, 1
+    ldh [hToast], a
+    FAR1 DrawHUD
+    call WaitVBlank
+    call FlushHUD
+.nt
+    ld a, PM_PAUSE              ; scritte anche nelle tile dei nemici
+    call PropModeB2
+    ld a, FONT_INV              ; (DrawHUD lo rimette a 0)
     ldh [hFontOfs], a
     ld a, SFX_SELECT
     rst PlaySfx
@@ -104,6 +117,9 @@ PauseMenu::
 .resume
     push bc
     call RestorePause
+    call PropUnpause
+    ld a, PM_GAME
+    call PropModeB2
     ld a, [wPauseBGP]
     ldh [hBGP], a
     ldh a, [rLCDC]
@@ -684,43 +700,357 @@ TeleMove:
     or 1
     ret
 
-IF DEF(PROP)
 ; =============================================================================
-; Prova del font proporzionale (make prop): PropPrint (main.asm) copia la
-; stringa in wPropStr e chiama qui
+; Font proporzionale: PropPrint (main.asm) copia la stringa in wPropStr e
+; chiama PropRender. Le tile si prendono fra quelle del modo (PROP_MODE) non
+; ancora usate; quando non bastano si guarda quali sono ancora sullo schermo
+; (PropGC) e le altre tornano libere.
 ; =============================================================================
 SECTION "Prop font", ROMX, BANK[2]
 INCLUDE "propfont.inc"
 
-DEF PROP_TILES EQU 16           ; 20 caratteri al massimo: 120 pixel
-DEF wPropBuf EQUS "wMapBuf"       ; (le mappe non usano questo font)
-    ASSERT PROP_TILES * 8 <= LMAP_W * LMAP_H
+; Le lettere del font del gioco che l'HUD non scrive mai da sole (L, P e le
+; iniziali degli stati alterati restano): in gioco sono tile di lavoro
+DEF FI EQU FONT_INV
+PoolGame:
+    db "A" + FI, 1, "D" + FI, 2, "G" + FI, 1, "I" + FI, 3, "O" + FI, 1
+    db "Q" + FI, 2, "T" + FI, 4, "\"" + FI, 1, "*" + FI, 1, "@" + FI, 1
+    db 148, 12                  ; (dopo le tile dei nemici nuovi)
+    db 0, 0
+    ASSERT T_SNAIL == 128 && EnemyGfx3.end - EnemyGfx3 <= 20 * 16
+PoolPause:                      ; senza sprite: anche le tile dei nemici
+    db 128, 20
+    db 0, 0
+PoolText:
+    db 128, 128
+    db 0, 0
+PoolMap:                        ; (128..159: i segnalini delle mappe)
+    db 160, 96
+    db 0, 0
+PoolTitle:                      ; il font normale, meno le lettere del titolo
+    db "!", 2, "(", 19, "?", 4, "D", 1, "F", 2, "J", 4, "Q", 1, "V", 1
+    db "X", 3
+    db 0, 0
+PoolTab:
+    dw PoolText, PoolMap, PoolTitle, PoolGame, PoolPause
 
-; wPropStr -> tile da wPropNext in su, e i loro numeri da de. -> de dopo;
-; carry (de com'era) se le tile non bastano
-PropRender::
-    push de
-    ld hl, wPropBuf
-    ld bc, PROP_TILES * 8
+; a = modo: le tile permesse, nessuna usata
+PropModeB2::
+    ld [wPropOn], a
+    push af
+    ld hl, wPropUsed            ; (fino a wPropPool compresa)
+    ld bc, wPropPool + 32 - wPropUsed
     xor a
     call Memset
-    xor a
-    ld [wPropX], a
-    ld hl, wPropStr
-.ch
-    ld a, [hl+]
+    pop af
     and a
-    jr z, .done
+    ret z
+    cp PM_PAUSE
+    jr nz, .one
+    ld hl, PoolGame
+    call .runs
+    ld a, PM_PAUSE
+.one
+    dec a
+    add a
+    ld hl, PoolTab
+    rst AddAToHL
+    ld a, [hl+]
+    ld h, [hl]
+    ld l, a
+.runs
+    ld a, [hl+]
+    ld c, [hl]
+    inc hl
+    inc c
+    dec c
+    ret z
+.t
     push hl
+    push af
+    ld hl, wPropPool
+    call PBit
+    or [hl]
+    ld [hl], a
+    pop af
+    pop hl
+    inc a
+    dec c
+    jr nz, .t
+    jr .runs
+
+; Tornando al gioco (LCD spento): il font del gioco com'era, se lo si e'
+; usato per le scritte, e il modo del gioco
+PropGame::
+    ld a, [wPropDirty]
+    and a
+    jr z, .m
+    xor a
+    ld [wPropDirty], a
+    FAR1 LoadHighTiles
+.m
+    ld a, PM_GAME
+    jr PropModeB2
+
+; a = tile, hl = mappa di bit -> hl = il suo byte, a = il suo bit. Preserva bc.
+PBit:
+    push bc
+    ld b, a
+    rrca
+    rrca
+    rrca
+    and $1F
+    add l
+    ld l, a
+    adc h
+    sub l
+    ld h, a
+    ld a, b
+    and 7
+    ld b, a
+    ld a, 1
+    jr z, .d
+.s
+    add a
+    dec b
+    jr nz, .s
+.d
+    pop bc
+    ret
+
+; nc se ci sono almeno wPropN tile permesse e libere
+PropFree:
+    ld a, [wPropN]
+    ld c, a
+    ld hl, wPropUsed
+.b
+    ld a, [hl]
+    cpl
+    set 6, l                    ; (wPropPool = wPropUsed + 64)
+    and [hl]
+    res 6, l
+.p
+    and a
+    jr z, .nx
+    dec c
+    ret z                       ; (nc)
+    ld b, a
+    dec a
+    and b                       ; un bit in meno
+    jr .p
+.nx
+    inc l
+    ld a, l
+    and $1F
+    jr nz, .b
+    scf
+    ret
+
+; -> a = una tile libera (c'e': PropFree lo ha visto), ora usata
+PropAlloc:
+    ld a, [wPropHint]
+    ld c, a
+.b
+    ld a, c
+    and 31
+    ld c, a
+    add LOW(wPropPool)
+    ld l, a
+    ld h, HIGH(wPropPool)
+    ld b, [hl]
+    push hl
+    ld de, wPropUsed - wPropPool
+    add hl, de
+    ld a, [hl]
+    cpl
+    and b
+    jr nz, .got
+    pop hl
+    inc c
+    jr .b
+.got
+    push af
+    ld a, c
+    ld [wPropHint], a
+    pop af
+    ld b, 0
+    ld d, 1
+.f
+    rrca
+    jr c, .fd
+    inc b
+    sla d
+    jr .f
+.fd
+    ld a, [hl]
+    or d
+    ld [hl], a
+    pop hl
+    ld a, 1
+    ld [wPropDirty], a
+    ld a, c
+    add a
+    add a
+    add a
+    add b
+    ret
+
+; Le tile usate: quelle sullo schermo (la parte visibile della mappa, e in
+; gioco anche la riga dell'HUD del buffer, che puo' essere avanti), meno
+; quelle che la nuova scritta copre
+PropGC:
+    ld hl, wPropUsed
+    ld bc, 32
+    xor a
+    call Memset
+    ld hl, _SCRN0
+    ld b, 18
+.row
+    ld c, 20
+    call PropScan
+    ld a, 32 - 21
+    add l
+    ld l, a
+    adc h
+    sub l
+    ld h, a
+    ld c, 1                     ; la colonna 31 (in gioco SCX = 252)
+    call PropScan
+    dec b
+    jr nz, .row
+    ld a, [wPropOn]
+    cp PM_GAME
+    ret c
+    ld hl, wBGBuf + HUD_ROW * BUF_W
+    ld c, BUF_W
+    call PropScan
+    ret
+
+; c tile da hl in su (VRAM o RAM): usate. Preserva b.
+PropScan:
+.l
+    di
+.w
+    ldh a, [rSTAT]
+    and STATF_BUSY
+    jr nz, .w
+    ld a, [hl+]
+    ei
+    ld d, a
+    and 7
+    add LOW(PropMasks)
+    ld e, a
+    ld a, d
+    ld d, HIGH(PropMasks)
+    push af
+    ld a, [de]
+    ld d, a                     ; bit
+    pop af
+    rrca
+    rrca
+    rrca
+    and $1F
+    add LOW(wPropUsed)          ; (allineato: niente riporto)
+    ld e, a
+    push hl
+    ld h, HIGH(wPropUsed)
+    ld l, e
+    ld a, d
+    or [hl]
+    ld [hl], a
+    pop hl
+    dec c
+    jr nz, .l
+    ret
+
+; Le tile sotto le celle che la nuova scritta copre tornano libere
+PropTgt:
+    ld hl, wPropDst
+    ld a, [hl+]
+    ld h, [hl]
+    ld l, a
+    ld a, [wPropN]
+    ld c, a
+.t
+    di
+.w2
+    ldh a, [rSTAT]
+    and STATF_BUSY
+    jr nz, .w2
+    ld a, [hl+]
+    ei
+    push hl
+    ld hl, wPropUsed
+    call PBit
+    cpl
+    and [hl]
+    ld [hl], a
+    pop hl
+    dec c
+    jr nz, .t
+    ret
+
+; a = carattere -> c = disegno (0..PROP_N-1), a = larghezza. Preserva hl.
+PropGlyph:
     sub " "
     cp PROP_N
     jr c, .ok
     xor a
 .ok
     ld c, a
+    push hl
     ld hl, PropW
     rst AddAToHL
     ld a, [hl]
+    pop hl
+    ret
+
+; wPropStr -> tile libere, e i loro numeri da wPropDst (che va avanti).
+; Carry (e niente scritto) se le tile non bastano.
+PropRender::
+    ld hl, wPropStr
+    ld b, 0
+.w
+    ld a, [hl+]
+    and a
+    jr z, .wd
+    call PropGlyph
+    inc a
+    add b
+    ld b, a
+    jr .w
+.wd
+    ld a, b
+    and a
+    ret z                       ; stringa vuota (nc)
+    add 6                       ; (l'ultimo distacco non conta)
+    rrca
+    rrca
+    rrca
+    and $1F
+    ld [wPropN], a
+    call PropTgt
+    call PropFree
+    jr nc, .room
+    call PropGC
+    call PropTgt
+    call PropFree
+    ret c
+.room
+    ld hl, wPropBuf
+    ld bc, 16
+    xor a
+    ld [wPropX], a
+    call Memset
+    ld a, $C3                   ; "jp nn" della rotazione
+    ld [wPropRot], a
+    ld hl, wPropStr
+.ch
+    ld a, [hl+]
+    and a
+    jr z, .end
+    push hl
+    call PropGlyph
     ld [wPropW], a
     ld l, c
     ld h, 0
@@ -728,120 +1058,139 @@ PropRender::
     add hl, hl
     add hl, hl
     ld bc, PropGfx
-    add hl, bc                  ; hl = disegno
+    add hl, bc
+    ld d, h
+    ld e, l                     ; de = disegno
+    ; rotazione a destra di wPropX: si entra in PropRotR a 7 - x
     ld a, [wPropX]
     ld b, a
-    and 7
-    ld [wPropS], a
+    ld a, LOW(PropRotR + 7)
+    sub b
+    ld [wPropRot + 1], a
+    ld a, HIGH(PropRotR + 7)
+    sbc 0
+    ld [wPropRot + 2], a
     ld a, b
-    and %11111000               ; (colonna di tile) * 8
-    ld de, wPropBuf
-    add e
-    ld e, a
-    adc d
-    sub e
-    ld d, a                     ; de = la tile nel buffer
-    ld c, 8
+    add LOW(PropHiMask)
+    ld l, a
+    ld h, HIGH(PropHiMask)
+    ld c, [hl]                  ; i bit che restano nella tile
+    ld hl, wPropBuf
 .row
-    ld a, [hl+]
-    push hl
-    ld h, a
-    ld l, 0
-    ld a, [wPropS]
-    and a
-    jr z, .ns
-    ld b, a
-.sh
-    srl h
-    rr l
-    dec b
-    jr nz, .sh
-.ns
     ld a, [de]
-    or h
-    ld [de], a
-    push de
-    ld a, e
-    add 8
-    ld e, a
-    adc d
-    sub e
-    ld d, a
-    ld a, [de]
-    or l
-    ld [de], a
-    pop de
     inc de
-    pop hl
-    dec c
+    call wPropRot
+    ld b, a
+    and c
+    or [hl]
+    ld [hl+], a                 ; questa tile
+    ld a, c
+    cpl
+    and b
+    or [hl]
+    ld [hl+], a                 ; e la prossima
+    ld a, l
+    and $0F
     jr nz, .row
     ld a, [wPropW]
     inc a
     ld b, a
     ld a, [wPropX]
     add b
+.fl
     ld [wPropX], a
+    cp 8
+    jr c, .nf
+    call PropFlush
+    ld a, [wPropX]
+    sub 8
+    jr .fl
+.nf
     pop hl
     jr .ch
-.done
-    pop de
+.end
     ld a, [wPropX]
-    and a
-    ret z                       ; stringa vuota
-    add 6                       ; (l'ultimo distacco non conta)
+    cp 2
+    call nc, PropFlush
+    and a                       ; (nc)
+    ret
+
+PropRotR:
+    REPT 7
     rrca
-    rrca
-    rrca
-    and $1F
-    ld c, a                     ; tile da usare
-    ld a, [wPropNext]
-    and a
-    jr z, .full
-    add c
-    jr c, .full0                ; oltre la 255
-    jr .fits
-.full0
-    jr nz, .full                ; (= 256 va bene: si arriva giusti)
-.fits
-    ; tile in VRAM: $8000 + t * 16 (t >= 128)
-    push de
-    ld a, [wPropNext]
+    ENDR
+    ret
+
+; La tile di wPropBuf (byte pari): in VRAM e sullo schermo; poi quello che
+; sbordava (byte dispari) al suo posto
+PropFlush:
+    call PropAlloc
+    push af
     ld l, a
     ld h, 0
     add hl, hl
     add hl, hl
     add hl, hl
     add hl, hl
-    ld de, _VRAM
-    add hl, de
-    ld d, h
+    bit 7, a
+    ld a, HIGH(_VRAM)           ; 128..255: $8800..
+    jr nz, .hi
+    ld a, HIGH(_BGLO)           ; 0..127: $9000..
+.hi
+    add h
+    ld d, a
     ld e, l
     ld hl, wPropBuf
-    ld a, c
-    add a
-    add a
-    add a
-    ld b, a                     ; righe
 .wr
-    ld a, $FF
-    call PutTile
+    di
+.ww
+    ldh a, [rSTAT]
+    and STATF_BUSY
+    jr nz, .ww
+    ld a, $FF                   ; (la VRAM resta libera per altri 20 cicli)
+    ld [de], a
+    inc e                       ; (dentro una tile)
     ld a, [hl+]
-    call PutTile
-    dec b
+    ld [de], a
+    ei
+    inc e
+    ld a, [hl]
+    dec l
+    ld [hl+], a                 ; lo sbordo diventa la tile...
+    xor a
+    ld [hl+], a                 ; ...e il suo posto si vuota
+    ld a, l
+    and $0F
     jr nz, .wr
-    pop de
-    ; i numeri delle tile sullo schermo
-    ld a, [wPropNext]
-    ld b, c
-.map
+    ld hl, wPropDst
+    ld a, [hl+]
+    ld d, [hl]
+    ld e, a
+    pop af
     call PutTile
-    inc a
-    dec b
-    jr nz, .map
-    ld [wPropNext], a           ; (0 se arrivati alla 255)
-    and a                       ; (nc)
+    ld a, e
+    ld [wPropDst], a
+    ld a, d
+    ld [wPropDst + 1], a
     ret
-.full
-    scf
-    ret
-ENDC
+
+SECTION "Prop masks", ROMX, BANK[2], ALIGN[4]
+PropMasks:
+    db 1, 2, 4, 8, 16, 32, 64, 128
+PropHiMask:                     ; i bit di sinistra dopo x di rotazione
+    db $FF, $7F, $3F, $1F, $0F, $07, $03, $01
+
+SECTION "Prop vars", WRAMX, ALIGN[7]
+wPropUsed:  ds 32               ; tile in uso (un bit per tile)
+wPropBuf:   ds 16               ; per riga: la tile che si sta disegnando
+                                ; e quello che sborda nella prossima
+wPropHint:  ds 1                ; byte di wPropPool da cui cercare
+wPropRot:   ds 3                ; jp PropRotR + 7 - x
+wPropN:     ds 1
+wPropX:     ds 1
+wPropW:     ds 1
+    ds 64 - 32 - 16 - 7
+wPropPool:  ds 32               ; tile permesse
+wPropDirty: ds 1                ; 1 = tile alte da rimettere tornando al gioco
+    ASSERT wPropPool == wPropUsed + 64
+    ASSERT LOW(wPropBuf) & $0F == 0

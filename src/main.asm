@@ -217,14 +217,13 @@ DotsTick:
     ret
 
 
-IF DEF(PROP)
 SECTION "Prop print", ROM0
-; --- Prova: font proporzionale ----------------------------------------------
-; Nelle schermate che lo chiedono (PROP_ON, dopo ClearBGMap) ogni stringa si
-; disegna pixel per pixel in tile nuove, dalla 128 in su (PropRender, nel
-; banco 2); cifre, cursori e cornici restano quelli del font A. Finite le
-; tile, si torna al font A. Le tile alte si rimettono tornando al gioco.
+; --- Font proporzionale ------------------------------------------------------
+; Ogni stringa si disegna pixel per pixel in tile scelte da PropRender (banco
+; 2, ui.asm) fra quelle che il modo (PROP_MODE) permette; cifre, cursori e
+; cornici restano tile del font. Se le tile non bastano: font normale.
 PropPrint:
+    push bc
     push hl
     ldh a, [hCurBank]
     push af
@@ -248,21 +247,22 @@ PropPrint:
     ld a, h
     ld [wPropEnd + 1], a
     pop de
-    ld a, 2
-    ldh [hCurBank], a
-    ld [rROMB0], a
-    call PropRender             ; -> de; carry se le tile sono finite
-    ld b, 0
-    jr nc, .ok
-    inc b
-.ok
     pop af
     ldh [hCurBank], a
     ld [rROMB0], a
+    ld a, e
+    ld [wPropDst], a
+    ld a, d
+    ld [wPropDst + 1], a
+    ld hl, PropRender
+    call Call2                  ; carry se le tile non bastano
     pop hl
-    ld a, b
-    and a
-    jp nz, PrintStr.mono
+    pop bc
+    jp c, PrintStr.mono
+    ld a, [wPropDst]
+    ld e, a
+    ld a, [wPropDst + 1]
+    ld d, a
     ld a, [wPropEnd]
     ld l, a
     ld a, [wPropEnd + 1]
@@ -270,25 +270,48 @@ PropPrint:
     xor a
     ret
 
-PropOnF::
-    ld a, 1
-    ld [wPropOn], a
-    ld [wPropDirty], a
-    ld a, 128
-    ld [wPropNext], a
-    ret
+; a = modo del font proporzionale (PM_*)
+PropMode::
+    ld hl, PropModeB2
+    ; fall-through
 
-; Tornando al gioco (LoadGameTiles): font A, e le tile alte di nuovo a posto
-PropOff::
-    xor a
-    ld [wPropOn], a
-    ld a, [wPropDirty]
-    and a
-    ret z
-    xor a
-    ld [wPropDirty], a
-    jp LoadHighTiles
-ENDC
+; Chiama hl nel banco 2 e torna al banco di chi chiama. a passa in entrata;
+; in uscita passano il carry, de e hl (bc no).
+Call2::
+    ld c, a
+    ldh a, [hCurBank]
+    push af
+    ld a, 2
+    ldh [hCurBank], a
+    ld [rROMB0], a
+    ld a, c
+    call .hl
+    pop bc
+    ld a, b
+    ldh [hCurBank], a
+    ld [rROMB0], a
+    ret
+.hl
+    jp hl
+
+; Dopo la pausa (dal banco 2, LCD acceso): le tile dei nemici nuovi, che il
+; menu ha usato per le scritte
+PropUnpause::
+    call Bank3
+    ld hl, EnemyGfx3
+    ld de, _VRAM + T_SNAIL * 16
+    ld bc, EnemyGfx3.end - EnemyGfx3
+.l
+    ld a, [hl+]
+    call PutTile
+    dec bc
+    ld a, b
+    or c
+    jr nz, .l
+    ld a, 2
+    ldh [hCurBank], a
+    ld [rROMB0], a
+    ret
 
 
 SECTION "Game vars", WRAM0
@@ -316,20 +339,14 @@ wCvBelow:   ds 1
 wCvB:       ds 1
 wMenu:      ds 1
 wNewRun:    ds 1
-wFromMenu:  ds 1
+wFromMenu:  ds 1            ; 1 = la pagina aperta viene dal menu di pausa
 wDotsT:     ds 1            ; frame dei puntini
 wDotsAt:    ds 2            ; dove vanno
-IF DEF(PROP)
 DEF PROP_MAX EQU 20
-wPropOn:    ds 1
-wPropDirty: ds 1
-wPropNext:  ds 1            ; prossima tile libera (0 = finite)
+wPropOn:    ds 1            ; modo del font proporzionale (PM_*, 0 = spento)
 wPropEnd:   ds 2
 wPropStr:   ds PROP_MAX + 1
-wPropX:     ds 1
-wPropS:     ds 1
-wPropW:     ds 1
-ENDC            ; 1 = la pagina aperta viene dal menu di pausa
+wPropDst:   ds 2
 wFarJp:     ds 3            ; "jp nn" di Call1
 wNoSave:    ds 1
 
@@ -494,12 +511,10 @@ Copy1bpp:                   ; hl = src, de = dst, bc = byte 1bpp
 
 ; hl = stringa terminata da 0 (nel banco 3, text.asm, o in RAM), de = destinazione
 PrintStr:
-IF DEF(PROP)
-    ld a, [wPropOn]             ; prova del font proporzionale (make prop)
+    ld a, [wPropOn]             ; font proporzionale (quasi sempre)
     and a
     jp nz, PropPrint
 .mono
-ENDC
     ldh a, [hCurBank]           ; (si torna al banco di chi chiama: anche il 2)
     push af
     call Bank3
@@ -630,10 +645,7 @@ HideSprites:
     jp Memset
 
 ClearBGMap:
-IF DEF(PROP)
-    xor a
-    ld [wPropOn], a
-ENDC
+    PROP_MODE PM_TEXT           ; schermata di testo: tutte le tile alte
     ld hl, _SCRN0
     ld bc, 32 * 32
     ld a, T_FLOOR
@@ -706,6 +718,7 @@ Title:
     call LCDOff
     call LoadTextTiles
     call ClearBGMap
+    PROP_MODE PM_TITLE          ; (il logo occupa le tile alte)
     call HideSprites
     xor a
     ldh [rSCX], a
@@ -833,7 +846,6 @@ StartWorld:
     ldh [rSCX], a
     ldh [rSCY], a
     BOX 0, 7, 20, 3
-    PROP_ON
     TEXT strBuilding, 2, 8
     ld a, e                     ; i puntini subito dopo
     ld [wDotsAt], a
@@ -1809,6 +1821,7 @@ MapScreenCommon:
     call SetDayPalette
     call LoadTextTiles
     call ClearBGMap
+    PROP_MODE PM_MAP            ; i segnalini restano
     call HideSprites
     xor a
     ldh [rSCX], a

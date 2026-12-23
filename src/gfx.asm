@@ -84,12 +84,16 @@ MACRO FAR1
     call Call1
 ENDM
 
-; Prova del font proporzionale (make prop): da qui fino alla prossima
-; ClearBGMap / LoadGameTiles le stringhe sono proporzionali
-MACRO PROP_ON
-IF DEF(PROP)
-    call PropOnF
-ENDC
+; Font proporzionale (PropRender, ui.asm): quali tile puo' usare. ClearBGMap
+; sceglie PM_TEXT da se', LoadGameTiles PM_GAME
+DEF PM_TEXT  EQU 1             ; tile 128..255
+DEF PM_MAP   EQU 2              ; 160..255 (128..159: segnalini)
+DEF PM_TITLE EQU 3              ; le lettere del font che il titolo non usa
+DEF PM_GAME  EQU 4              ; lettere libere del font del gioco, 148..159
+DEF PM_PAUSE EQU 5              ; e, senza sprite, 128..147
+MACRO PROP_MODE
+    ld a, \1
+    call PropMode
 ENDM
 
 ; Finestra (DrawBox): colonna, riga, larghezza, altezza
@@ -398,9 +402,8 @@ FogTile:
 
 ; Set "gioco" nelle tile BG 10..127 (acqua, ponti, forzieri...). LCD spento.
 LoadGameTiles:
-IF DEF(PROP)
-    call PropOff
-ENDC
+    ld hl, PropGame             ; font del gioco a posto, se serve
+    call Call2
     call Bank3
     ld hl, GameTilesGfx
     ld de, _BGLO + T_GAME * 16

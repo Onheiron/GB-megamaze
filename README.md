@@ -408,7 +408,17 @@ Tutte le scritte stanno in finestre bianche con la cornice (`DrawBox` in `src/gf
 
 Mentre si genera il mondo lo schermo dice `BUILDING WORLD` e i puntini dopo la scritta crescono da 0 a 3 ogni 16 frame: li scrive il gestore del VBlank (`DotsTick`), perché la generazione non torna mai al ciclo principale.
 
-**Prova del font proporzionale** (`make prop` → `megamaze_prop.gb`, con `-DPROP`): nelle schermate di statistiche, morte, fine della run e generazione del mondo (`PROP_ON`) ogni stringa si disegna pixel per pixel, con la larghezza vera di ogni lettera (`tools/gen_propfont.py`, da `gfx/font.png`), in tile nuove dalla 128 alla 255; cifre, cursori e cornici restano quelli del font A. Il disegno sta nel banco 2 (`PropRender`), la stringa si copia prima in RAM perché i testi sono nel banco 3. Tornando al gioco le tile alte (font del gioco e biomi) si ricaricano. La ROM normale non ne ha traccia.
+**Font proporzionale.** Ogni scritta si disegna pixel per pixel con la larghezza vera di ogni lettera (`tools/gen_propfont.py`, da `gfx/font.png`), con un pixel fra le lettere; cifre, cursori e cornici restano tile del font, perché i numeri cambiano spesso e restano incolonnati. La stringa si copia prima in RAM (i testi sono nel banco 3), poi `PropRender` (banco 2, `src/ui.asm`) la disegna una tile alla volta e la scrive nelle tile scelte da un allocatore: due mappe di bit, quelle permesse e quelle in uso. Le tile sotto la scritta che viene coperta tornano subito libere; se non bastano, `PropGC` guarda quali tile sono davvero sullo schermo (la parte visibile della mappa e, in gioco, la riga dell'HUD del buffer) e libera le altre. Se non bastano ancora, la scritta usa il font normale (non succede in nessuna schermata di oggi). Quali tile si possono usare dipende dal modo (`PROP_MODE`):
+
+| Modo | Dove | Tile |
+|---|---|---|
+| `PM_TEXT` | schermate di testo (lo sceglie `ClearBGMap`) | 128..255: font del gioco e biomi non servono |
+| `PM_MAP` | mappe e teletrasporto | 160..255 (128..159 sono i segnalini) |
+| `PM_TITLE` | titolo | il logo occupa le tile alte: le 37 del font normale che il titolo non mostra |
+| `PM_GAME` | messaggi nell'HUD | le 17 lettere del font del gioco che l'HUD non scrive mai da sole (non L, P e le iniziali degli stati alterati) e le 148..159 |
+| `PM_PAUSE` | menu di pausa e conferme | in più le 128..147 dei nemici nuovi, perché gli sprite sono spenti: riprendendo si ricopiano |
+
+Aprendo il menu, un messaggio in corso lascia il posto all'HUD (finisce appena si riprende), così il menu ha tutte le tile. Tornando al gioco da una schermata di testo il font del gioco e i biomi si ricaricano, se sono stati usati. Le tile si scrivono a due byte per ogni attesa della VRAM libera (dopo il modo 3 restano almeno 20 cicli). Il negozio riscrive i nomi solo quando la lista scorre.
 
 ### Pietre del teletrasporto
 
@@ -594,7 +604,7 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 - `src/enemies.asm`: pipistrello, melma, scheletro, ossi; `tools/gen_enemies.py` genera `src/enemies.inc` (sprite di nemici, icone degli oggetti, i nove boss)
 - `src/boss.asm`: arena, i nove boss a tema, guardiani delle radure
 - `src/tele.asm`: pietre del teletrasporto, il punto in cui si rinasce
-- `src/ui.asm`: menu di pausa sopra la stanza, conferme, scelta della pietra sulla mappa (banco 2)
+- `src/ui.asm`: menu di pausa sopra la stanza, conferme, scelta della pietra sulla mappa, font proporzionale (banco 2)
 - `src/nav.asm`: frecce verso l'obiettivo (giro di Eulero sull'albero del mondo, castelli a parte)
 - `src/sound.asm`: motore audio (interruzione del timer); `tools/gen_music.py` genera `src/music.inc` (brani, effetti, tabelle)
 - `src/save.asm`: salvataggio nella RAM della cartuccia

@@ -56,6 +56,8 @@ wProfOwn:   ds 2
 wLeechAcc:: ds 1
 wShopSel:   ds 1
 wShopTop:   ds 1
+wShopOld:   ds 1            ; la cima della lista gia' scritta
+wShopRedo:  ds 1            ; 0 = nomi gia' sullo schermo
 wCost:      ds 2
 wGain:      ds 1
 wWonRun:    ds 1
@@ -472,7 +474,6 @@ DeathChoice::
     ldh [hToast], a
     ldh [hFontOfs], a
     BOX 0, 2, 20, 14
-    PROP_ON
     TEXT strDied, 6, 4
     ; costo: 5 * (morti + 1)
     ld a, [wDeaths]
@@ -580,7 +581,6 @@ EndRun::
     ld [wGain], a
     ldh [hFontOfs], a
     BOX 0, 0, 20, 18
-    PROP_ON
     ld a, [wWonRun]
     and a
     ld hl, strRunOver
@@ -754,6 +754,8 @@ Shop::
     ld [wShopSel], a
     ld [wShopTop], a
     ldh [hFontOfs], a
+    dec a
+    ld [wShopOld], a            ; i nomi sono da scrivere
     call LCDOff
     call ClearBGMap
     call HideSprites
@@ -863,6 +865,12 @@ Shop::
     sub SHOP_LINES - 1
     ld [hl], a
 .t2
+    ld a, [wShopTop]            ; i nomi si riscrivono solo se la lista scorre
+    ld hl, wShopOld
+    sub [hl]
+    ld [wShopRedo], a
+    ld a, [wShopTop]
+    ld [hl], a
     ld c, 0
 .line
     push bc
@@ -885,11 +893,20 @@ Shop::
     ld a, " "
 .cur
     call PutChar
+    ld a, [wShopRedo]
+    and a
+    jr nz, .name
+    ld a, e
+    add 16                      ; (stessa riga: niente riporto)
+    ld e, a
+    jr .named
+.name
     ld a, c
     ld hl, ArtNames
     call .str
     ld c, 18
     call PadTo
+.named
     pop bc
     push bc
     ld a, [wShopTop]
