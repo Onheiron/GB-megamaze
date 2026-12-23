@@ -700,6 +700,90 @@ TeleMove:
     or 1
     ret
 
+; --- mappa del mondo: il prossimo castello e il livello sotto il cursore -----
+SECTION "World map extras", ROMX, BANK[2]
+
+; Il primo castello non conquistato (o l'ultimo, la stella) con l'altra
+; palette degli sprite: un tono diverso. Gli sprite sono gia' al loro posto:
+; castelli 1.. da OAM 4, stella in OAM 2.
+WorldNext::
+    ld c, 1
+.k
+    ld a, c
+    cp LAST_CASTLE
+    jr z, .star
+    push bc
+    FAR1 CastleWon
+    pop bc
+    jr z, .got
+    inc c
+    jr .k
+.got
+    ld a, c
+    add a
+    add a
+    add LOW(wShadowOAM + 3 * 4 + 3)  ; OAM 4 + (castello - 1)
+    ld l, a
+    ld h, HIGH(wShadowOAM)
+    jr .pal
+.star
+    ld hl, wShadowOAM + 2 * 4 + 3
+.pal
+    ld [hl], OAMF_PAL1
+    ret
+
+; Sopra un castello, al posto di A:ZOOM il suo livello (castello k:
+; livello k + 1). Si riscrive solo quando cambia.
+WorldInfo::
+    ld c, LAST_CASTLE
+.k
+    push bc
+    ld a, c
+    call CastleCenterBC
+    ld a, [wCurX]
+    sub b
+    add CASTLE_R
+    cp CASTLE_SIDE
+    jr nc, .no
+    ld a, [wCurY]
+    sub c
+    add CASTLE_R
+    cp CASTLE_SIDE
+    jr nc, .no
+    pop bc
+    ld a, c
+    jr .got
+.no
+    pop bc
+    ld a, c
+    dec c
+    and a
+    jr nz, .k
+    ld a, $FF                   ; nessuno
+.got
+    ld hl, wWorldInfo
+    cp [hl]
+    ret z
+    ld [hl], a
+    ld de, _SCRN0 + 1 * 32 + 13
+    inc a
+    jr z, .zoom
+    push af
+    ld hl, strLv
+    rst RstPrintStr
+    pop af
+    FAR1 PutNum2S
+    jr .pad
+.zoom
+    ld hl, strAZoom
+    rst RstPrintStr
+.pad
+    ld c, 19
+    jp PadTo
+
+SECTION "World map vars", WRAM0
+wWorldInfo:: ds 1               ; castello di cui si vede il livello ($FF: A:ZOOM)
+
 ; =============================================================================
 ; Font proporzionale: PropPrint (main.asm) copia la stringa in wPropStr e
 ; chiama PropRender. Le tile si prendono fra quelle del modo (PROP_MODE) non

@@ -42,6 +42,7 @@ DEF HUD_BGP   EQU %00101101 ; = quella del giorno con 1 e 3 scambiati (gfx.asm)
 DEF GAME_SCX  EQU 252       ; -4 px: centra le 19 colonne nei 160 px
 DEF STEP_PX   EQU 8         ; un passo = una tile; la velocita' e' in stats.asm
 DEF OAMF_PRI   EQU $80      ; sprite dietro ai colori 1-3 dello sfondo
+DEF OAMF_PAL1  EQU $10      ; sprite con OBP1 (solo il prossimo castello sulla mappa)
 DEF OAMF_XFLIP EQU $20
 DEF ITEM_TX    EQU L2_W     ; oggetto (chiave/stella) nella cella centrale (4,3)
 DEF ITEM_TY    EQU L2_H - 1
@@ -689,9 +690,11 @@ Start:
     ld [wFarJp], a
     call LoadGraphics
     call SetDayPalette
-    ; OBJ: 1 = bianco, 2 = grigio scuro, 3 = nero
+    ; OBJ: 1 = bianco, 2 = grigio scuro, 3 = nero; OBP1 (solo il prossimo
+    ; castello sulla mappa del mondo) al contrario: 1 nero, 3 bianco
     ld a, %11100000
     ldh [rOBP0], a
+    ld a, %00011100
     ldh [rOBP1], a
     xor a
     ldh [hJoyHeld], a
@@ -2281,6 +2284,8 @@ WorldMapAt:
     ld de, strHintW
     call MapScreenCommon
     TEXT strAZoom, 13, 1
+    ld a, $FF
+    ld [wWorldInfo], a
     call DrawWorldFrame
     jr WorldMapSprites
 
@@ -2376,7 +2381,11 @@ WorldMapSprites:
     call WorldSprite
     ld a, [wShadowOAM + 4]
     ld [wMarkY], a
+    ld hl, WorldNext            ; il prossimo castello, d'un altro tono
+    call Call2
     call PlaceCursor
+    ld hl, WorldInfo
+    call Call2
     call ConfuseHide
     call PrintCurPos
     call LCDOn
@@ -2436,6 +2445,8 @@ WorldMapSprites:
     inc [hl]
 .nd
     call PlaceCursor
+    ld hl, WorldInfo            ; sopra un castello: il suo livello
+    call Call2
     jr .loop
 
 ; START sulla mappa del mondo: una stanza gia' vista diventa il bersaglio
