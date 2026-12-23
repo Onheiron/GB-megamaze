@@ -9,7 +9,9 @@
 ; codice cambia banco, quindi non serve ricordare quello di prima.
 ;
 ; Per non rubare tempo al VBlank (quando il gioco scrive in VRAM), un tick
-; che cade fra la riga 120 e la fine del VBlank viene rimandato al successivo.
+; che cade fra la riga 120 e la fine del VBlank si rifa' 4 ms dopo, appena
+; finito il VBlank, e quello seguente torna sulla griglia: le righe durano
+; sempre un numero intero di tick (wSongTempo), e il tempo resta regolare.
 ; L'interruzione riabilita subito le altre, cosi' il cambio di palette
 ; dell'HUD (STAT, riga 136) resta puntuale.
 ;
@@ -28,12 +30,12 @@
 ; Sul canale 4 le note sono percussioni: 1 charleston, 2 cassa, 3 rullante.
 ;
 ; Il brano si adatta al gioco (UpdateMood):
-;   livello -> un po' piu' veloce, un tono piu' su ogni 25 livelli,
-;              percussioni via via piu' ricche (solo charleston fino al 9)
-;   notte   -> piu' lento, piu' piano, niente percussioni
+;   livello -> dal 6 un tick in meno per riga, un semitono piu' su ogni
+;              3 livelli, percussioni via via piu' ricche
+;   notte   -> un tick in piu' per riga, piu' piano, niente percussioni
 ; =============================================================================
 
-DEF SND_DEFER_LY EQU 120     ; un tick (anche due) finisce prima del VBlank
+DEF SND_DEFER_LY EQU 120     ; un tick finisce prima del VBlank
 DEF CH_SIZE     EQU 8
 DEF SONG_NONE   EQU $FE        ; silenzio
 
@@ -96,7 +98,11 @@ UpdateMood::
     ld b, 3
     call DivB
     ld [wGTrans], a             ; (L - 1) / 3
-    add c                       ; tempo: (L - 1) * 4 / 3, fino a 12
+    ld a, c
+    cp 5
+    ld a, 0
+    adc a                       ; (c se L < 6)
+    xor 1                       ; dal livello 6: un tick in meno per riga
     ld [wTempoAdd], a
     ; percussioni
     ldh a, [hLevel]
@@ -169,20 +175,32 @@ SoundISR:
     push af
     ld a, [wSndBusy]
     and a
-    jr nz, .defer
+    jr nz, .skip                ; (un tick ancora in corso: si salta)
     ldh a, [rLCDC]
     bit 7, a
     jr z, .run
     ldh a, [rLY]
     cp SND_DEFER_LY
     jr c, .run
-.defer
-    ld a, [wSndPend]
-    inc a
-    ld [wSndPend], a
+    ; vicino al VBlank: si riprova fra 4 ms (16 conteggi a 4096 Hz), appena
+    ; dopo il VBlank. Il ritardo e' piccolo e non si accumula.
+    ld a, 256 - 16
+    ldh [rTIMA], a
+    ld a, 1
+    ld [wSndLate], a
+.skip
     pop af
     reti
 .run
+    ld a, [wSndLate]
+    and a
+    jr z, .onTime
+    ; il tick dopo torna sulla griglia: 64 - 16 conteggi da adesso
+    xor a
+    ld [wSndLate], a
+    ld a, 256 - 48
+    ldh [rTIMA], a
+.onTime
     ld a, 1
     ld [wSndBusy], a
     push bc
@@ -191,23 +209,7 @@ SoundISR:
     ld a, BANK("Music data")
     ld [rROMB0], a
     ei
-.tick
     call SoundTick
-    ld hl, wSndPend
-    ld a, [hl]
-    and a
-    jr z, .done
-    ; un tick arretrato solo se c'e' ancora tempo prima del VBlank
-    ldh a, [rLCDC]
-    bit 7, a
-    jr z, .late
-    ldh a, [rLY]
-    cp SND_DEFER_LY
-    jr nc, .done
-.late
-    dec [hl]
-    jr .tick
-.done
     ldh a, [hCurBank]       ; il banco di prima (di solito il 1)
     ld [rROMB0], a
     pop hl
@@ -231,28 +233,22 @@ SoundTick:
     call nz, StartSfx
     call Sfx1Step
     call Sfx4Step
-    ; tempo: a ogni riporto dell'accumulatore, una riga
-    ld a, [wSongTempo]
-    ld b, a
+    ; tempo: una riga ogni wSongTempo tick (sempre un numero intero, cosi'
+    ; le note uguali durano uguale); dal livello 6 un tick in meno, di
+    ; notte uno in piu'
+    ld hl, wTempoAcc
+    dec [hl]
+    ret nz
     ld a, [wTempoAdd]
+    cpl
+    inc a
+    ld b, a
+    ld a, [wSongTempo]
     add b
     ld b, a
     ldh a, [hNight]
-    and a
-    jr z, .tempo
-    ld a, b
-    srl a
-    srl a
-    srl a
-    cpl
-    inc a
-    add b                   ; di notte 7/8
-    ld b, a
-.tempo
-    ld a, [wTempoAcc]
     add b
-    ld [wTempoAcc], a
-    ret nc
+    ld [hl], a
     xor a
 .ch
     ld [wScCh], a
@@ -545,7 +541,7 @@ StartSong:
 .load
     ld a, [hl+]
     ld [wSongTempo], a
-    ld a, $FF
+    ld a, 1
     ld [wTempoAcc], a       ; prima riga subito
     ld de, wChans
     ld b, 4
@@ -731,7 +727,7 @@ INCLUDE "music.inc"
 
 SECTION "Sound vars", WRAM0
 wSndBusy:   ds 1
-wSndPend:   ds 1
+wSndLate:   ds 1
 wMusReq:    ds 1            ; brano + 1 da far partire (0 nessuna richiesta)
 wSfxReq:    ds 1            ; effetto + 1
 wCurSong::  ds 1

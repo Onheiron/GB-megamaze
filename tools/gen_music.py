@@ -2,47 +2,37 @@
 
 uso: python3 tools/gen_music.py > src/music.inc
 
-Ogni brano e' composto qui, una volta per tutte, da poche regole: un modo
-(scala) e un giro di accordi per sezione, motivi ritmici e melodici che si
-ripetono trasportati sugli accordi (A A' B cadenza...), un basso, un
-accompagnamento e un ritmo di percussioni scelti dal carattere del brano.
-Il seme e' fisso: lo stesso script da' sempre la stessa musica.
+I brani sono scritti a mano: per ogni battuta un accordo e la melodia, nota
+per nota. Da qui lo script ricava il basso (onda) e l'accompagnamento
+(arpeggi, accordi tenuti, colpi in levare) secondo lo stile del brano, e le
+percussioni da un ritmo di una battuta con un passaggio a fine frase.
 
-Un brano dura 2 sezioni x 8 battute x 16 righe (sedicesimi) e si ripete.
-Formato dei flussi: vedi src/sound.asm.
+Controlli: ogni battuta deve durare giusta; una nota della melodia che cade
+su un tempo forte (1 e 3 in 4/4, l'1 in 3/4) e non e' dell'accordo viene
+segnalata su stderr (le appoggiature volute si scrivono con '!').
+
+Formato dei flussi: vedi src/sound.asm. Una riga e' un sedicesimo; il tempo
+di un brano e' il numero di tick del timer (64 Hz) per riga.
 """
 
-import random
-
-ROWS_BAR = 16
-BARS = 8                       # per sezione
-
-SCALES = {
-    'ionian':     [0, 2, 4, 5, 7, 9, 11],
-    'dorian':     [0, 2, 3, 5, 7, 9, 10],
-    'phrygian':   [0, 1, 3, 5, 7, 8, 10],
-    'lydian':     [0, 2, 4, 6, 7, 9, 11],
-    'mixolydian': [0, 2, 4, 5, 7, 9, 10],
-    'aeolian':    [0, 2, 3, 5, 7, 8, 10],
-    'harmonic':   [0, 2, 3, 5, 7, 8, 11],
-    'phrygdom':   [0, 1, 4, 5, 7, 8, 10],
-    'lyddom':     [0, 2, 4, 6, 7, 9, 10],
-    'locrian':    [0, 1, 3, 5, 6, 8, 10],
-}
+import sys
 
 # strumenti: (duty, envelope) per gli impulsi; per l'onda il 2o byte e' NR32
 INSTS = [
-    ('lead50', 0x80, 0xA3),    # 0 melodia, 50%
-    ('lead25', 0x40, 0xB4),    # 1 melodia, 25% (piu' nasale)
-    ('bell',   0x00, 0xC2),    # 2 campanella, 12.5%, si spegne presto
-    ('arp',    0x80, 0x52),    # 3 accompagnamento morbido
-    ('arp12',  0x00, 0x61),    # 4 accompagnamento sottile
-    ('pad',    0x80, 0x57),    # 5 note lunghe che sfumano piano
-    ('hold',   0x80, 0x90),    # 6 melodia tenuta
-    ('lead75', 0xC0, 0xA4),    # 7 melodia, 75%
-    ('wave',   0x00, 0x20),    # 8 onda piena
-    ('waveh',  0x00, 0x40),    # 9 onda a meta'
-    ('echo',   0x80, 0x31),    # 10 eco della melodia
+    ('lead50', 0x80, 0xA3),    # melodia, 50%
+    ('lead25', 0x40, 0xB4),    # melodia, 25% (piu' nasale)
+    ('bell',   0x00, 0xC2),    # campanella, 12.5%, si spegne presto
+    ('harp',   0x80, 0x62),    # arpeggio pizzicato
+    ('harp12', 0x00, 0x72),    # arpeggio sottile
+    ('pad',    0x80, 0x57),    # accordi tenuti che sfumano piano
+    ('hold',   0x80, 0x90),    # melodia tenuta (volume costante)
+    ('lead75', 0xC0, 0xA4),    # melodia, 75%
+    ('wave',   0x00, 0x20),    # onda piena
+    ('waveh',  0x00, 0x40),    # onda a meta'
+    ('flute',  0x80, 0x96),    # melodia morbida che sfuma lenta
+    ('bell2',  0x00, 0xA5),    # campanella lunga
+    ('stab',   0x40, 0x81),    # colpo breve in levare
+    ('brass',  0xC0, 0xC5),    # melodia piena e lunga (epica)
 ]
 INST = {n: i for i, (n, _, _) in enumerate(INSTS)}
 
@@ -50,260 +40,304 @@ INST = {n: i for i, (n, _, _) in enumerate(INSTS)}
 DRUMS = [(0x51, 0x11), (0xC1, 0x74), (0xA2, 0x45)]
 H, K, S = 1, 2, 3
 
-DRUM_PATTERNS = {
-    'none':   [0] * 16,
-    'light':  [K, 0, H, 0, H, 0, H, 0, K, 0, H, 0, H, 0, H, 0],
-    'sparse': [K, 0, 0, 0, 0, 0, H, 0, 0, 0, 0, 0, H, 0, 0, 0],
-    'march':  [K, 0, H, 0, S, 0, H, H, K, 0, H, 0, S, 0, S, H],
-    'rock':   [K, 0, H, 0, S, 0, H, K, K, 0, H, 0, S, 0, H, 0],
-    'gallop': [K, 0, K, K, S, 0, K, K, K, 0, K, K, S, 0, S, S],
-    'tribal': [K, 0, 0, K, H, 0, K, 0, K, 0, 0, K, S, 0, H, H],
+DRUM_PATTERNS = {              # (battuta, passaggio a fine frase)
+    'none':   None,
+    'soft':   ([K, 0, 0, 0, H, 0, 0, 0, K, 0, 0, 0, H, 0, 0, 0],
+               [K, 0, 0, 0, H, 0, 0, 0, K, 0, H, 0, H, 0, H, 0]),
+    'light':  ([K, 0, H, 0, H, 0, H, 0, K, 0, H, 0, H, 0, H, 0],
+               [K, 0, H, 0, H, 0, H, 0, K, 0, H, H, S, 0, S, 0]),
+    'sparse': ([K, 0, 0, 0, 0, 0, 0, 0, K, 0, 0, 0, 0, 0, H, 0],
+               [K, 0, 0, 0, 0, 0, 0, 0, K, 0, 0, 0, S, 0, 0, 0]),
+    'march':  ([K, 0, H, 0, S, 0, H, H, K, 0, H, 0, S, 0, H, 0],
+               [K, 0, H, 0, S, 0, H, H, K, 0, S, S, S, 0, S, S]),
+    'rock':   ([K, 0, H, 0, S, 0, H, K, K, 0, H, 0, S, 0, H, 0],
+               [K, 0, H, 0, S, 0, H, K, K, 0, S, 0, S, S, S, S]),
+    'gallop': ([K, 0, K, K, S, 0, K, K, K, 0, K, K, S, 0, K, K],
+               [K, 0, K, K, S, 0, K, K, S, S, S, S, S, 0, S, S]),
+    'tribal': ([K, 0, 0, K, H, 0, K, 0, K, 0, 0, K, S, 0, H, H],
+               [K, 0, 0, K, H, 0, K, 0, K, 0, S, S, S, 0, S, S]),
+    'waltz':  ([K, 0, 0, 0, H, 0, 0, 0, H, 0, 0, 0],
+               [K, 0, 0, 0, H, 0, 0, 0, S, 0, S, 0]),
 }
 
-RHYTHMS = {                    # motivi ritmici di una battuta (in righe)
-    'calm':   [[4, 4, 8], [6, 2, 8], [4, 2, 2, 8], [8, 4, 4], [4, 4, 4, 4]],
-    'flow':   [[4, 2, 2, 4, 4], [2, 2, 4, 4, 4], [6, 2, 4, 4], [4, 4, 2, 2, 4],
-               [3, 3, 2, 4, 4]],
-    'drive':  [[2, 2, 2, 2, 4, 4], [2, 2, 4, 2, 2, 4], [4, 2, 2, 2, 2, 4],
-               [3, 3, 2, 2, 2, 4], [2, 2, 2, 2, 2, 2, 4]],
-}
+NOTE_NAMES = {'c': 0, 'd': 2, 'e': 4, 'f': 5, 'g': 7, 'a': 9, 'b': 11}
 
 
-def chord_degs(root):
-    return [root, root + 2, root + 4]
+def midi(name):
+    """'c#5' / 'bb4' / 'e5' -> numero MIDI (C4 = 60)"""
+    n = NOTE_NAMES[name[0]]
+    rest = name[1:]
+    while rest and rest[0] in '#b':
+        n += 1 if rest[0] == '#' else -1
+        rest = rest[1:]
+    return n + 12 * (int(rest) + 1)
+
+
+def chord_tones(ch):
+    """'Am', 'F#m', 'Bb', 'Bdim', 'E7' -> classi di altezza (radice, terza, quinta)"""
+    r = NOTE_NAMES[ch[0].lower()]
+    q = ch[1:]
+    while q and q[0] in '#b':
+        r += 1 if q[0] == '#' else -1
+        q = q[1:]
+    if q.startswith('dim'):
+        iv = (0, 3, 6)
+    elif q.startswith('m'):
+        iv = (0, 3, 7)
+    else:
+        iv = (0, 4, 7)
+    return [(r + x) % 12 for x in iv]
 
 
 class Song:
-    def __init__(self, name, scale, key, tempo, progs, rhythm, lead, acc,
-                 bass, drums, seed, acc_inst='arp', range_=(64, 81)):
-        self.__dict__.update(locals())
-        del self.__dict__['self']
+    def __init__(self, name, tempo, bar, chords, mel, lead, acc, acc_inst,
+                 bass, drums):
+        self.name, self.tempo, self.bar = name, tempo, bar
+        self.chords = chords.split()
+        self.mel_src = mel
+        self.lead, self.acc, self.acc_inst = lead, acc, acc_inst
+        self.bass_style, self.drums = bass, drums
 
 
-def pitch(song, deg):
-    sc = SCALES[song.scale]
-    o, d = divmod(deg, 7)
-    return song.key + 12 * o + sc[d]
-
-
-def chord_tone_near(song, chord, deg):
-    best = None
-    for t in chord_degs(chord):
-        for o in (-14, -7, 0, 7, 14):
-            c = t + o
-            if best is None or abs(c - deg) < abs(best - deg):
-                best = c
-    return best
-
-
-def make_motif(rng, rhythm_pool):
-    r = rng.choice(rhythm_pool)
-    steps = [0] + [rng.choice([-2, -1, -1, 1, 1, 2, 0, 3, -3, 1, -1])
-                   for _ in r[1:]]
-    start = rng.choice([0, 2, 4, 2, 0])
-    return (r, steps, start)
-
-
-def realize(song, motif, chord, prev_deg, rng, vary=False):
-    r, steps, start = motif
-    deg = chord + start
-    # ottava piu' vicina alla nota precedente
-    if prev_deg is not None:
-        while deg - prev_deg > 4:
-            deg -= 7
-        while prev_deg - deg > 4:
-            deg += 7
+def parse_melody(song):
+    """-> [(midi o None, righe, battuta, posizione, voluta)]"""
+    bars = [b.split() for b in song.mel_src.split('|') if b.strip()]
+    assert len(bars) == len(song.chords), (song.name, len(bars), len(song.chords))
     out = []
-    pos = 0
-    for i, (ln, st) in enumerate(zip(r, steps)):
-        if i:
-            deg += st
-        if vary and i == len(r) - 1:
-            deg += rng.choice([-1, 1, 2])
-        d = deg
-        if pos % 8 == 0:
-            d = chord_tone_near(song, chord, d)
-        out.append((d, ln))
-        deg = d
-        pos += ln
+    for bi, toks in enumerate(bars):
+        pos = 0
+        for t in toks:
+            nm, ln = t.split(':')
+            ln = int(ln)
+            ok = nm.endswith('!')
+            nm = nm.rstrip('!')
+            out.append((None if nm == 'r' else midi(nm), ln, bi, pos, ok))
+            pos += ln
+        assert pos == song.bar, (song.name, 'battuta', bi + 1, pos)
     return out
 
 
-def cadence(song, chord, prev_deg, final):
-    d = chord_tone_near(song, chord, prev_deg if prev_deg is not None else chord)
-    if final:
-        d = chord_tone_near(song, chord, d)
-        return [(d, 12), (None, 4)]
-    return [(d, 8), (d + 1 if (d - chord) % 7 else d - 1, 4), (d, 4)]
-
-
-def fit_range(song, notes):
-    lo, hi = song.range_
-    out = []
-    for d, ln in notes:
-        if d is None:
-            out.append((None, ln))
+def check(song, mel):
+    strong = 8 if song.bar == 16 else 12
+    for p, ln, bi, pos, ok in mel:
+        if p is None or ok or pos % strong:
             continue
-        p = pitch(song, d)
-        while p < lo:
-            d += 7
-            p = pitch(song, d)
-        while p > hi:
-            d -= 7
-            p = pitch(song, d)
-        out.append((p, ln))
-    return out
+        if p % 12 not in chord_tones(song.chords[bi]):
+            print('%s battuta %d: nota %d fuori accordo (%s)'
+                  % (song.name, bi + 1, p, song.chords[bi]), file=sys.stderr)
 
 
-def melody(song, rng):
-    pool = RHYTHMS[song.rhythm]
-    out = []
-    prev = None
-    for sec, prog in enumerate(song.progs):
-        m1, m2, m3 = (make_motif(rng, pool) for _ in range(3))
-        form = ['m1', 'm2', 'm1v', 'cad', 'm3', 'm2', 'm1', 'end'] if sec == 0 \
-            else ['m3', 'm3v', 'm2', 'cad', 'm1', 'm3', 'm2v', 'end']
-        bars = []
-        for f, ch in zip(form, prog):
-            if f == 'cad':
-                b = cadence(song, ch, prev, False)
-            elif f == 'end':
-                b = cadence(song, ch, prev, True)
-            else:
-                m = {'m1': m1, 'm2': m2, 'm3': m3}[f[:2]]
-                b = realize(song, m, ch, prev, rng, vary=f.endswith('v'))
-            for d, _ in b:
-                if d is not None:
-                    prev = d
-            bars += b
-        out += fit_range(song, bars)
-    return out
+def voice(ch, lo):
+    """accordo -> (a, b, c) con la radice in [lo, lo + 12)"""
+    r, t, f = chord_tones(ch)
+    a = lo + (r - lo) % 12
+    b = a + (t - r) % 12
+    c = a + (f - r) % 12
+    return a, b, c
 
 
 def bass(song):
     out = []
-    style = song.bass
-    for prog in song.progs:
-        for bar, ch in enumerate(prog):
-            r = pitch(song, ch)
-            while r >= 48:
-                r -= 12
-            while r < 36:
-                r += 12
-            f = pitch(song, ch + 4)
-            while f > r + 12:
-                f -= 12
-            while f < r:
-                f += 12
-            t = pitch(song, ch + 2)
-            while t > r + 12:
-                t -= 12
-            while t < r:
-                t += 12
-            if style == 'drone':
-                out += [(r, 16)]
-            elif style == 'root_half':
-                out += [(r, 8), (f, 8)]
-            elif style == 'walk':
-                nxt = prog[(bar + 1) % len(prog)]
-                n = pitch(song, nxt)
-                while n >= 48:
-                    n -= 12
-                while n < 36:
-                    n += 12
-                appr = n + (1 if n < r else -1)
-                out += [(r, 4), (t, 4), (f, 4), (appr, 4)]
-            elif style == 'march':
-                out += [(r, 4), (f, 4), (r, 4), (f, 4)]
-            elif style == 'pulse8':
-                out += [(r, 2)] * 6 + [(f, 2), (r + 12, 2)]
-            elif style == 'bouncy':
-                out += [(r, 2), (r + 12, 2)] * 2 + [(f, 2), (f + 12, 2)] * 2
-            else:
-                raise ValueError(style)
+    st, n = song.bass_style, song.bar
+    for i, ch in enumerate(song.chords):
+        r, t, f = voice(ch, 36)
+        if st == 'drone':
+            out += [(r, n)]
+        elif st == 'waltz':
+            out += [(r, 8), (f, 4)]
+        elif st == 'root_half':
+            out += [(r, 8), (f, 8)]
+        elif st == 'walk':
+            nxt = voice(song.chords[(i + 1) % len(song.chords)], 36)[0]
+            appr = nxt - 1 if nxt > r else nxt + 1
+            if appr in (r, t, f):
+                appr = f
+            out += [(r, 4), (t, 4), (f, 4), (appr, 4)]
+        elif st == 'march':
+            out += [(r, 4), (f, 4), (r, 4), (f, 4)]
+        elif st == 'pulse8':
+            out += [(r, 2)] * 6 + [(f, 2), (r + 12, 2)]
+        elif st == 'bouncy':
+            out += [(r, 2), (r + 12, 2)] * 2 + [(f, 2), (f + 12, 2)] * 2
+        else:
+            raise ValueError(st)
     return out
 
 
-def accomp(song, mel):
-    style = song.acc
+def accomp(song):
+    st, n = song.acc, song.bar
     out = []
-    if style == 'echo':
-        delay = 3
-        total = sum(ln for _, ln in mel)
-        out = [(None, delay)]
-        t = delay
-        for p, ln in mel:
-            if t + ln > total:
-                ln = total - t
-            if ln <= 0:
-                break
-            out.append((p, ln))
-            t += ln
-        return out
-    for prog in song.progs:
-        for ch in prog:
-            tones = [pitch(song, d) for d in chord_degs(ch)]
-            while tones[0] >= 60:
-                tones = [x - 12 for x in tones]
-            while tones[0] < 52:
-                tones = [x + 12 for x in tones]
-            a, b, c = tones
-            if style == 'arp16':
-                seq = [a, b, c, a + 12, c, b, a, b] * 2
-                out += [(p, 1) for p in seq]
-            elif style == 'arp8':
-                seq = [a, c, b, c, a + 12, c, b, c]
-                out += [(p, 2) for p in seq]
-            elif style == 'pad':
-                out += [(b, 8), (c, 8)]
-            elif style == 'counter':
-                out += [(None, 2), (b, 2), (None, 2), (c, 2),
-                        (None, 2), (b, 2), (a + 12, 2), (c, 2)]
-            else:
-                raise ValueError(style)
+    for ch in song.chords:
+        a, b, c = voice(ch, 52)
+        if st == 'harp3':                   # 3/4: sei crome
+            seq = [a, c, a + 12, b + 12, a + 12, c]
+            out += [(p, 2) for p in seq]
+        elif st == 'arp8':
+            seq = [a, c, b, c, a + 12, c, b, c]
+            out += [(p, 2) for p in seq]
+        elif st == 'arp16':
+            seq = [a, b, c, a + 12, c, b, a, b] * 2
+            out += [(p, 1) for p in seq]
+        elif st == 'arpup':                 # arpeggio che sale, campanelle
+            seq = [a, b, c, a + 12, b + 12, c + 12, a + 24, c + 12]
+            out += [(p, 2) for p in seq]
+        elif st == 'pad':
+            out += [(b, n // 2), (c, n // 2)]
+        elif st == 'counter':
+            out += [(None, 2), (b, 2), (None, 2), (c, 2),
+                    (None, 2), (b, 2), (None, 2), (c, 2)]
+        else:
+            raise ValueError(st)
     return out
 
 
 # --- brani -------------------------------------------------------------------
-A_MAJ = [0, 4, 5, 3, 0, 4, 3, 4]
-B_MAJ = [5, 3, 0, 4, 5, 1, 3, 4]
-A_MIN = [0, 5, 3, 4, 0, 5, 6, 4]
-B_MIN = [3, 0, 5, 4, 3, 6, 4, 4]
+# note: nome + ottava (c4 = do centrale), ':' righe (4 = semiminima in 4/4)
 
 SONGS = [
-    Song('title', 'ionian', 60, 30, [[0, 3, 4, 0, 5, 3, 1, 4], [3, 4, 0, 5, 3, 4, 0, 4]],
-         'flow', 'lead50', 'arp8', 'root_half', 'march', 11),
-    Song('forest', 'ionian', 60, 30, [A_MAJ, B_MAJ], 'flow', 'lead25',
-         'arp16', 'walk', 'light', 21, acc_inst='arp12'),
-    Song('pines', 'dorian', 62, 26, [[0, 3, 0, 6, 0, 3, 6, 4], [3, 6, 0, 4, 3, 6, 0, 0]],
-         'calm', 'lead50', 'pad', 'root_half', 'light', 32, acc_inst='pad'),
-    Song('desert', 'phrygdom', 64, 32, [[0, 1, 0, 6, 0, 1, 5, 0], [3, 2, 1, 0, 3, 2, 1, 0]],
-         'drive', 'lead75', 'counter', 'pulse8', 'tribal', 43),
-    Song('swamp', 'aeolian', 57, 22, [[0, 5, 0, 4, 0, 5, 3, 4], [5, 3, 0, 6, 5, 3, 4, 4]],
-         'calm', 'hold', 'echo', 'drone', 'sparse', 54, range_=(60, 76)),
-    Song('snow', 'lydian', 65, 24, [[0, 1, 0, 1, 4, 1, 0, 4], [3, 1, 0, 5, 3, 1, 4, 4]],
-         'calm', 'bell', 'echo', 'drone', 'none', 65, range_=(67, 86)),
-    Song('rocks', 'mixolydian', 55, 30, [[0, 6, 3, 0, 0, 6, 3, 4], [3, 0, 6, 3, 4, 6, 3, 0]],
-         'flow', 'lead50', 'arp8', 'walk', 'rock', 76),
-    Song('shrooms', 'lyddom', 58, 34, [[0, 1, 0, 1, 4, 3, 1, 0], [3, 1, 4, 0, 3, 1, 6, 4]],
-         'drive', 'lead25', 'arp16', 'bouncy', 'light', 87, acc_inst='arp12'),
-    Song('volcano', 'phrygian', 52, 36, [[0, 1, 0, 6, 0, 1, 5, 6], [5, 6, 0, 1, 5, 6, 1, 0]],
-         'drive', 'lead75', 'counter', 'pulse8', 'rock', 98, range_=(60, 79)),
-    Song('crystals', 'lydian', 63, 28, [A_MAJ, [1, 4, 0, 5, 1, 4, 1, 4]], 'flow', 'bell',
-         'arp16', 'root_half', 'light', 109, acc_inst='arp12', range_=(67, 86)),
-    Song('ruins', 'harmonic', 59, 24, [A_MIN, B_MIN], 'calm', 'lead25', 'pad',
-         'drone', 'sparse', 120, acc_inst='pad'),
-    # da qui in poi: castelli e combattimenti (percussioni sempre piene)
-    Song('castle', 'harmonic', 57, 30, [[0, 3, 4, 0, 5, 3, 4, 4], [3, 0, 3, 4, 5, 1, 4, 4]],
-         'flow', 'lead50', 'arp8', 'march', 'march', 131),
-    Song('king', 'harmonic', 62, 40, [[0, 0, 5, 4, 0, 0, 3, 4], [5, 3, 0, 4, 5, 6, 4, 4]],
-         'drive', 'lead75', 'arp16', 'pulse8', 'gallop', 142),
-    Song('knight', 'phrygian', 60, 34, [[0, 1, 0, 6, 0, 1, 3, 4], [3, 1, 0, 6, 5, 1, 6, 0]],
-         'drive', 'lead50', 'counter', 'march', 'march', 153),
-    Song('shadow', 'locrian', 59, 26, [[0, 1, 0, 4, 0, 1, 3, 4], [4, 1, 0, 6, 4, 1, 4, 0]],
-         'calm', 'bell', 'echo', 'pulse8', 'sparse', 164, range_=(62, 81)),
-    Song('guardian', 'dorian', 57, 38, [[0, 0, 6, 3, 0, 0, 6, 4], [3, 4, 0, 6, 3, 4, 6, 4]],
-         'drive', 'lead75', 'arp16', 'pulse8', 'rock', 175),
+    # titolo: valzer fantasy in re maggiore, arpa e flauto
+    Song('title', 9, 12,
+         'D A Bm G D G A A  D A Bm G Em A D D  G A F#m Bm G A Bm A  D A Bm G Em A D D',
+         'a4:4 d5:4 f#5:4 | e5:6 d5:2 c#5:4 | d5:4 b4:4 f#5:4 | g5:8 f#5:2 e5:2 |'
+         'f#5:4 a5:4 f#5:4 | g5:4 b5:4 g5:2 e5:2 | e5:4 c#5:4 a4:2 b4:2 | c#5:8 e5:4 |'
+         'a4:4 d5:4 f#5:4 | e5:6 d5:2 c#5:4 | d5:4 f#5:4 b5:4 | b5:6 a5:2 g5:4 |'
+         'g5:4 e5:4 b4:4 | c#5:4 e5:4 a5:4 | f#5:8 e5:4 | d5:12 |'
+         'b4:4 d5:4 g5:4 | a5:6 g5:2 e5:4 | f#5:4 c#5:4 a4:4 | b4:6 c#5:2 d5:4 |'
+         'g5:4 f#5:4 e5:4 | e5:4 c#5:4 a4:4 | d5:4 f#5:4 b5:4 | a5:8 e5:4 |'
+         'a4:4 d5:4 f#5:4 | e5:6 d5:2 c#5:4 | d5:4 f#5:4 b5:4 | b5:6 a5:2 g5:4 |'
+         'g5:4 e5:4 b4:4 | c#5:4 e5:4 a5:4 | f#5:8 e5:4 | d5:12',
+         'flute', 'harp3', 'harp', 'waltz', 'none'),
+    # foresta: pastorale in sol maggiore
+    Song('forest', 9, 16,
+         'G Em C D G Em Am D  C D Bm Em C D G G',
+         'd5:4 g5:4 b5:6 a5:2 | g5:4 e5:4 b4:8 | c5:4 e5:4 g5:4 e5:4 | f#5:8 a5:4 f#5:4 |'
+         'g5:6 f#5:2 g5:4 b5:4 | b5:4 a5:2 g5:2 e5:8 | c5:4 e5:4 a5:4 g5:4 | f#5:8 d5:8 |'
+         'e5:4 g5:4 c6:8 | a5:4 f#5:4 d5:8 | f#5:4 d5:4 b4:4 d5:4 | e5:8 g5:4 b5:4 |'
+         'c6:6 b5:2 g5:4 e5:4 | f#5:4 a5:4 f#5:4 d5:4 | g5:4 d5:4 b4:4 d5:4 | g5:12 r:4',
+         'flute', 'arp8', 'harp12', 'root_half', 'soft'),
+    # pini: celtico, re dorico
+    Song('pines', 10, 16,
+         'Dm C Dm G Dm C Am Dm  F C G Dm F C G Am',
+         'd5:6 e5:2 f5:4 a5:4 | g5:6 f5:2 e5:4 c5:4 | d5:4 a4:4 d5:4 f5:4 | g5:8 b4:4 d5:4 |'
+         'a5:6 g5:2 f5:4 d5:4 | e5:4 g5:4 c6:4 g5:4 | a5:4 e5:4 c5:4 e5:4 | d5:12 r:4 |'
+         'c6:6 a5:2 f5:4 a5:4 | g5:6 e5:2 c5:4 e5:4 | d5:4 g5:4 b5:4 a5:4 | a5:8 f5:4 d5:4 |'
+         'f5:4 a5:4 c6:4 a5:4 | g5:4 e5:4 g5:4 c6:4 | b5:6 a5:2 g5:4 d5:4 | e5:8 c5:4 a4:4',
+         'lead50', 'pad', 'pad', 'root_half', 'soft'),
+    # deserto: mi frigio dominante, incantatore di serpenti
+    Song('desert', 8, 16,
+         'E F E Dm E F Dm E  Am Dm E E Am F E E',
+         'e5:2 f5:2 g#5:4 b5:4 g#5:4 | a5:4 g#5:2 f5:2 c5:4 a4:4 | b4:2 c5:2 b4:2 g#4:2 e4:8 |'
+         'f4:4 a4:4 d5:4 c5:2 b4:2 | e5:2 f5:2 g#5:4 b5:4 c6:2 b5:2 | a5:4 c6:4 a5:2 g#5:2 f5:4 |'
+         'd5:4 f5:4 a5:4 f5:2 d5:2 | e5:12 r:4 |'
+         'a4:2 b4:2 c5:4 e5:4 c5:4 | d5:2 e5:2 f5:4 a5:4 f5:4 | g#5:6 f5:2 e5:4 d5:2 c5:2 |'
+         'b4:4 g#4:4 e4:8 | c5:2 b4:2 a4:4 e5:4 a5:4 | c6:4 a5:4 f5:4 a5:4 | g#5:4 b5:4 g#5:2 f5:2 e5:4 |'
+         'e5:8 b4:4 g#4:4',
+         'lead75', 'counter', 'stab', 'pulse8', 'tribal'),
+    # palude: la minore, lento e sospeso
+    Song('swamp', 11, 16,
+         'Am F Dm E Am F Dm E  F G Am Am Dm Em F E',
+         'e5:8 c5:4 a4:4 | f5:8 a5:4 c5:4 | d5:6 e5:2 f5:8 | e5:8 g#4:8 |'
+         'a4:4 c5:4 e5:8 | a5:8 f5:4 c5:4 | d5:4 f5:4 a5:8 | g#5:8 e5:4 b4:4 |'
+         'c5:8 f5:8 | g5:8 d5:4 b4:4 | c5:4 e5:4 a5:8 | e5:12 r:4 |'
+         'f5:8 d5:4 a4:4 | g5:8 e5:4 b4:4 | a5:8 c5:8 | b4:8 g#4:4 e4:4',
+         'hold', 'pad', 'pad', 'drone', 'sparse'),
+    # neve: fa lidio, carillon
+    Song('snow', 10, 16,
+         'F G F G Am G F C  Dm Em F G Dm Em F G',
+         'a5:4 c6:4 f5:8 | b5:4 d6:4 g5:8 | c6:4 a5:4 f5:4 a5:4 | b5:12 r:4 |'
+         'c6:4 a5:4 e5:8 | d6:4 b5:4 g5:8 | a5:4 f5:4 c6:4 a5:4 | g5:12 r:4 |'
+         'a5:8 f5:4 d6:4 | b5:8 g5:4 e5:4 | c6:6 a5:2 f5:8 | d6:6 b5:2 g5:8 |'
+         'f5:4 a5:4 d6:8 | e5:4 g5:4 b5:8 | a5:4 c6:4 f5:4 a5:4 | b5:8 d6:4 b5:4',
+         'bell2', 'arpup', 'harp12', 'drone', 'none'),
+    # rocce: sol misolidio, cammino eroico
+    Song('rocks', 8, 16,
+         'G F C G G F C Dm  C Dm Em F C Dm F F',
+         'g4:2 b4:2 d5:4 g5:4 d5:4 | f5:4 c5:4 a4:4 c5:4 | e5:4 g5:4 c5:2 d5:2 e5:4 | d5:8 b4:4 g4:4 |'
+         'g4:2 b4:2 d5:4 g5:4 b5:4 | a5:4 f5:4 c6:4 a5:4 | g5:4 e5:4 c5:4 e5:4 | f5:8 d5:4 a4:4 |'
+         'c5:4 e5:4 g5:6 e5:2 | f5:4 a5:4 d5:6 f5:2 | e5:4 g5:4 b5:4 g5:4 | a5:8 f5:4 c5:4 |'
+         'e5:4 g5:4 c6:4 g5:4 | a5:4 f5:4 d5:4 f5:4 | c6:6 a5:2 f5:4 a5:4 | a5:8 f5:4 c5:4',
+         'lead50', 'arp8', 'harp', 'walk', 'rock'),
+    # funghi: do maggiore, saltellante
+    Song('shrooms', 7, 16,
+         'C Am F G C Am D G  F G Em Am F G C C',
+         'c5:2 e5:2 g5:2 e5:2 c6:4 g5:4 | a5:2 c6:2 a5:2 e5:2 c5:4 e5:4 | f5:2 a5:2 c6:2 a5:2 f5:4 c5:4 |'
+         'd5:2 g5:2 b5:2 g5:2 d5:8 | e5:2 g5:2 c6:2 g5:2 e5:2 g5:2 c5:4 | a4:2 c5:2 e5:2 a5:2 e5:4 c5:4 |'
+         'f#5:2 a5:2 d6:2 a5:2 f#5:4 d5:4 | g5:4 b5:4 g5:2 f5:2 d5:4 |'
+         'a5:4 c6:2 a5:2 f5:4 a5:4 | b5:4 d6:2 b5:2 g5:4 b5:4 | g5:2 b5:2 e5:2 g5:2 b4:4 e5:4 |'
+         'c6:4 a5:4 e5:4 c5:4 | f5:2 a5:2 c6:2 a5:2 f5:2 a5:2 c6:4 | d6:4 b5:4 g5:4 f5:4 |'
+         'e5:4 g5:4 c6:8 | c5:4 r:4 c5:2 r:2 g4:4',
+         'lead25', 'arp16', 'harp12', 'bouncy', 'light'),
+    # vulcano: mi frigio, incalzante
+    Song('volcano', 7, 16,
+         'Em F Em Dm Em F G F  Am G F Em Am G F F',
+         'e5:2 e5:2 b4:2 e5:2 g5:4 f5:2 e5:2 | f5:2 f5:2 c5:2 f5:2 a5:4 g5:2 f5:2 | e5:4 b4:4 g4:4 b4:4 |'
+         'd5:4 f5:4 a5:4 f5:2 d5:2 | e5:2 g5:2 b5:2 g5:2 e5:2 g5:2 b5:4 | c6:4 a5:4 f5:4 a5:4 |'
+         'b5:4 g5:4 d5:4 g5:4 | a5:8 f5:4 c5:4 |'
+         'a4:4 c5:4 e5:4 a5:4 | g5:4 d5:4 b4:4 d5:4 | c5:4 f5:4 a5:4 c6:4 | b5:8 g5:4 e5:4 |'
+         'e5:2 a5:2 c6:2 a5:2 e5:4 c5:4 | d5:2 g5:2 b5:2 g5:2 d5:4 b4:4 | c5:2 f5:2 a5:2 c6:2 a5:4 f5:4 |'
+         'a5:8 f5:4 c5:4',
+         'lead75', 'counter', 'stab', 'pulse8', 'rock'),
+    # cristalli: mi maggiore, scintillante
+    Song('crystals', 9, 16,
+         'E C#m A B E G#m A B  A B G#m C#m A B E E',
+         'b5:4 g#5:4 e5:4 g#5:4 | e5:4 c#6:4 g#5:8 | a5:4 c#6:4 e5:8 | f#5:4 b5:4 d#6:8 |'
+         'e5:4 g#5:4 b5:8 | g#5:4 b5:4 d#6:4 b5:4 | c#6:6 b5:2 a5:4 e5:4 | f#5:8 d#5:4 b4:4 |'
+         'e5:4 a5:4 c#6:8 | d#6:4 b5:4 f#5:8 | g#5:4 b5:4 d#6:4 b5:4 | c#6:8 g#5:4 e5:4 |'
+         'a5:4 c#6:4 e6:8 | d#6:4 b5:4 f#5:4 b5:4 | g#5:4 b5:4 e6:8 | b5:8 g#5:8',
+         'bell', 'arp16', 'harp12', 'root_half', 'soft'),
+    # rovine: la minore armonica, malinconico
+    Song('ruins', 11, 16,
+         'Am Dm E Am F Dm E E  Dm Am F E Dm Am E Am',
+         'a4:6 b4:2 c5:4 e5:4 | f5:8 d5:4 a4:4 | g#4:6 a4:2 b4:4 e5:4 | c5:8 a4:8 |'
+         'a5:6 g5:2 f5:4 c5:4 | d5:4 f5:4 a5:4 f5:4 | g#5:8 b5:4 g#5:4 | e5:12 r:4 |'
+         'f5:6 e5:2 d5:4 a5:4 | e5:8 c5:4 a4:4 | c5:4 f5:4 a5:4 c6:4 | b5:8 g#5:4 e5:4 |'
+         'd5:6 e5:2 f5:4 d5:4 | c5:6 b4:2 a4:4 e5:4 | g#4:4 b4:4 e5:4 d5:4 | a4:12 r:4',
+         'lead25', 'pad', 'pad', 'drone', 'sparse'),
+    # --- da qui: castelli e combattimenti ---
+    # castello: re minore, marcia epica
+    Song('castle', 9, 16,
+         'Dm Dm Bb A Dm Gm A A  Gm Dm Bb F Gm Dm A A',
+         'd5:6 d5:2 f5:4 a5:4 | a5:6 g5:2 f5:4 d5:4 | d5:4 f5:4 bb5:8 | a5:6 g5:2 e5:4 c#5:4 |'
+         'd5:6 d5:2 f5:4 a5:4 | bb5:6 a5:2 g5:4 d5:4 | c#5:4 e5:4 a5:4 g5:4 | a5:8 e5:4 c#5:4 |'
+         'g5:4 bb5:4 d6:8 | a5:6 f5:2 d5:8 | f5:4 bb5:4 d6:4 bb5:4 | c6:8 a5:4 f5:4 |'
+         'd5:4 g5:4 bb5:4 g5:4 | f5:4 a5:4 d6:4 a5:4 | e5:4 a5:4 c#6:4 a5:4 | e5:8 c#5:4 a4:4',
+         'brass', 'arp8', 'harp', 'march', 'march'),
+    # re (boss finale): re minore, galoppo
+    Song('king', 7, 16,
+         'Dm C Bb A Dm C Bb A  Gm A Dm Bb Gm A Bb A',
+         'a5:4 d6:4 a5:2 f5:2 d5:4 | g5:4 c6:4 g5:2 e5:2 c5:4 | f5:4 bb5:4 f5:2 d5:2 bb4:4 |'
+         'a4:2 c#5:2 e5:2 a5:2 c#6:4 a5:4 | d6:6 c6:2 a5:4 f5:4 | e5:4 g5:4 c6:4 g5:4 |'
+         'd6:6 c6:2 bb5:4 f5:4 | e5:2 f5:2 e5:2 d5:2 c#5:8 |'
+         'd5:4 g5:4 bb5:4 d6:4 | c#6:6 a5:2 e5:8 | f5:4 a5:4 d6:8 | bb5:6 a5:2 f5:4 d5:4 |'
+         'g5:2 bb5:2 d6:2 bb5:2 g5:4 d5:4 | a5:2 c#6:2 e6:2 c#6:2 a5:4 e5:4 | f5:4 bb5:4 d6:4 bb5:4 |'
+         'a5:8 e5:4 c#5:4',
+         'lead75', 'arp16', 'harp12', 'pulse8', 'gallop'),
+    # cavaliere: mi frigio, pesante
+    Song('knight', 8, 16,
+         'Em F Em Dm Am G F F  C Dm Em Em F G Am F',
+         'e5:4 e5:2 f5:2 e5:4 b4:4 | f5:4 f5:2 g5:2 a5:4 c5:4 | g5:4 e5:2 g5:2 b5:4 g5:4 | a5:4 f5:4 d5:8 |'
+         'e5:4 a5:4 c6:4 a5:4 | b5:4 g5:4 d5:4 g5:4 | a5:4 c6:4 f5:4 a5:4 | a5:4 g5:4 f5:8 |'
+         'c5:4 e5:4 g5:4 c6:4 | d6:6 c6:2 a5:4 f5:4 | e5:2 g5:2 b5:2 e6:2 b5:4 g5:4 | e6:8 b5:8 |'
+         'c6:6 a5:2 f5:4 c5:4 | d5:4 g5:4 b5:4 d6:4 | c6:4 a5:4 e5:4 a5:4 | f5:4 a5:4 c6:4 a5:4',
+         'brass', 'counter', 'stab', 'march', 'march'),
+    # ombra: do minore, misterioso
+    Song('shadow', 9, 16,
+         'Cm Ab Fm G Cm Ab G G  Fm Cm Ab G Fm Cm Db G',
+         'c5:4 eb5:4 g5:8 | ab5:6 g5:2 eb5:4 c5:4 | f5:4 ab5:4 c6:8 | b5:8 g5:4 d5:4 |'
+         'g5:4 c6:4 g5:4 eb5:4 | c6:6 bb5:2 ab5:4 eb5:4 | d5:4 g5:4 b5:4 d6:4 | b5:8 d5:4 f5:4 |'
+         'f5:6 eb5:2 c5:4 ab4:4 | g4:4 c5:4 eb5:8 | ab4:4 c5:4 eb5:4 ab5:4 | g5:8 b4:4 d5:4 |'
+         'c6:6 ab5:2 f5:4 ab5:4 | g5:6 eb5:2 c5:4 g5:4 | f5:4 ab5:4 db6:8 | b5:8 g5:4 d5:4',
+         'bell2', 'arp8', 'pad', 'pulse8', 'sparse'),
+    # guardiano: la minore, concitato
+    Song('guardian', 7, 16,
+         'Am Am F G Am Am F E  Dm E Am F Dm E F E',
+         'a4:2 c5:2 e5:2 a5:2 e5:2 c5:2 a4:4 | e5:4 a5:4 c6:4 b5:2 a5:2 | f5:2 a5:2 c6:2 a5:2 f5:2 c5:2 f5:4 |'
+         'g5:4 b5:4 d6:4 b5:4 | a5:2 e5:2 a5:2 c6:2 e6:4 c6:4 | a5:4 e5:4 c5:4 e5:4 |'
+         'c6:4 a5:4 f5:4 a5:4 | g#5:4 b5:4 e5:8 |'
+         'd5:4 f5:4 a5:4 d6:4 | b5:4 g#5:4 e5:4 g#5:4 | a5:4 c6:4 e6:8 | c6:4 a5:4 f5:4 a5:4 |'
+         'f5:2 a5:2 d6:2 a5:2 f5:4 d5:4 | e5:2 g#5:2 b5:2 g#5:2 e5:4 b4:4 | a5:4 c6:4 a5:4 f5:4 |'
+         'g#5:8 e5:4 b4:4',
+         'lead50', 'arp16', 'harp12', 'pulse8', 'rock'),
 ]
 
 
@@ -313,11 +347,10 @@ def note_index(p):
     return i
 
 
-def encode(label, events, inst, wave=False):
-    """events: [(midi o None, righe)] -> righe di asm"""
-    out = []
+def encode(events, inst, wave=False):
+    """events: [(midi o None, righe)] -> byte"""
+    out = [0xA0 | inst]
     cur_len = None
-    out.append(0xA0 | inst)
     for p, ln in events:
         while ln > 0:
             n = min(ln, 32)
@@ -325,12 +358,9 @@ def encode(label, events, inst, wave=False):
             if n != cur_len:
                 out.append(0x80 | (n - 1))
                 cur_len = n
-            if p is None:
-                out.append(0)
-            else:
-                out.append(note_index(p + 12 if wave else p))
+            out.append(0 if p is None else note_index(p + 12 if wave else p))
             if ln and p is not None:
-                p = None       # oltre 32 righe: pausa (il suono e' gia' spento)
+                p = None       # oltre 32 righe: pausa
     return out
 
 
@@ -345,20 +375,16 @@ def emit_bytes(lines, bs):
 
 def main():
     lines = ['; Generato da tools/gen_music.py: non modificare a mano', '']
-    consts = []
     for i, s in enumerate(SONGS):
-        consts.append('DEF SONG_%s EQU %d' % (s.name.upper(), i))
-    consts.append('DEF SONG_BIOME0 EQU SONG_FOREST')
-    lines += consts
+        lines.append('DEF SONG_%s EQU %d' % (s.name.upper(), i))
+    lines.append('DEF SONG_BIOME0 EQU SONG_FOREST')
     lines += SFX_CONSTS
     lines += ['', 'SECTION "Music data", ROMX, BANK[2]', '']
-    # tabelle
     lines.append('NoteTab:                       ; C2..B7')
     for i in range(1, 73):
         f = 65.406 * 2 ** ((i - 1) / 12)
         x = round(2048 - 131072 / f)
-        x = max(0, min(2047, x))
-        lines.append('    dw %d' % x)
+        lines.append('    dw %d' % max(0, min(2047, x)))
     lines.append('InstTab:')
     for n, d, e in INSTS:
         lines.append('    db $%02X, $%02X       ; %s' % (d, e, n))
@@ -377,37 +403,49 @@ def main():
     lines.append('    dw SilentCh')
     size = 0
     for s in SONGS:
-        rng = random.Random(s.seed)
-        mel = melody(s, rng)
-        acc = accomp(s, mel)
+        mel = parse_melody(s)
+        check(s, mel)
+        mel = [(p, ln) for p, ln, _, _, _ in mel]
+        acc = accomp(s)
         bas = bass(s)
-        drum = DRUM_PATTERNS[s.drums]
-        rows = 2 * BARS * ROWS_BAR
-        assert total(mel) == rows, (s.name, total(mel))
-        assert total(acc) == rows, (s.name, total(acc))
-        assert total(bas) == rows, (s.name, total(bas))
+        rows = s.bar * len(s.chords)
+        for nm, ev in (('melodia', mel), ('accompagnamento', acc), ('basso', bas)):
+            assert total(ev) == rows, (s.name, nm, total(ev), rows)
         nm = s.name.capitalize()
-        acc_inst = INST['echo'] if s.acc == 'echo' else INST[s.acc_inst]
-        chans = [
-            encode(nm + '_1', acc, acc_inst),
-            encode(nm + '_2', mel, INST[s.lead]),
-            encode(nm + '_3', bas, INST['wave'], wave=True),
-        ]
-        dbytes = [0xA0, 0x80]
-        dbytes += drum
+        chans = [encode(acc, INST[s.acc_inst]),
+                 encode(mel, INST[s.lead]),
+                 encode(bas, INST['wave'], wave=True)]
         lines.append('')
-        lines.append('; %s: %s, tempo %d' % (s.name, s.scale, s.tempo))
+        lines.append('; %s: %d battute da %d righe, %d tick per riga'
+                     % (s.name, len(s.chords), s.bar, s.tempo))
         for k, bs in enumerate(chans):
             lines.append('%s_%d:' % (nm, k + 1))
             emit_bytes(lines, bs)
             lines.append('    db $F2')
             lines.append('    dw %s_%d' % (nm, k + 1))
             size += len(bs) + 3
+        # percussioni: una battuta (o il passaggio a fine frase) per volta
         lines.append('%s_4:' % nm)
-        emit_bytes(lines, dbytes)
+        pat = DRUM_PATTERNS[s.drums]
+        if pat is None:
+            lines.append('    db $A0, $80 | %d, $00' % (min(rows, 32) - 1))
+            lines.append('    db $F2')
+            lines.append('    dw %s_4' % nm)
+            size += 6
+            continue
+        for b in range(len(s.chords)):
+            lab = '%s_4f' % nm if b % 8 == 7 else '%s_4b' % nm
+            lines.append('    db $F0')
+            lines.append('    dw %s' % lab)
+            size += 3
         lines.append('    db $F2')
         lines.append('    dw %s_4' % nm)
-        size += len(dbytes) + 3
+        for lab, bs in (('b', pat[0]), ('f', pat[1])):
+            assert len(bs) == s.bar
+            lines.append('%s_4%s:' % (nm, lab))
+            emit_bytes(lines, [0x80] + bs + [0xF1])
+            size += len(bs) + 2
+        size += 3
     lines += sfx_asm()
     lines.append('; musica: %d byte' % size)
     print('\n'.join(lines))

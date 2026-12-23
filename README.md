@@ -417,31 +417,32 @@ Il bit di priorità OAM (sprite dietro ai colori 1-3 dello sfondo) è acceso sol
 
 ### Musica ed effetti
 
-`src/sound.asm` (motore) e `tools/gen_music.py`, che genera `src/music.inc`. Il motore gira sull'interruzione del timer a 64 Hz, non sul VBlank, quindi la musica continua anche a LCD spento mentre si genera una stanza. Un tick che cade fra la riga 120 e la fine del VBlank viene rimandato, così non ruba tempo alle scritture in VRAM; l'interruzione riabilita subito le altre, e il cambio di palette dell'HUD resta puntuale.
+`src/sound.asm` (motore) e `tools/gen_music.py`, che genera `src/music.inc`. Il motore gira sull'interruzione del timer a 64 Hz, non sul VBlank, quindi la musica continua anche a LCD spento mentre si genera una stanza. Ogni riga (un sedicesimo) dura un numero intero di tick, fissato per brano, così le note uguali durano uguale. Un tick che cade fra la riga 120 e la fine del VBlank si rifà 4 ms dopo, appena finito il VBlank, e quello seguente torna sulla griglia: non ruba tempo alle scritture in VRAM e il ritardo non si accumula. L'interruzione riabilita subito le altre, e il cambio di palette dell'HUD resta puntuale.
 
 Canali: 1 accompagnamento ed effetti, 2 melodia, 3 basso (onda triangolare), 4 percussioni ed effetti. Un effetto sul canale 1 o 4 zittisce la musica di quel canale finché dura; ogni effetto ha una priorità (i versi dei mostri sono i meno importanti).
 
-Ci sono 16 brani: titolo, uno per bioma, castello, tre per i boss e i guardiani. Ognuno è composto da `gen_music.py` con poche regole: un modo e un giro di accordi per sezione, motivi ritmici e melodici ripetuti e trasportati sugli accordi (A A' B cadenza…), un basso, un accompagnamento (arpeggio, accordi tenuti, controtempo o eco della melodia) e un ritmo.
+Ci sono 16 brani: titolo, uno per bioma, castello, tre per i boss e i guardiani. Sono scritti a mano in `gen_music.py`: per ogni battuta un accordo e la melodia nota per nota. Lo script ne ricava il basso e l'accompagnamento (arpeggio, accordi tenuti o colpi in levare) secondo lo stile del brano e le percussioni (una battuta, con un passaggio ogni 8), controlla che ogni battuta duri giusta e segnala le note della melodia fuori accordo sui tempi forti.
 
-| Brano | Modo | Carattere |
+| Brano | Tonalità | Carattere |
 |---|---|---|
-| Foresta | ionio | arpeggio veloce, basso che cammina |
-| Pineta | dorico | lento, accordi tenuti |
-| Deserto | frigio dominante | controtempo, ritmo tribale |
-| Palude | eolio | molto lento, eco, bordone |
-| Neve | lidio | campanelle con l'eco, niente percussioni |
-| Rocce | misolidio | rock |
-| Funghi | lidio dominante | saltellante |
-| Vulcano | frigio | veloce e martellante |
-| Cristalli | lidio | campanelle, arpeggi |
-| Rovine | minore armonico | lento, accordi tenuti |
-| Castello | minore armonico | marcia |
-| Re diavolo | minore armonico | il più veloce, galoppo |
-| Cavaliere | frigio | marcia |
-| Ombra | locrio | campanelle con l'eco, cupo |
-| Guardiani | dorico | veloce |
+| Titolo | re maggiore, 3/4 | valzer, arpa e flauto |
+| Foresta | sol maggiore | pastorale |
+| Pineta | re dorico | celtico, accordi tenuti |
+| Deserto | mi frigio dominante | incantatore di serpenti, ritmo tribale |
+| Palude | la minore | lento e sospeso |
+| Neve | fa lidio | carillon, niente percussioni |
+| Rocce | sol misolidio | cammino eroico |
+| Funghi | do maggiore | saltellante |
+| Vulcano | mi frigio | incalzante |
+| Cristalli | mi maggiore | campanelle, arpeggi |
+| Rovine | la minore armonica | malinconico |
+| Castello | re minore | marcia epica |
+| Re diavolo | re minore | il più veloce, galoppo |
+| Cavaliere | mi frigio | pesante |
+| Ombra | do minore | misterioso |
+| Guardiani | la minore | concitato |
 
-Il brano segue il gioco: si sceglie entrando in una stanza (boss, guardiano, castello, oppure il bioma prevalente) e riparte solo se cambia. Con il livello diventa un po' più veloce, sale di un semitono ogni 3 livelli e le percussioni si arricchiscono (al livello 1 solo il charleston, dal 4 tutte). Di notte rallenta, si abbassa e perde le percussioni, tranne nei castelli e nei combattimenti.
+Il brano segue il gioco: si sceglie entrando in una stanza (boss, guardiano, castello, oppure il bioma prevalente) e riparte solo se cambia. Dal livello 6 va un po' più veloce (un tick in meno per riga), sale di un semitono ogni 3 livelli e le percussioni si arricchiscono (al livello 1 solo il charleston, dal 4 tutte). Di notte rallenta (un tick in più), si abbassa e perde le percussioni, tranne nei castelli e nei combattimenti.
 
 Effetti: spada, freccia, anima, colpo, nemico sconfitto, ferita, morte, chiave, forziere, pozione, preghiera, pietra del teletrasporto e teletrasporto, masso rotto, scudo del cavaliere, boss sconfitto, cursore e conferma nei menu. Versi: ogni nemico ne ha uno quando compare (diavoletto, pipistrello, melma, scheletro), e i boss ruggiscono entrando in scena.
 
