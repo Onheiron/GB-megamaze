@@ -688,8 +688,10 @@ UpdateLoot::
     ld [wLootI], a
     add a
     add a
+    ld e, a
     ld hl, wLoot
-    rst AddAToHL                ; hl = mucchietto
+    rst AddAToHL                ; hl = mucchietto (cambia a)
+    ld a, e
     add LOW(wShadowOAM) + LOOT_OAM * 4
     ld e, a
     ld d, HIGH(wShadowOAM)      ; (allineata a 256)
