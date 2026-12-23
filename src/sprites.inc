@@ -365,6 +365,24 @@ Sprite2Gfx:
     dw `03111300
     dw `00333000
     dw `00000000
+    ; 119: cuore della barra del boss, pieno
+    dw `00000000
+    dw `00000000
+    dw `00330330
+    dw `03113113
+    dw `03111113
+    dw `00311130
+    dw `00031300
+    dw `00003000
+    ; 120: vuoto
+    dw `00000000
+    dw `00000000
+    dw `00330330
+    dw `03223223
+    dw `03222223
+    dw `00322230
+    dw `00032300
+    dw `00003000
 .end
 
 ; armi: orizzontale e verticale, 32 byte ciascuna

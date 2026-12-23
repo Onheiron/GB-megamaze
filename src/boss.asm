@@ -885,6 +885,7 @@ BossFinish:
 .noSplit
     xor a
     ldh [hBossT], a
+    call DrawBossBar            ; via i cuori
     ld hl, wShadowOAM + BOSS_OAM * 4
     call DrawBoss.hide
     call SelectMusic
@@ -930,38 +931,53 @@ ShowItemSprite:
     ld [hl], 0
     ret
 
-; HUD durante il combattimento: "B" e una barra di 10 cuori al posto di LV e K
+; Salute del boss: 10 cuori (sprite) sopra il muro in alto della stanza,
+; nelle righe 0..5 dello schermo (la testa dell'omino nella riga 1 comincia
+; alla 6: niente 11 sprite sulla stessa riga). Senza boss, nascosti.
+DEF BHEART_OAM EQU 25           ; 25..34
+    ASSERT BHEART_OAM >= FX_OAM + FX_N && BHEART_OAM + 10 <= HEAD_OAM
+DEF T_BHEART   EQU 119          ; pieno; 120 vuoto
 DrawBossBar:
+    ld hl, wShadowOAM + BHEART_OAM * 4
+    ld b, 10
     ldh a, [hBossT]
     and a
-    ret z
-    ld a, FONT_INV
-    ldh [hFontOfs], a
-    ld de, wBGBuf + HUD_ROW * BUF_W
-    ld a, "B"
-    call PutChar
-    xor a
-    ldh [hFontOfs], a
+    jr nz, .bar
+.hide
+    ld [hl+], a
+    inc hl
+    inc hl
+    inc hl
+    dec b
+    jr nz, .hide
+    ret
+.bar
     ld a, [wBossStep]
     ld c, a                     ; passo
-    ld b, 0                     ; soglia
-    ld l, 10
+    ld d, 0                     ; soglia
+    ld e, 8 + (160 - 10 * 8) / 2  ; x
 .seg
+    ld a, 16 - 2                ; y: il cuore e' nelle righe 2..7 della tile
+    ld [hl+], a
+    ld a, e
+    ld [hl+], a
+    add 8
+    ld e, a
     ldh a, [hBossHP]
-    cp b
+    cp d
+    ld a, T_BHEART
     jr z, .empty
-    jr c, .empty
-    ld a, T_HEART
-    jr .put
+    jr nc, .put
 .empty
-    ld a, T_HEART_E
+    inc a
 .put
-    ld [de], a
-    inc de
-    ld a, b
+    ld [hl+], a
+    xor a
+    ld [hl+], a
+    ld a, d
     add c
-    ld b, a
-    dec l
+    ld d, a
+    dec b
     jr nz, .seg
     ret
 
@@ -1506,6 +1522,7 @@ MiniFinish:
 .noSplit
     xor a
     ldh [hBossT], a
+    call DrawBossBar            ; via i cuori
     ld hl, wShadowOAM + BOSS_OAM * 4
     call DrawBoss.hide
     call SelectMusic

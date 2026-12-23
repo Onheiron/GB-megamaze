@@ -60,7 +60,7 @@ DEF TOME_OAM   EQU 19
 DEF WOLF_OAM   EQU 20
 DEF CURSOR_OAM EQU 21
 DEF FX_OAM     EQU 22
-DEF FX_N       EQU 4
+DEF FX_N       EQU 3            ; (25..34: i cuori del boss)
 DEF FX_TIME    EQU 24
 DEF SLOW_TIME  EQU 180
 DEF WOLF_TIME  EQU 120          ; in quarti di... gruppi di 4 frame: 8 s

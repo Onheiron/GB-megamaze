@@ -170,6 +170,7 @@ hPotions:: ds 1     ; pozioni nello zaino
 hNight:     ds 1
 ; tele.asm
 hTeleSel:   ds 1
+hDots:      ds 1            ; 1 = "BUILDING WORLD" coi puntini (VBlank)
 ; terrain.asm
 hTSide:     ds 1
 hTT:        ds 1            ; valore da segnare / dipingere
@@ -205,7 +206,8 @@ wCvBelow:   ds 1
 wCvB:       ds 1
 wMenu:      ds 1
 wNewRun:    ds 1
-wFromMenu:  ds 1            ; 1 = la pagina aperta viene dal menu di pausa
+wFromMenu:  ds 1
+wDotsT:     ds 1            ; frame dei puntini            ; 1 = la pagina aperta viene dal menu di pausa
 wFarJp:     ds 3            ; "jp nn" di Call1
 wNoSave:    ds 1
 
@@ -250,8 +252,43 @@ VBlankHandler:
 .skip
     ld a, 1
     ldh [hVBlank], a
+    ldh a, [hDots]
+    and a
+    call nz, DotsTick
     pop af
     reti
+
+; "BUILDING WORLD...": nel VBlank, ogni 16 frame 0, 1, 2, 3 puntini
+DEF DOTS_AT EQU _SCRN0 + 8 * 32 + 16
+DotsTick:
+    push bc
+    push hl
+    ld hl, wDotsT
+    inc [hl]
+    ld a, [hl]
+    and 15
+    jr nz, .end
+    ld a, [hl]
+    swap a
+    and 3
+    ld b, a
+    ld hl, DOTS_AT
+    ld c, 3
+.l
+    ld a, b
+    and a
+    ld a, " "
+    jr z, .put
+    dec b
+    ld a, "."
+.put
+    ld [hl+], a
+    dec c
+    jr nz, .l
+.end
+    pop hl
+    pop bc
+    ret
 
 ; -----------------------------------------------------------------------------
 ; Utility
@@ -695,14 +732,21 @@ StartWorld:
     xor a
     ldh [rSCX], a
     ldh [rSCY], a
-    BOX 1, 7, 18, 3
-    TEXT strBuilding, 3, 8
+    BOX 0, 7, 20, 3
+    TEXT strBuilding, 2, 8
+    xor a
+    ld [wDotsT], a
+    inc a
+    ldh [hDots], a              ; i puntini (DotsTick, nel VBlank)
     call LCDOn
     call PlaceCastles
     call GenWorld
     call CarveCastles
     call MakeTerrOrder
-    jp PlaceItemRooms
+    call PlaceItemRooms
+    xor a
+    ldh [hDots], a
+    ret
 
 ; -----------------------------------------------------------------------------
 ; Loop di gioco
@@ -1178,6 +1222,7 @@ ShowGameScreen:
     ldh [rSCY], a
     call HideSprites
     call ShowItemSprite
+    call DrawBossBar        ; (i cuori del boss sono sprite)
     call UpdateBallSprite
     jp LCDOn
 
