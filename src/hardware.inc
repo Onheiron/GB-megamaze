@@ -35,11 +35,13 @@ DEF IEF_VBLANK EQU %00000001
 DEF IEF_STAT   EQU %00000010
 DEF IEF_TIMER  EQU %00000100
 DEF STATF_LYC  EQU %01000000  ; interruzione quando LY = LYC
+DEF STATF_BUSY EQU %00000010  ; modo 2 o 3: la VRAM e' occupata
 
 ; LCD acceso, tile BG/OBJ condivisi a $8000, mappa BG a $9800, sprite 8x8 on, BG on
 ; LCD acceso, BG a $9800, tile BG in modo $8800 (0..127 a $9000, 128..255 a
 ; $8800, condivise con gli sprite), sprite 8x8 accesi, BG acceso
 DEF LCDC_ON EQU %10000011
+DEF LCDCB_OBJ EQU 1          ; bit degli sprite in rLCDC
 
 DEF _VRAM    EQU $8000
 DEF _SCRN0   EQU $9800

@@ -20,8 +20,13 @@ File:
                      tile sprite 99-100 (la spada c'e' gia' dall'inizio)
   gfx/magia/*.png    8x8, sprite degli incantesimi e del tomo: tile 68..80
   gfx/magia/icone/*.png  8x8, icona di ogni incantesimo (nello zaino e in mano)
+  gfx/hud/cornice.png 8 tile 8x8 affiancate: la cornice delle finestre
+                     (src/gfx.asm, DrawBox)
   gfx/font.png       8x8, 16 per riga, caratteri ASCII da ' ' a 'Z': il font e'
-                     a 1 bit, ogni pixel nero e' acceso, gli altri sono spenti
+                     a 1 bit, ogni pixel nero e' acceso, gli altri sono spenti.
+                     I posti di '"', '*' e '@' hanno X, Y e Z (il font
+                     dell'HUD arriva a 'W'); quelli di # $ % & ' ; < = sono
+                     della cornice
 """
 import os
 from tiles import load, strip, dw, tall, GFX
@@ -82,6 +87,11 @@ out = ['; Generato da tools/gen_sprites.py (da gfx/*.png): non modificare a mano
 for f, names in HUD:
     for name, rows in zip(names, strip('hud/' + f, 8, 8, len(names))):
         out += dw(rows, name)
+out += ['.end', '', '; cornice delle finestre: alto-sinistra, alto, alto-destra, sinistra, destra,',
+        '; basso-sinistra, basso, basso-destra (nei posti dei caratteri # $ % & \' ; < =)',
+        'BoxGfx:']
+for name, rows in zip(['TL', 'T', 'TR', 'L', 'R', 'BL', 'B', 'BR'], strip('hud/cornice', 8, 8, 8)):
+    out += dw(rows, 'cornice ' + name)
 out += ['.end', '', 'SpriteGfx:']
 i = 0
 # le prime 6 teste sono dell'omino (le sostituisce quella della razza)

@@ -39,7 +39,7 @@ DEF ART_BLADE   EQU 14      ; un'arma da mischia in piu'
 DEF NUM_ARTS    EQU 15
 DEF PRICE_BASE  EQU 15
 DEF PRICE_ADV   EQU 40
-DEF SHOP_ROW    EQU 2
+DEF SHOP_LINES  EQU 7       ; voci visibili nella lista del negozio
 
 SECTION "Run vars", WRAM0
 ; salvati con la run (save.asm)
@@ -55,6 +55,7 @@ wProfOwn:   ds 2
 ; stato
 wLeechAcc:: ds 1
 wShopSel:   ds 1
+wShopTop:   ds 1
 wCost:      ds 2
 wGain:      ds 1
 wWonRun:    ds 1
@@ -267,18 +268,23 @@ TitleMenu::
     rla
     ld [wNoSave], a             ; 1 = nessuna run in corso
     ld [wMenu], a
+    ; finestra sotto il logo: CONTINUE alla riga 13, NEW RUN 14, SHOP 15
+    ld e, a
+    add 12
+    ld c, a
+    ld a, 5
+    sub e
+    ld e, a
+    ld b, 4
+    ld d, 12
+    call DrawBox
+    ld a, [wNoSave]
     and a
     jr nz, .noCont
-    ld hl, strContinue
-    ld de, _SCRN0 + 13 * 32 + 6
-    rst RstPrintStr
+    TEXT strContinue, 7, 13
 .noCont
-    ld hl, strNewGame
-    ld de, _SCRN0 + 15 * 32 + 6
-    rst RstPrintStr
-    ld hl, strShop
-    ld de, _SCRN0 + 17 * 32 + 6
-    rst RstPrintStr
+    TEXT strNewGame, 7, 14
+    TEXT strShop, 7, 15
     call .cursor
     call NeutralMood
     ld a, SONG_TITLE
@@ -335,11 +341,10 @@ TitleMenu::
 .put
     ld a, [wMenu]
     swap a
-    add a                       ; * 32, poi * 2: due righe
+    add a                       ; * 32: una riga
     ld l, a
     ld h, 0
-    add hl, hl
-    ld de, _SCRN0 + 13 * 32 + 4
+    ld de, _SCRN0 + 13 * 32 + 5
     add hl, de
     ld [hl], b
     ret
@@ -465,9 +470,9 @@ DeathChoice::
     ldh [rSCX], a
     ldh [rSCY], a
     ldh [hToast], a
-    ld hl, strDied
-    ld de, _SCRN0 + 4 * 32 + 6
-    rst RstPrintStr
+    ldh [hFontOfs], a
+    BOX 0, 2, 20, 14
+    TEXT strDied, 6, 4
     ; costo: 5 * (morti + 1)
     ld a, [wDeaths]
     inc a
@@ -485,16 +490,12 @@ DeathChoice::
     ld a, ART_PHOENIX
     call HasArt
     jr z, .noFree
-    ld hl, strReviveFree
-    ld de, _SCRN0 + 8 * 32 + 2
-    rst RstPrintStr
+    TEXT strReviveFree, 1, 7
     ld a, 2
     ld [wGain], a
     jr .end
 .noFree
-    ld hl, strRevive
-    ld de, _SCRN0 + 8 * 32 + 1
-    rst RstPrintStr
+    TEXT strRevive, 1, 7
     ld a, [wCost]
     ld l, a
     ld a, [wCost+1]
@@ -513,16 +514,10 @@ DeathChoice::
     ld [wGain], a
     jr .end
 .poor
-    ld hl, strNoSouls
-    ld de, _SCRN0 + 10 * 32 + 2
-    rst RstPrintStr
+    TEXT strNoSouls, 2, 9
 .end
-    ld hl, strEndRun
-    ld de, _SCRN0 + 12 * 32 + 2
-    rst RstPrintStr
-    ld hl, strSoulsHave
-    ld de, _SCRN0 + 15 * 32 + 2
-    rst RstPrintStr
+    TEXT strEndRun, 2, 11
+    TEXT strSoulsHave, 2, 13
     ld a, [wSouls]
     ld l, a
     ld a, [wSouls+1]
@@ -582,6 +577,8 @@ EndRun::
     ldh [rSCX], a
     ldh [rSCY], a
     ld [wGain], a
+    ldh [hFontOfs], a
+    BOX 0, 0, 20, 18
     ld a, [wWonRun]
     and a
     ld hl, strRunOver
@@ -702,9 +699,7 @@ EndRun::
     xor a
     ld [SAVE_MAGIC], a          ; nessuna run da continuare
     call RamOff
-    ld hl, strStart
-    ld de, _SCRN0 + 17 * 32 + 4
-    rst RstPrintStr
+    TEXT strStart, 4, 16
     call LCDOn
     call WaitStart
     jp Title
@@ -755,69 +750,18 @@ Shop::
     call LoadProfile
     xor a
     ld [wShopSel], a
+    ld [wShopTop], a
     ldh [hFontOfs], a
-.redraw
     call LCDOff
     call ClearBGMap
     call HideSprites
-    ld hl, strCoins
-    ld de, _SCRN0 + 0 * 32 + 1
-    rst RstPrintStr
-    ld a, [wProfCoins]
-    ld l, a
-    ld a, [wProfCoins+1]
-    ld h, a
-    call PutNum4
-    ld hl, strShopHint
-    ld de, _SCRN0 + 1 * 32 + 1
-    rst RstPrintStr
-    ld c, 0
-.row
-    push bc
-    ld a, c
-    call ShopRowAddr            ; hl = colonna 0 della riga
-    inc hl
-    ld d, h
-    ld e, l
-    ld a, " "
-    call PutChar
-    pop bc
-    push bc
-    ld a, c
-    add a
-    ld hl, ArtNames
-    rst AddAToHL
-    ld a, [hl+]
-    ld h, [hl]
-    ld l, a
-    rst RstPrintStr
-    pop bc
-    push bc
-    ld a, c
-    call ShopRowAddr
-    ld a, 18
-    rst AddAToHL
-    ld d, h
-    ld e, l
-    ld a, c
-    call OwnsArt
-    jr nz, .owned
-    ld a, c
-    call ArtPrice
-    call PutNum2S
-    jr .rowEnd
-.owned
-    ld hl, strOwned
-    rst RstPrintStr
-.rowEnd
-    pop bc
-    inc c
-    ld a, c
-    cp NUM_ARTS
-    jr nz, .row
-    call .cursor
-    call .desc
-    call .flushDesc
+    BOX 0, 0, 20, 4             ; monete e tasti
+    BOX 0, 4, 20, 9             ; la lista (SHOP_LINES voci per volta)
+    BOX 0, 13, 20, 5            ; la voce scelta: effetto e prezzo
+    TEXT strCoins, 1, 1
+    TEXT strShopHint, 1, 2
+    call .coins
+    call .list
     call LCDOn
 .loop
     call WaitVBlank
@@ -833,7 +777,6 @@ Shop::
     jr z, .loop
     jp Title
 .up
-    call .noCursor
     ld a, [wShopSel]
     and a
     jr nz, .u
@@ -842,7 +785,6 @@ Shop::
     dec a
     jr .set
 .down
-    call .noCursor
     ld a, [wShopSel]
     inc a
     cp NUM_ARTS
@@ -850,10 +792,9 @@ Shop::
     xor a
 .set
     ld [wShopSel], a
-    call .cursor
-    call .desc                  ; nel buffer, poi nel prossimo VBlank
-    call WaitVBlank
-    call .flushDesc
+    ld a, SFX_BLIP
+    rst PlaySfx
+    call .list
     jr .loop
 .buy
     ld a, [wShopSel]
@@ -890,54 +831,114 @@ Shop::
     call SaveProfile
     ld a, SFX_KEY
     rst PlaySfx
-    jp .redraw
+    call .coins
+    call .list
+    jp .loop
 .no
     ld a, SFX_BLIP
     rst PlaySfx
     jp .loop
-.cursor
-    ld b, ">"
-    jr .cput
-.noCursor
-    ld b, " "
-.cput
+; monete, allineate a destra
+.coins
+    ld de, _SCRN0 + 1 * 32 + 15
+    ld a, [wProfCoins]
+    ld l, a
+    ld a, [wProfCoins+1]
+    ld h, a
+    jp PutNum4
+; le voci visibili (la scelta sempre dentro), poi effetto e prezzo
+.list
+    ld hl, wShopTop
     ld a, [wShopSel]
-    call ShopRowAddr
-    ld [hl], b
-    ret
-; riga 17: l'effetto della voce scelta (nel buffer dell'HUD)
-.desc
-    ld hl, wBGBuf + HUD_ROW * BUF_W
-    ld bc, 20
+    cp [hl]
+    jr nc, .t1
+    ld [hl], a
+.t1
+    sub [hl]
+    cp SHOP_LINES
+    jr c, .t2
+    ld a, [wShopSel]
+    sub SHOP_LINES - 1
+    ld [hl], a
+.t2
+    ld c, 0
+.line
+    push bc
+    ld a, c
+    add 5
+    ld c, a
+    ld b, 1
+    call ScrnAddr
+    ld d, h
+    ld e, l
+    pop bc
+    push bc
+    ld a, [wShopTop]
+    add c
+    ld c, a                     ; voce
+    ld hl, wShopSel
+    cp [hl]
+    ld a, ">"
+    jr z, .cur
     ld a, " "
-    call Memset
+.cur
+    call PutChar
+    ld a, c
+    ld hl, ArtNames
+    call .str
+    ld c, 18
+    call PadTo
+    pop bc
+    push bc
+    ld a, [wShopTop]
+    add c
+    call OwnsArt
+    ld a, CH_CHECK              ; gia' comprato
+    jr nz, .mark
+    ld a, " "
+.mark
+    call PutChar
+    pop bc
+    inc c
+    ld a, c
+    cp SHOP_LINES
+    jr nz, .line
+    ; effetto (due righe) e prezzo
+    ld de, _SCRN0 + 14 * 32 + 1
     ld a, [wShopSel]
-    add a
     ld hl, ArtDescs
+    call .str
+    ld c, 19
+    call PadTo
+    ld de, _SCRN0 + 15 * 32 + 1
+    ld a, [wShopSel]
+    ld hl, ArtDescs2
+    call .str
+    ld c, 19
+    call PadTo
+    ld de, _SCRN0 + 16 * 32 + 1
+    ld a, [wShopSel]
+    call OwnsArt
+    ld hl, strOwned
+    jr nz, .price
+    ld hl, strPrice
+    rst RstPrintStr
+    ld a, [wShopSel]
+    call ArtPrice
+    call PutNum2S
+    ld hl, strEmpty
+.price
+    rst RstPrintStr
+    ld c, 19
+    jp PadTo
+; a = voce, hl = tabella di puntatori: stampa la sua stringa. Preserva c.
+.str
+    add a
     rst AddAToHL
     ld a, [hl+]
     ld h, [hl]
     ld l, a
-    ld de, wBGBuf + HUD_ROW * BUF_W
     rst RstPrintStr
-    ret
-.flushDesc
-    ld a, 1
-    ld [wHudDirty], a
-    jp FlushHUD
-
-; a = voce -> hl = colonna 0 della sua riga in VRAM. Preserva bc.
-ShopRowAddr:
-    add SHOP_ROW
-    ld l, a
-    ld h, 0
-    add hl, hl
-    add hl, hl
-    add hl, hl
-    add hl, hl
-    add hl, hl
-    ld de, _SCRN0
-    add hl, de
     ret
 
 ; a = voce -> a = prezzo
@@ -951,18 +952,23 @@ ArtPrice:
 ArtNames:
     dw strA0, strA1, strA2, strA3, strA4, strA5, strA6, strA7
     dw strA8, strA9, strA10, strA11, strA12, strA13, strA14
-ArtDescs:
+ArtDescs:                       ; effetto: prima riga
     dw strD0, strD1, strD2, strD3, strD4, strD5, strD6, strD7
     dw strD8, strD9, strD10, strD11, strD12, strD13, strD14
+ArtDescs2:                      ; seconda riga
+    dw strE0, strEmpty, strE2, strE3, strEmpty, strE5, strEmpty, strEmpty
+    dw strEmpty, strE9, strEmpty, strEmpty, strE12, strEmpty, strE14
 
 SECTION "Run text", ROMX, BANK[3]
 strShop:       db "SHOP", 0
 strPer100:     db "/100", 0
-strOwned:      db "OK", 0
-strCoins:      db "RELIC COINS ", 0
-strShopHint:   db "A:BUY  B:BACK", 0
+strOwned:      db "OWNED", 0
+strPrice:      db "PRICE ", 0
+strEmpty:      db 0
+strCoins:      db "RELIC COINS", 0
+strShopHint:   db "A:BUY       B:BACK", 0
 strDied:       db "YOU DIED", 0
-strRevive:     db "A:REVIVE ", 0
+strRevive:     db "A:REVIVE", 0
 strReviveFree: db "A:REVIVE - FEATHER", 0
 strSoulsW:     db " SOULS", 0
 strNoSouls:    db "NOT ENOUGH SOULS", 0
@@ -989,18 +995,25 @@ strA11: db "LEECH PENDANT", 0
 strA12: db "PHOENIX FEATHER", 0
 strA13: db "SOUL MAGNET", 0
 strA14: db "VETERAN BLADE", 0
-strD0:  db "+1 HEARTS +1 REGEN", 0
+strD0:  db "+1 HEARTS", 0
+strE0:  db "+1 REGEN", 0
 strD1:  db "+1 PERCEPTION", 0
-strD2:  db "+1 ATK SPD +1 PIERCE", 0
-strD3:  db "+1 ATTACK +1 REACH", 0
+strD2:  db "+1 ATK SPEED", 0
+strE2:  db "+1 PIERCE", 0
+strD3:  db "+1 ATTACK", 0
+strE3:  db "+1 REACH", 0
 strD4:  db "+1 DEFENSE", 0
-strD5:  db "+1 SPEED +1 STAMINA", 0
+strD5:  db "+1 SPEED", 0
+strE5:  db "+1 STAMINA", 0
 strD6:  db "+1 VISION", 0
 strD7:  db "+1 MASS", 0
 strD8:  db "+1 LUCK", 0
-strD9:  db "START: RANDOM SPELL", 0
+strD9:  db "START WITH A", 0
+strE9:  db "RANDOM SPELL", 0
 strD10: db "SEE NEARBY ROOMS", 0
 strD11: db "HEAL WHEN HITTING", 0
-strD12: db "FIRST DEATH IS FREE", 0
+strD12: db "THE FIRST DEATH", 0
+strE12: db "IS FREE", 0
 strD13: db "SOULS: RANGE, TIME", 0
-strD14: db "START: EXTRA WEAPON", 0
+strD14: db "START WITH AN", 0
+strE14: db "EXTRA WEAPON", 0

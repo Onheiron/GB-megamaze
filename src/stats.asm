@@ -1037,15 +1037,17 @@ ChooseRace::
     ldh [rSCX], a
     ldh [rSCY], a
     ld [wRace], a
-    ld hl, strRace
-    ld de, _SCRN0 + 2 * 32 + 2
-    rst RstPrintStr
+    ldh [hFontOfs], a
+    BOX 1, 1, 18, 3             ; titolo
+    BOX 1, 4, 10, 9             ; le razze (righe 5, 7, 9, 11)
+    BOX 1, 13, 18, 5            ; i bonus della razza scelta
+    TEXT strRace, 2, 2
     ld c, 0
 .names
     push bc
     ld a, c
     call .rowAddr
-    ld a, 6
+    ld a, 5
     rst AddAToHL
     ld d, h
     ld e, l
@@ -1111,14 +1113,14 @@ ChooseRace::
     push af
     ld a, [wRace]
     call .rowAddr
-    ld a, 4
+    ld a, 3
     rst AddAToHL
     pop af
     ld [hl], a
     ret
 ; le tre statistiche della razza scelta, righe 14..16
 .bonus
-    ld hl, _SCRN0 + 14 * 32 + 4
+    ld hl, _SCRN0 + 14 * 32 + 3
     ld c, 3
 .clr
     ld b, 12
@@ -1139,7 +1141,7 @@ ChooseRace::
     add b
     ld hl, RaceTab + 2
     rst AddAToHL
-    ld de, _SCRN0 + 14 * 32 + 4
+    ld de, _SCRN0 + 14 * 32 + 3
     ld c, 3
 .bl
     push bc
@@ -1169,22 +1171,22 @@ ChooseRace::
 
 ShowStats::
     call LCDOff
+    call SetDayPalette
+    call LoadTextTiles          ; (dal menu di pausa si arriva dal gioco)
     call ClearBGMap
     call HideSprites
     xor a
     ldh [rSCX], a
     ldh [rSCY], a
+    ldh [hFontOfs], a
+    BOX 0, 0, 20, 18
     ld a, [wRace]
     call RaceName
-    ld de, _SCRN0 + 0 * 32 + 1
+    ld de, _SCRN0 + 1 * 32 + 1
     rst RstPrintStr
-    ld hl, strStats
-    ld de, _SCRN0 + 0 * 32 + 14
-    rst RstPrintStr
+    TEXT strBack, 13, 1
+    TEXT strStPlus, 15, 3
     call .head
-    ld hl, strStQuit
-    ld de, _SCRN0 + 2 * 32 + 11
-    rst RstPrintStr
     ; nomi
     ld c, 0
 .n
@@ -1212,9 +1214,6 @@ ShowStats::
     ld a, c
     cp NUM_STATS
     jr nz, .n
-    ld hl, strStHint
-    ld de, _SCRN0 + 17 * 32 + 0
-    rst RstPrintStr
     call .cursor
     call LCDOn
 .loop
@@ -1229,14 +1228,12 @@ ShowStats::
     jr nz, .spend
     bit PADB_SELECT, a
     jp nz, ShowBackpack
-    bit PADB_START, a
-    jr nz, .quit
-    and PADF_B
+    and PADF_B | PADF_START
     jr z, .loop
 .back
     call DrawHUD
     call ShowGameScreen
-    jp GameLoop
+    jp PageExit
 .up
     call .noCursor
     ld a, [wSel]
@@ -1273,36 +1270,6 @@ ShowStats::
     ld a, SFX_BLIP
     rst PlaySfx
     jr .loop
-; START: finire la run? (shop.asm)
-.quit
-    ld hl, strQuitAsk
-    ld de, wBGBuf + HUD_ROW * BUF_W
-    rst RstPrintStr
-    call WaitVBlank
-    ld a, 1
-    ld [wHudDirty], a
-    call FlushHUD
-.qw
-    call WaitVBlank
-    call ReadJoypad
-    ldh a, [hJoyPressed]
-    bit PADB_A, a
-    jr nz, .qyes
-    and PADF_B | PADF_START
-    jr z, .qw
-    ld hl, strStHint
-    ld de, wBGBuf + HUD_ROW * BUF_W
-    rst RstPrintStr
-    ld a, " "
-    call PutChar
-    call WaitVBlank
-    ld a, 1
-    ld [wHudDirty], a
-    call FlushHUD
-    jp .loop
-.qyes
-    xor a
-    jp EndRun
 ; a = riga -> hl = inizio della riga in VRAM
 .rowAddr
     add STATS_ROW
@@ -1350,7 +1317,7 @@ ShowStats::
 ; livello, esperienza e punti
 .head
     ld hl, strStLv
-    ld de, _SCRN0 + 1 * 32 + 1
+    ld de, _SCRN0 + 2 * 32 + 1
     rst RstPrintStr
     ld a, [wPLevel]
     call PutNum2S
@@ -1377,7 +1344,7 @@ ShowStats::
     call PutNum4
 .points
     ld hl, strStPts
-    ld de, _SCRN0 + 2 * 32 + 1
+    ld de, _SCRN0 + 3 * 32 + 1
     rst RstPrintStr
     ld a, [wPoints]
     jp PutNum2S

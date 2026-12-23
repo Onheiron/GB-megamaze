@@ -641,7 +641,7 @@ ShowToast:
     push hl
     ld hl, wBGBuf + HUD_ROW * BUF_W
     ld bc, 20
-    ld a, T_BLACK
+    ld a, HUD_BLANK
     call Memset
     pop hl
     ld a, FONT_INV
@@ -705,9 +705,10 @@ ShowBackpack::
     xor a
     ldh [rSCX], a
     ldh [rSCY], a
-    ld hl, strBackpack
-    ld de, _SCRN0 + 1 * 32 + 6
-    rst RstPrintStr
+    ldh [hFontOfs], a
+    BOX 0, 0, 20, 18
+    TEXT strBackpack, 1, 1
+    TEXT strBack, 13, 1
     call .items
     ld de, _SCRN0 + 12 * 32 + 4
     ld hl, strLantern
@@ -721,31 +722,9 @@ ShowBackpack::
     ld de, _SCRN0 + 14 * 32 + 4
     rst RstPrintStr
     call .potions
-    ld hl, strDay
-    ld de, _SCRN0 + 15 * 32 + 4
-    rst RstPrintStr
-    ld a, [wClock+1]
-    inc a
-    call PutNum3
-    call Season
-    add a
-    ld hl, SeasonNames
-    rst AddAToHL
-    ld a, [hl+]
-    ld h, [hl]
-    ld l, a
-    ld de, _SCRN0 + 15 * 32 + 12
-    rst RstPrintStr
-    ld hl, strBpHint1
-    ld de, _SCRN0 + 17 * 32 + 0
-    rst RstPrintStr
-    ld hl, strBpHint0
-    ld de, _SCRN0 + 0 * 32 + 1
-    rst RstPrintStr
-    ld hl, strSouls
-    ld de, _SCRN0 + 2 * 32 + 4
-    rst RstPrintStr
-    inc de
+    TEXT strBpHint, 1, 16
+    TEXT strSouls, 1, 2
+    ld de, _SCRN0 + 2 * 32 + 15
     ld hl, wSouls
     ld a, [hl+]
     ld h, [hl]
@@ -769,7 +748,7 @@ ShowBackpack::
     jr z, .loop
     call DrawHUD
     call ShowGameScreen
-    jp GameLoop
+    jp PageExit
 .drink
     ldh a, [hPotions]
     and a
@@ -829,17 +808,17 @@ ShowBackpack::
     call LoadWeaponGfx          ; (nel VBlank: 2 tile)
     call .weapon
     jp .loop
-; riga 16: icona (sprite 10) e nome dell'arma impugnata
+; riga 15: icona (sprite 10) e nome dell'arma impugnata
 .weapon
     ld hl, wShadowOAM + 10 * 4
-    ld a, 16 * 8 + 16
+    ld a, 15 * 8 + 16
     ld [hl+], a
     ld a, 2 * 8 + 8
     ld [hl+], a
     ld a, T_SWORD_H
     ld [hl+], a
     ld [hl], 0
-    ld hl, _SCRN0 + 16 * 32 + 4
+    ld hl, _SCRN0 + 15 * 32 + 4
     ld b, 14
     ld a, " "
 .clr
@@ -848,7 +827,7 @@ ShowBackpack::
     jr nz, .clr
     ld a, [wWeapon]
     call WeaponName
-    ld de, _SCRN0 + 16 * 32 + 4
+    ld de, _SCRN0 + 15 * 32 + 4
     jp PrintStr
 ; gli oggetti dei terreni, nell'ordine dei castelli, con la loro icona
 .items

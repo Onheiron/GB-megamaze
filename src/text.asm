@@ -17,9 +17,19 @@ strOpen:       db " OPEN", 0
 strLocked:     db " LOCKED", 0
 strMapT:       db "MAP", 0
 strWorld:      db "WORLD", 0
-strHintL:      db "SELECT:WORLD  B:BACK", 0
-strHintW:      db "A:ZOOM ST:GO B:BACK", 0
+strHintL:      db "SEL:WORLD   B:BACK", 0
+strHintW:      db "START:GO    B:BACK", 0
+strAZoom:      db "A:ZOOM", 0
 strWin:        db "YOU WIN!", 0
+; ui.asm: menu di pausa
+strHero:       db "HERO", 0
+strSaveExit:   db "SAVE+EXIT", 0
+strEndRunM:    db "END RUN", 0
+strYes:        db "YES", 0
+strNo:         db "NO", 0
+strSaveQ1:     db "SAVE AND GO BACK", 0
+strSaveQ2:     db "TO THE TITLE?", 0
+strEndQ:       db "END THIS RUN?", 0
 strBuilding:   db "BUILDING WORLD", 0
 
 ; creatures.asm: stati alterati
@@ -51,8 +61,7 @@ strSpring:     db "SPRING", 0
 strSummer:     db "SUMMER", 0
 strAutumn:     db "AUTUMN", 0
 strWinter:     db "WINTER", 0
-strBpHint1:    db "A:DRINK SELECT:STATS", 0
-strBpHint0:    db "LEFT/RIGHT:WEAPON", 0
+strBpHint:     db "A:DRINK L/R:WEAPON", 0
 strSouls:      db "SOULS", 0
 ; weapons.asm
 strSword:      db "SWORD", 0
@@ -76,13 +85,11 @@ strLearned:    db "LEARNED ", 0
 strNotHere:    db "NOT HERE", 0
 
 ; stats.asm
-strStats:      db "STATS", 0
 strStLv:       db "LV ", 0
 strStXP:       db " XP ", 0
 strStPts:      db "POINTS ", 0
-strStHint:     db "A:+1 SEL:BAG B:BACK", 0
-strQuitAsk:    db "QUIT RUN: A:YES B:NO", 0
-strStQuit:     db "START:END", 0
+strStPlus:     db "A:+1", 0
+strBack:       db "B:BACK", 0
 strStHP:       db "HEARTS", 0
 strStAtk:      db "ATTACK", 0
 strStDef:      db "DEFENSE", 0

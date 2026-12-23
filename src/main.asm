@@ -19,7 +19,7 @@ SECTION "VBlank vector", ROM0[$40]
 ; scritte si leggono anche di notte (il VBlank rimette quella della fase).
 SECTION "STAT vector", ROM0[$48]
     push af
-    ld a, HUD_BGP
+    ldh a, [hHudBGP]
     ldh [rBGP], a
     pop af
     reti
@@ -37,7 +37,8 @@ DEF BUF_ROWS  EQU 18
 DEF MAZE_TW   EQU L2_W * 2 + 1   ; 19
 DEF MAZE_TH   EQU L2_H * 2 + 1   ; 17
 DEF HUD_ROW   EQU 17
-DEF HUD_BGP   EQU %11100001 ; = palette del giorno
+DEF DAY_BGP   EQU %11100001 ; palette del giorno
+DEF HUD_BGP   EQU %00101101 ; = quella del giorno con 1 e 3 scambiati (gfx.asm)
 DEF GAME_SCX  EQU 252       ; -4 px: centra le 19 colonne nei 160 px
 DEF STEP_PX   EQU 8         ; un passo = una tile; la velocita' e' in stats.asm
 DEF OAMF_PRI   EQU $80      ; sprite dietro ai colori 1-3 dello sfondo
@@ -64,6 +65,7 @@ INCLUDE "creatures.asm"
 INCLUDE "shop.asm"
 INCLUDE "boss.asm"
 INCLUDE "tele.asm"
+INCLUDE "ui.asm"
 INCLUDE "nav.asm"
 INCLUDE "terrain.asm"
 INCLUDE "plants.asm"
@@ -76,11 +78,11 @@ SECTION "Shadow OAM", WRAM0, ALIGN[8]
 wShadowOAM: ds 160
 
 DEF MAP_COL EQU 1       ; mappa dei dintorni: 18x11 stanze attorno al giocatore
-DEF MAP_ROW EQU 3
+DEF MAP_ROW EQU 4       ; (sotto la finestra del titolo, righe 0..3)
 DEF LMAP_W  EQU 18
 DEF LMAP_H  EQU 11
 DEF WMAP_COL EQU 3      ; mappa del mondo: 14x14 tile, 112 pixel per 100 stanze
-DEF WMAP_ROW EQU 2
+DEF WMAP_ROW EQU 4
 DEF WMAP_T   EQU 14
 
 ; Variabili piu' usate: in HRAM gli accessi (ldh) costano un byte e un ciclo
@@ -203,12 +205,15 @@ wCvBelow:   ds 1
 wCvB:       ds 1
 wMenu:      ds 1
 wNewRun:    ds 1
+wFromMenu:  ds 1            ; 1 = la pagina aperta viene dal menu di pausa
+wFarJp:     ds 3            ; "jp nn" di Call1
 wNoSave:    ds 1
 
 SECTION "HRAM", HRAM
 hOAMDMA:    ds 8                ; = DMARoutine.end - DMARoutine
 hVBlank:    ds 1
 hBGP::      ds 1                ; palette del fondo della fase (sopra l'HUD)
+hHudBGP::   ds 1                ; palette dalla riga dell'HUD (HUD_BGP in gioco)
 hJoyHeld:   ds 1
 hJoyPressed: ds 1
 hCurBank::  ds 1                ; banco mappato in $4000 (l'audio lo rimette)
@@ -277,9 +282,26 @@ Bank1::
     ld [rROMB0], a
     ret
 
+; Dal codice del banco 2 (macro FAR1, gfx.asm): chiama la routine in wFarJp,
+; del banco 1 o della ROM0 che torna col banco 1, poi rimette il banco 2.
+; a e i flag passano in entrata e in uscita, come gli altri registri.
+Call1::
+    push af
+    ld a, 1
+    ldh [hCurBank], a
+    ld [rROMB0], a
+    pop af
+    call wFarJp
+    push af
+    ld a, 2
+    ldh [hCurBank], a
+    ld [rROMB0], a
+    pop af
+    ret
+
 ; Chiama hl nel banco 2 (codice usato di rado, accanto alla musica) e
-; rimette il banco 1. Quel codice puo' chiamare solo ROM0, e nessuna
-; routine che rimetta il banco 1 (MemcpyBank3, PrintStr...).
+; rimette il banco 1. Quel codice chiama la ROM0, e il banco 1 con FAR1
+; (anche le routine che rimettono il banco 1: LoadTextTiles...).
 Far2::
     ld a, 2
     ldh [hCurBank], a
@@ -345,6 +367,8 @@ Copy1bpp:                   ; hl = src, de = dst, bc = byte 1bpp
 
 ; hl = stringa terminata da 0 (nel banco 3, text.asm, o in RAM), de = destinazione
 PrintStr:
+    ldh a, [hCurBank]           ; (si torna al banco di chi chiama: anche il 2)
+    push af
     call Bank3
 .l
     ld a, [hl+]
@@ -353,7 +377,9 @@ PrintStr:
     call PutChar
     jr .l
 .end
-    call Bank1
+    pop af
+    ldh [hCurBank], a
+    ld [rROMB0], a
     xor a
     ret
 
@@ -365,14 +391,41 @@ PutComma:
     ld a, ","
     ; fall-through
 
-PutChar:                    ; a = carattere -> [de++], col font scelto da hFontOfs
+; a = carattere -> [de++], col font scelto da hFontOfs. Si puo' scrivere in
+; VRAM anche a LCD acceso: aspetta che la VRAM sia libera.
+PutChar:
     push hl
     ld hl, hFontOfs
+    bit 7, [hl]
+    jr z, .add
+    cp "X"                      ; il font del gioco arriva a 'W'
+    jr c, .add
+    push hl
+    ld hl, XYZChars - "X"
+    rst AddAToHL
+    ld a, [hl]
+    pop hl
+.add
     add [hl]
     pop hl
+    ; fall-through
+; a -> [de++] anche a LCD acceso. Preserva bc, hl.
+PutTile::
+    push bc
+    ld b, a
+    di
+.w
+    ldh a, [rSTAT]
+    and STATF_BUSY
+    jr nz, .w
+    ld a, b
     ld [de], a
+    ei
     inc de
+    pop bc
     ret
+XYZChars:
+    db "\"*@"
 
 WaitVBlank:
     xor a
@@ -481,6 +534,10 @@ Start:
     ld bc, DMARoutine.end - DMARoutine
     call Memcpy
 
+    ld a, DAY_BGP
+    ldh [hHudBGP], a
+    ld a, $C3                   ; jp (Call1)
+    ld [wFarJp], a
     call LoadGraphics
     call SetDayPalette
     ; OBJ: 1 = bianco, 2 = grigio scuro, 3 = nero
@@ -599,16 +656,19 @@ EnterGame:
     ld [wSwordCool], a
     ld [wMoveAcc], a
     call UpdateTerrTools
+    ld hl, wNewRun
+    ld a, [hl]
+    ld [hl], 0
+    and a
+    jr nz, .new
+    call LoadScreen         ; si continua dove si era (hPX, hPY salvati)
+    jr GameLoop
+.new
     ldh a, [hGX]
     ld b, a
     ldh a, [hGY]
     ld c, a
     call GoToRoom           ; davanti alla pietra della partenza
-    ld hl, wNewRun
-    ld a, [hl]
-    ld [hl], 0
-    and a
-    jr z, GameLoop
     ld a, [wChestX]
     cp NO_POS
     jr z, GameLoop          ; (nessun vicolo cieco: nessuna pietra)
@@ -635,9 +695,8 @@ StartWorld:
     xor a
     ldh [rSCX], a
     ldh [rSCY], a
-    ld hl, strBuilding
-    ld de, _SCRN0 + 8 * 32 + 3
-    rst RstPrintStr
+    BOX 1, 7, 18, 3
+    TEXT strBuilding, 3, 8
     call LCDOn
     call PlaceCastles
     call GenWorld
@@ -666,7 +725,7 @@ GameLoop:
     bit PADB_SELECT, a
     jp nz, ShowRegionMap
     bit PADB_START, a
-    jp nz, ShowBackpack
+    jp nz, Pause
     bit PADB_A, a
     call nz, PressA
     call TickToast
@@ -1104,6 +1163,8 @@ LoadScreen:
 ; Copia il buffer della schermata in VRAM e riaccende l'LCD.
 ShowGameScreen:
     call LCDOff
+    ld a, HUD_BGP
+    ldh [hHudBGP], a
     call LoadGameTiles
     ld hl, wBGBuf
     ld de, _SCRN0
@@ -1426,8 +1487,8 @@ DrawHUD:
     ; L livello della stanza, P (o + con punti da spendere) livello
     ; dell'omino, barra della stamina, pozioni, cuori
     ld hl, wBGBuf + HUD_ROW * BUF_W
-    ld bc, 20
-    ld a, T_BLACK
+    ld bc, BUF_W                ; (anche le colonne che SCX mostra a meta')
+    ld a, HUD_BLANK
     call Memset
     ld a, FONT_INV
     ldh [hFontOfs], a
@@ -1589,7 +1650,8 @@ DirRepeat:
     ld a, b
     ret
 
-; Prepara una schermata mappa: hl = titolo, de = suggerimento (riga 16)
+; Prepara una schermata mappa: hl = titolo (riga 1), de = tasti (riga 2),
+; nella finestra in alto
 MapScreenCommon:
     push de
     push hl
@@ -1601,11 +1663,13 @@ MapScreenCommon:
     xor a
     ldh [rSCX], a
     ldh [rSCY], a
+    ldh [hFontOfs], a
+    BOX 0, 0, 20, 4
     pop hl
-    ld de, _SCRN0 + 1 * 32 + MAP_COL
+    ld de, _SCRN0 + 1 * 32 + 1
     rst RstPrintStr
     pop hl
-    ld de, _SCRN0 + 16 * 32
+    ld de, _SCRN0 + 2 * 32 + 1
     jp PrintStr
 
 ; --- Mappa dei dintorni (SELECT) ---------------------------------------------
@@ -1651,9 +1715,8 @@ LocalMapAt:
     call CurCellMask
     and a
     jr z, .noCastle
-    ld hl, strCastle
-    ld de, _SCRN0 + 15 * 32 + 2
-    rst RstPrintStr
+    BOX 0, 15, 20, 3
+    TEXT strCastle, 1, 16
     call CastleIndex            ; (lo 0 e' la partenza: si conta da 1)
     call PutNum2
     call IsCastleClosed
@@ -1757,7 +1820,62 @@ LocalMapAt:
 
 ExitMap:
     call ShowGameScreen
-    jp GameLoop
+    ; fall-through
+
+; Uscita da una pagina (zaino, eroe, mappe), dopo ShowGameScreen: se era
+; stata aperta dal menu di pausa, B ci torna; START torna sempre al gioco
+PageExit:
+    ld hl, wFromMenu
+    ld a, [hl]
+    ld [hl], 0
+    and a
+    jp z, GameLoop
+    ldh a, [hJoyPressed]
+    bit PADB_START, a
+    jp nz, GameLoop
+    ; fall-through
+
+; START nel gioco: il menu di pausa sopra la stanza (ui.asm)
+Pause:
+    ld hl, PauseMenu
+    call Far2               ; -> b = scelta
+    ld a, b
+    and a
+    jp z, GameLoop
+    ld a, 1
+    ld [wFromMenu], a
+    dec b
+    jp z, ShowBackpack
+    dec b
+    jp z, ShowStats
+    dec b
+    jp z, ShowRegionMap
+    xor a
+    ld [wFromMenu], a
+    dec b
+    jp nz, EndRun           ; (a = 0: la run e' abbandonata)
+    ; salva ed esci: si riprende proprio qui (a meta' passo: sulla tile dove
+    ; si stava andando)
+    ldh a, [hSteps]
+    and a
+    jr z, .still
+    ldh a, [hNTX]
+    add a
+    add a
+    add a
+    ldh [hPX], a
+    ldh a, [hNTY]
+    add a
+    add a
+    add a
+    ldh [hPY], a
+.still
+    ldh a, [hPX]
+    ld [wEntryPX], a
+    ldh a, [hPY]
+    ld [wEntryPY], a
+    call SaveGame
+    jp Title
 
 ; "MAP xx,yy": centro della finestra
 PrintMapTitle:
@@ -1999,6 +2117,7 @@ WorldMapAt:
     ld hl, strWorld
     ld de, strHintW
     call MapScreenCommon
+    TEXT strAZoom, 13, 1
     ld hl, _SCRN0 + WMAP_ROW * 32 + WMAP_COL
     ld c, 0
 .fr

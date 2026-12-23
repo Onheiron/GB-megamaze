@@ -31,8 +31,23 @@ DEF T_MAN       EQU 104 ; omino: 104..109 = giu', su, lato (ognuno: fermo, passo
 DEF T_CASTLE_S  EQU 110 ; castello sulla mappa del mondo (111: conquistato)
 DEF T_CURSOR    EQU 112 ; cursore della mappa del mondo (sprite)
 DEF T_MAPC      EQU 112 ; tile mappa delle stanze di castello (112 + muri)
-DEF FONT_INV    EQU 128 ; offset del font invertito (HUD): tile 160..214 (' '..'V')
-DEF FONT_INV_END EQU "V"
+DEF FONT_INV    EQU 128 ; offset del font del gioco (HUD, finestre): tile 160..215
+DEF FONT_INV_END EQU "W"  ; (' '..'W'; X, Y, Z stanno al posto di '"', '*', '@')
+; Il font e' nero (colore 3) su bianco (colore 1). Nella riga dell'HUD la
+; palette scambia 1 e 3: lo stesso font e' bianco su nero, e le altre tile
+; dell'HUD (cuori, barra, pozione) sono caricate gia' scambiate (HudFix).
+DEF HUD_BLANK   EQU " " + FONT_INV  ; nero nell'HUD
+; cornice delle finestre (DrawBox): tile nei posti di caratteri non usati
+DEF CH_TL EQU "#"
+DEF CH_T  EQU "$"
+DEF CH_TR EQU "%"
+DEF CH_L  EQU "&"
+DEF CH_R  EQU "'"
+DEF CH_BL EQU ";"
+DEF CH_B  EQU "<"
+DEF CH_BR EQU "="
+DEF CH_BLANK EQU " "    ; interno bianco
+DEF CH_CHECK EQU "("    ; segno di spunta (al posto della parentesi)
 DEF T_BFLOOR    EQU 216 ; --- biomi (src/biomes.inc): 4 gruppi da 10 ---
 DEF T_BFLOOR_OV EQU 226 ; pavimento + cima del muro (del bioma) sotto
 DEF T_BWALL     EQU 236
@@ -58,9 +73,35 @@ DEF TC_SWAMP     EQU 13
 ; sopra. Le varianti _OV sono composte cosi': il muro piu' in basso sta davanti.
 ; RenderScreen sceglie la variante guardando la tile sottostante.
 
+; Dal codice del banco 2: routine del banco 1 (Call1, main.asm)
+MACRO FAR1
+    push af
+    ld a, LOW(\1)
+    ld [wFarJp + 1], a
+    ld a, HIGH(\1)
+    ld [wFarJp + 2], a
+    pop af
+    call Call1
+ENDM
+
+; Finestra (DrawBox): colonna, riga, larghezza, altezza
+MACRO BOX
+    ld bc, (\1) << 8 | (\2)
+    ld de, (\3) << 8 | (\4)
+    call DrawBox
+ENDM
+; Stringa del banco 3 a (colonna, riga) della mappa dello schermo
+MACRO TEXT
+    ld hl, \1
+    ld de, _SCRN0 + (\3) * 32 + (\2)
+    rst RstPrintStr
+ENDM
+
 INCLUDE "title.inc"     ; logo del titolo: da gfx/titolo.png (tools/gen_title.py)
 
 SECTION "Graphics vars", WRAM0
+wBoxW:    ds 1
+wBoxH:    ds 1
 wMapFill: ds 1
 wLqCol:   ds 1
 
@@ -139,6 +180,10 @@ LoadGraphics:
     ld de, _BGLO
     ld bc, BGTilesGfx.end - BGTilesGfx
     call Memcpy
+    ld de, _BGLO + T_HEART * 16 ; (solo nell'HUD)
+    ld b, 3 * 8
+    ASSERT T_HEART_E == T_HEART + 1 && T_HEART_H == T_HEART + 2
+    call HudFix
     ; sprite: regione $8000-$87FF, separata dalle tile BG basse
     ld hl, SpriteGfx
     ld de, _VRAM + T_STAR * 16
@@ -191,7 +236,7 @@ LoadHighTiles:
     ld hl, Font
     ld de, _VRAM + (T_FONT + FONT_INV) * 16
     ld bc, (FONT_INV_END - " " + 1) * 8
-    call Copy1bppInv
+    call LoadFont
     jp Bank1
 
 ; Logo del titolo (src/title.inc) dalla riga 0 dello schermo, nei posti
@@ -258,6 +303,8 @@ LoadTitleLogo:
 ; Set "testo" nelle tile BG 10..127: tile delle mappe e font. Per titolo,
 ; mappe, vittoria. Da chiamare a LCD spento.
 LoadTextTiles:
+    ld a, DAY_BGP               ; schermate di testo: la riga 17 come le altre
+    ldh [hHudBGP], a
     call Bank3
     ld hl, wMapPat
     ld bc, 8
@@ -287,7 +334,7 @@ LoadTextTiles:
     ld hl, Font
     ld de, _BGLO + T_FONT * 16
     ld bc, Font.end - Font
-    call Copy1bpp
+    call LoadFont
     jp Bank1
 
 ; hl = disegno, de = destinazione: 16 varianti di muri con il segnalino
@@ -352,6 +399,9 @@ LoadGameTiles:
     ld de, _BGLO + T_GAME_B * 16
     ld bc, GameTilesB.end - GameTilesB
     call Memcpy
+    ld de, _BGLO + T_ICON_POTION * 16   ; (solo nell'HUD)
+    ld b, 8
+    call HudFix
     ld hl, EnemyGfx3            ; i nemici nuovi (tile sprite 128..)
     ld de, _VRAM + T_SNAIL * 16
     ld bc, EnemyGfx3.end - EnemyGfx3
@@ -368,6 +418,9 @@ LoadGameTiles:
     call LoadRaceGfx            ; l'omino della razza (heads.asm)
     call LoadWeaponGfx          ; l'arma impugnata (weapons.asm; torna col banco 1)
     call GenBarTiles            ; barra della stamina (stats.asm)
+    ld de, _BGLO + T_BAR * 16
+    ld b, 5 * 8
+    call HudFix
     jp PlantsAll                ; piante e giganti della stagione
 
 ; Le 16 varianti di un liquido (indice = lati con la riva: N=1 E=2 S=4 W=8),
@@ -479,17 +532,112 @@ LqPix:
     pop hl
     ret
 
-Copy1bppInv:                ; come Copy1bpp ma con i colori invertiti
-    ld a, [hl+]
+; Finestra con la cornice: b = colonna, c = riga, d = larghezza, e = altezza
+; (cornice compresa, almeno 3x3), interno bianco. Nel set di tile scelto da
+; hFontOfs; anche a LCD acceso (PutChar aspetta la VRAM libera).
+DrawBox::
+    ld a, d
+    ld [wBoxW], a
+    ld a, e
+    ld [wBoxH], a
+    call ScrnAddr
+    ld d, h
+    ld e, l
+    ld bc, CH_TL << 8 | CH_T
+    ld a, CH_TR
+    call .row
+    ld a, [wBoxH]
+    sub 2
+.mid
+    push af
+    ld bc, CH_L << 8 | CH_BLANK
+    ld a, CH_R
+    call .row
+    pop af
+    dec a
+    jr nz, .mid
+    ld bc, CH_BL << 8 | CH_B
+    ld a, CH_BR
+.row
+    push af
+    ld a, [wBoxW]
+    sub 2
+    ld l, a
+    ld a, b
+    call PutChar
+.f
+    ld a, c
+    call PutChar
+    dec l
+    jr nz, .f
+    pop af
+    call PutChar
+    ld a, [wBoxW]               ; riga dopo: de += 32 - larghezza
     cpl
+    add 33
+    add e
+    ld e, a
+    ret nc
+    inc d
+    ret
+
+; de = posizione sullo schermo: spazi fino alla colonna c (esclusa).
+; Preserva bc, hl.
+PadTo::
+    ld a, e
+    and 31
+    cp c
+    ret nc
+    ld a, " "
+    call PutChar
+    jr PadTo
+
+; Font a 1 bit (banco 3 mappato, LCD spento): hl = sorgente, de = tile di
+; ' ', bc = byte. Nero (3) su bianco (1); poi la cornice nei suoi posti.
+LoadFont:
+    push de
+.l
+    ld a, $FF
     ld [de], a
     inc de
+    ld a, [hl+]
     ld [de], a
     inc de
     dec bc
     ld a, b
     or c
-    jr nz, Copy1bppInv
+    jr nz, .l
+    pop hl
+    ld de, (CH_TL - " ") * 16
+    add hl, de
+    ld d, h
+    ld e, l
+    ld hl, BoxGfx
+    ld bc, 5 * 16
+    call Memcpy
+    ASSERT CH_T == CH_TL + 1 && CH_TR == CH_TL + 2 && CH_L == CH_TL + 3 && CH_R == CH_TL + 4
+    push hl
+    ld hl, (CH_BL - CH_R - 1) * 16
+    add hl, de
+    ld d, h
+    ld e, l
+    pop hl
+    ld bc, 3 * 16
+    ASSERT CH_B == CH_BL + 1 && CH_BR == CH_BL + 2
+    jp Memcpy
+
+; Tile dell'HUD (LCD spento): de = tile, b = righe (8 per tile). Scambia i
+; colori 1 e 3, come fa la palette dell'HUD: si vedono come di giorno.
+HudFix::
+    ld a, [de]
+    inc de
+    ld c, a
+    ld a, [de]
+    xor c
+    ld [de], a
+    inc de
+    dec b
+    jr nz, HudFix
     ret
 
 INCLUDE "biomes.inc"
