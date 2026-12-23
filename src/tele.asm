@@ -3,8 +3,8 @@
 ;
 ; In circa una stanza su 36 (fuori dai castelli), in un vicolo cieco come i
 ; forzieri. Urtandola la prima volta la si attiva (si accende, e di notte
-; brilla); poi si apre la lista delle pietre attive, con bioma e livello
-; della loro stanza: scegliendone una ci si va, davanti alla pietra.
+; brilla); poi si apre la mappa delle pietre attive (ui.asm), con bioma e
+; livello della loro stanza: scegliendone una ci si va, davanti alla pietra.
 ; La lista e' nella RAM della cartuccia (SAVE_TELE): al massimo TELE_MAX
 ; pietre, oltre si dimentica la piu' vecchia.
 ; =============================================================================
@@ -116,7 +116,7 @@ RoomBiome:
     ld a, b
     ret
 
-; Lista delle pietre (dal loop di gioco)
+; Scelta della pietra (dal loop di gioco): sulla mappa (TeleSelect, ui.asm)
 ShowTeleMenu:
     xor a
     ld [wTeleReq], a
@@ -128,166 +128,35 @@ ShowTeleMenu:
     call Memcpy
     call RamOff
     ld a, [wTeleList]
-    cp TELE_MAX + 1
-    jr c, .nOk
-    xor a                       ; RAM non valida
-    ld [wTeleList], a
-.nOk
-    call LCDOff
-    call SetDayPalette
-    call LoadTextTiles
-    call ClearBGMap
-    call HideSprites
-    xor a
-    ldh [rSCX], a
-    ldh [rSCY], a
-    ldh [hTeleSel], a
-    ld hl, strTeleport
-    ld de, _SCRN0 + 0 * 32 + 6
-    rst RstPrintStr
-    ld hl, strTeleHint
-    ld de, _SCRN0 + 17 * 32 + 1
-    rst RstPrintStr
-    ; righe
-    xor a
-    ldh [hCnt], a
-.line
-    ld a, [wTeleList]
-    ld b, a
-    ldh a, [hCnt]
-    cp b
-    jr nc, .lines
-    call .entry                 ; hl = voce
-    push hl
-    ldh a, [hCnt]
-    call .rowAddr
-    ld a, e
-    add 2
-    ld e, a
-    inc hl
-    inc hl
-    inc hl
-    ld a, [hl]                  ; bioma
-    cp NUM_BIOMES
-    jr c, .bOk
-    xor a
-.bOk
+    dec a
+    cp TELE_MAX
+    jr nc, .back                ; nessuna (o RAM non valida)
+    ld hl, TeleSelect
+    call Far2                   ; -> b
+    ld a, b
+    inc a
+    jr z, .back
+    ld a, b
     add a
+    add a
+    ld hl, wTeleList + 1
+    rst AddAToHL
+    ld a, [hl+]
+    ld b, a                     ; gx
+    ld c, [hl]                  ; gy
+    jp TeleportTo
+.back
+    call DrawHUD
+    call ShowGameScreen
+    jp GameLoop
+
+; a = bioma * 2 -> hl = suo nome
+BiomeName::
     ld hl, BiomeNames
     rst AddAToHL
     ld a, [hl+]
     ld h, [hl]
     ld l, a
-    rst RstPrintStr
-    pop hl
-    push hl
-    ldh a, [hCnt]
-    call .rowAddr
-    ld a, e
-    add 11
-    ld e, a
-    ld hl, strLv
-    rst RstPrintStr
-    pop hl
-    inc hl
-    inc hl
-    ld a, [hl]
-    call PutNum3
-    ld hl, hCnt
-    inc [hl]
-    jr .line
-.lines
-    call .cursor
-    call LCDOn
-.loop
-    call WaitVBlank
-    call ReadJoypad
-    ldh a, [hJoyPressed]
-    bit PADB_B, a
-    jr nz, .back
-    bit PADB_START, a
-    jr nz, .back
-    bit PADB_A, a
-    jr nz, .go
-    ld b, $FF
-    bit PADB_UP, a
-    jr nz, .move
-    ld b, 1
-    bit PADB_DOWN, a
-    jr z, .loop
-.move
-    ld a, [wTeleList]
-    and a
-    jr z, .loop
-    ld c, a
-    call .clearCursor
-    ldh a, [hTeleSel]
-    add b
-    cp c
-    jr c, .selOk
-    ld a, b
-    inc a                       ; giu' oltre l'ultima -> 0; su dalla prima -> ultima
-    jr z, .last
-    xor a
-    jr .selOk
-.last
-    ld a, c
-    dec a
-.selOk
-    ldh [hTeleSel], a
-    ld a, SFX_BLIP
-    rst PlaySfx
-    call .cursor
-    jr .loop
-.back
-    call DrawHUD
-    call ShowGameScreen
-    jp GameLoop
-.go
-    ld a, [wTeleList]
-    and a
-    jr z, .back
-    ldh a, [hTeleSel]
-    call .entry
-    ld a, [hl+]
-    ld b, a                     ; gx
-    ld c, [hl]                  ; gy
-    jp TeleportTo
-; a = indice -> hl = voce
-.entry
-    add a
-    add a
-    ld hl, wTeleList + 1
-    jp AddAToHL
-; a = riga della lista -> de = inizio riga sullo schermo (riga 2 + a)
-.rowAddr
-    add 2
-    ld e, a
-    ld d, 0
-    REPT 5
-    sla e
-    rl d
-    ENDR
-    ld a, d
-    add HIGH(_SCRN0)
-    ld d, a
-    ret
-.cursor
-    ld a, [wTeleList]
-    and a
-    ret z
-    ldh a, [hTeleSel]
-    call .rowAddr
-    inc e
-    ld a, ">"
-    ld [de], a
-    ret
-.clearCursor
-    ldh a, [hTeleSel]
-    call .rowAddr
-    inc e
-    ld a, " "
-    ld [de], a
     ret
 
 ; b = gx, c = gy: si va nella stanza, davanti alla sua pietra
@@ -367,5 +236,5 @@ SECTION "Teleport vars", WRAM0
 wTeleReq::  ds 1
 wSpawnX::   ds 1                ; stanza dove si rinasce (NO_POS: partenza)
 wSpawnY::   ds 1
-wTeleList:  ds 1 + TELE_MAX * 4
+wTeleList:: ds 1 + TELE_MAX * 4
 wHist:      ds NUM_BIOMES

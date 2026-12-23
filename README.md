@@ -48,7 +48,8 @@ Ogni pixel prende il colore più vicino, quindi una leggera sfumatura dell'edito
 | `biomi/pavimenti/` | 8×8, sfondo | il pavimento dei 10 biomi (quasi tutto grigio chiaro: l'omino ci passa dietro) |
 | `hud/` | 8×8, sfondo | tile base 0..9: `pavimento`, `nero`, `cuore_pieno`, `cuore_vuoto`, `mezzo_cuore`, `cancello_aperto`, e `muro_grezzo`, `acqua_grezza`, `lava_grezza`, `libera` (mai mostrate) |
 | `titolo.png` | 160 × multiplo di 8, sfondo | il logo del titolo (oggi 160×96, «Mi-Me Maze» con la stellina sulla i), dalla riga 0 dello schermo. Le tile uguali si mettono una volta sola; ne stanno al massimo 186 diverse (oggi 180): `tools/gen_title.py` le mette nelle tile alte 128..255 tranne la 215 e in quelle del set testo che il titolo non mostra (mappe, nebbia, 94..111, 10..15). Uscendo dal titolo il gioco rimette biomi, font invertito e tile delle mappe |
-| `font.png` | 8×8, 16 per riga | i caratteri da spazio a `Z`, in un foglio unico; il font è a 1 bit: il nero è acceso, il resto spento |
+| `font.png` | 8×8, 16 per riga | i caratteri da spazio a `Z`, in un foglio unico (lettere 5×7); il font è a 1 bit: il nero è acceso, il resto spento. Si vede nero su bianco; nell'HUD la palette lo fa bianco su nero. I posti di `" * @` hanno X, Y, Z (per il font del gioco, che arriva a `W`), `(` è il segno di spunta e `# $ % & ' ; < =` sono vuoti: lì vanno le tile della cornice |
+| `hud/cornice.png` | 64×8, sfondo | gli 8 pezzi della cornice delle finestre: angolo in alto a sinistra, lato in alto, angolo in alto a destra, lato sinistro, lato destro, poi i tre in basso. Interno bianco, fuori dagli angoli grigio chiaro |
 
 ### Compatibilità con l'hardware vero
 
@@ -70,16 +71,20 @@ Il codice segue le regole del DMG originale, non solo quelle degli emulatori:
 | B tenuto | corsa (doppia velocità, consuma stamina) |
 | A | colpo dell'arma impugnata (vedi «Armi»): la spada colpisce solo davanti, fino al primo muro, respinge e stordisce; gli archi tirano una freccia; con un incantesimo impugnato lo lancia (vedi «Magia»). Davanti a un masso, col piccone, lo rompe |
 | (urtando) | un forziere lo apre; una pietra sacra fa pregare con le anime: A un cuore in più, B un punto di attacco in più (vedi «Pietre sacre») |
-| START | zaino: anime, oggetti dei terreni (con l'icona), strumenti, pozioni, giorno, arma o incantesimo impugnato. A beve una pozione (cuori pieni), sinistra/destra cambia arma (fra quelle trovate e gli incantesimi imparati), SELECT apre la pagina delle statistiche, B torna al gioco |
-| (statistiche) | razza, livello, esperienza, punti da spendere e le 13 statistiche: su/giù sceglie, A spende un punto, SELECT torna allo zaino, B al gioco, START chiede se finire la run (A sì, B no) |
+| START | menu di pausa, in una finestra sopra la stanza: BACKPACK, HERO, MAP, SAVE+EXIT, END RUN; sotto, livello, anime (`SOULS`), giorno e stagione. Su/giù sceglie, A conferma, B o START torna al gioco. Dalle pagine aperte dal menu B torna al menu, START al gioco |
+| (zaino) | anime, oggetti dei terreni (con l'icona), strumenti, pozioni, arma o incantesimo impugnato. A beve una pozione (cuori pieni), sinistra/destra cambia arma (fra quelle trovate e gli incantesimi imparati), SELECT apre la pagina delle statistiche |
+| (statistiche, HERO) | razza, livello, esperienza, punti da spendere e le 13 statistiche: su/giù sceglie, A spende un punto, SELECT torna allo zaino |
+| (SAVE+EXIT) | chiede conferma (YES/NO), salva e torna al titolo: CONTINUE riprende proprio da lì, sulla tile dove si stava |
+| (END RUN) | chiede conferma (parte da NO), poi la run finisce come alla morte |
 | SELECT | mappa dei dintorni: le frecce la scorrono, SELECT passa alla mappa del mondo, B torna al gioco |
+| (pietra del teletrasporto) | la mappa dei dintorni centrata sulla pietra scelta, con le pietre attive e, sotto, bioma e livello della sua stanza: le frecce saltano alla pietra più vicina in quella direzione (la mappa la segue), SELECT passa al mondo intero e viceversa, A ci porta, B o START torna al gioco |
 | (mappa del mondo) | le frecce muovono un cursore (parte dalla stanza del giocatore), A apre la mappa dei dintorni attorno al cursore, START su una stanza già vista la sceglie come destinazione della freccia e torna al gioco (su una mai vista toglie la destinazione scelta), SELECT apre la mappa attorno al giocatore, B torna al gioco |
 | (titolo) | su/giù sceglie CONTINUE (se c'è una run in corso), NEW RUN o SHOP; A o START conferma |
 | (negozio) | su/giù sceglie un artefatto (sotto se ne legge l'effetto), A lo compra, B torna al titolo |
 | (nuova partita) | su/giù sceglie la razza, A conferma |
 | (morte) | A rinasce pagando le anime (o con la Phoenix Feather), B finisce la run |
 
-Il gioco si salva da solo a ogni cambio di schermata e quando si apre un forziere. Se c'è una run in corso, il titolo propone CONTINUE, NEW RUN e SHOP (vedi «Run, relic coin e negozio»).
+Il gioco si salva da solo a ogni cambio di schermata e quando si apre un forziere; spegnendo senza SAVE+EXIT, CONTINUE riprende dall'ingresso dell'ultima stanza. Se c'è una run in corso, il titolo propone CONTINUE, NEW RUN e SHOP (vedi «Run, relic coin e negozio»).
 
 Una nuova partita comincia scegliendo la razza (vedi «Personaggio»). Si parte in una stanza normale, al centro di una zona di livello 1 (nessun castello, nessun anello nel labirinto), davanti a una pietra del teletrasporto già attiva: è nella lista fin dall'inizio, ed è lì che si rinasce finché non se ne tocca un'altra. Ci sono 9 castelli sparsi nel labirinto, numerati da 1 a 9 e tutti chiusi da un terreno. Gli oggetti che servono per attraversare i terreni non stanno nei castelli ma in stanze esterne (vedi «Oggetti dei terreni»); il centro dell'ultimo castello custodisce la stella finale. Il personaggio parte debolissimo: uccidendo i mostri guadagna esperienza e sale di livello (vedi «Personaggio»). I nemici tolgono cuori al contatto secondo tipo e livello della stanza. Persi tutti i cuori, si sceglie se pagare per rinascere o finire la run (vedi «Run, relic coin e negozio»); rinascendo si riparte davanti all'ultima pietra del teletrasporto toccata (attivandola, o toccandola di nuovo, o arrivandoci col teletrasporto) o, se non se n'è toccata nessuna, nella stanza di partenza; non si perde nient'altro. Il punto in cui si rinasce è salvato.
 
@@ -349,7 +354,7 @@ Nelle radure, con poche prove casuali, si piantano alberi giganti 2×2, solo se 
 
 `src/daynight.asm`. L'orologio (salvato) avanza di un passo ogni 2 secondi, 256 passi al giorno: un giorno dura circa 8,5 minuti. Al tramonto la palette non aumenta il contrasto: il colore più chiaro si scurisce gradualmente, finché i dettagli dei vari grigi si confondono; all'alba il contrario.
 
-Le stagioni durano 3 giorni ciascuna (primavera, estate, autunno, inverno) e cambiano la durata della notte: circa 2,7 minuti in primavera, 1,6 in estate, 2,9 in autunno, 4 in inverno. Lo zaino mostra il giorno e la stagione. Di notte la stanza è buia, tranne un cerchio attorno all'omino con la penombra sul bordo: raggio ~2 tile, ~4 con la lanterna. Il buio sostituisce le tile in VRAM, mentre il buffer della stanza resta quello vero. A ogni passo si riscrivono solo le tile che cambiano fra il cerchio vecchio e quello nuovo. Di notte i diavoletti sono uno in più, e del loro corpo nero nel buio si vedono solo gli occhi.
+Le stagioni durano 3 giorni ciascuna (primavera, estate, autunno, inverno) e cambiano la durata della notte: circa 2,7 minuti in primavera, 1,6 in estate, 2,9 in autunno, 4 in inverno. Il menu di pausa mostra il giorno e la stagione. Di notte la stanza è buia, tranne un cerchio attorno all'omino con la penombra sul bordo: raggio ~2 tile, ~4 con la lanterna. Il buio sostituisce le tile in VRAM, mentre il buffer della stanza resta quello vero. A ogni passo si riscrivono solo le tile che cambiano fra il cerchio vecchio e quello nuovo. Di notte i diavoletti sono uno in più, e del loro corpo nero nel buio si vedono solo gli occhi.
 
 Le piante (`src/plants.asm`) hanno un aspetto per stagione e due fotogrammi: alberi, abeti, cactus, canne, abeti innevati, funghi e anche l'albero e il fungo giganti. In ROM ci sono 8 set (4 stagioni × 2 fotogrammi) da 416 byte. Ogni 32 frame cambia il fotogramma: le tile si copiano nel VBlank un gruppo per frame (una pianta, 48 byte, o un gigante, 64 byte), solo se il VBlank non è già troppo avanti (LY < 149), altrimenti al frame dopo; dopo l'ultimo gruppo si rifanno le cime composte (uno slot per frame, `src/tops.asm`) e poi si ricalcola la stagione. Il cambio di stagione si vede quindi entro un secondo circa.
 
@@ -397,9 +402,13 @@ Il passo d'ombra non funziona nei castelli né nelle stanze accanto a un castell
 
 I tomi stanno nelle stanze esterne senza oggetto del terreno: dal seme della stanza, 3 su 256 ne hanno uno, con un incantesimo del livello della stanza (o più facile) scelto a caso. Se lo si conosce già il tomo non c'è. Si prende passandoci sopra (`LEARNED <nome>`); gli incantesimi imparati sono un byte di bit (`wSpells`) nel salvataggio.
 
+### Finestre
+
+Tutte le scritte stanno in finestre bianche con la cornice (`DrawBox` in `src/gfx.asm`, macro `BOX` e `TEXT`), e nessuna tocca il bordo: dentro una finestra larga quanto lo schermo stanno 18 caratteri, e le scritte più lunghe sono abbreviate (`SLS`, `SEL`). Le finestre si disegnano anche a LCD acceso: `PutChar` aspetta che la VRAM sia libera (fuori dal modo 3) prima di ogni tile. Il menu di pausa (`src/ui.asm`, nel banco 2) si apre sopra la stanza: mentre è aperto la palette è quella del giorno (le finestre restano bianche anche di notte) e gli sprite sono spenti; chiudendolo, le tile coperte si rifanno una per una da `DesiredTile` (con buio e cime), così la stanza torna com'era senza rifare lo schermo. Nel gioco si vedono solo le colonne 0..18 (lo scroll è di 4 pixel), quindi le finestre sopra la stanza stanno lì e sopra l'HUD. Il codice del banco 2 chiama la ROM0 direttamente e il banco 1 con `FAR1` (`Call1`, che rimette il banco 2).
+
 ### Pietre del teletrasporto
 
-In circa una stanza su 36 (fuori dai castelli) c'è una pietra del teletrasporto, in un vicolo cieco; la stanza di partenza ne ha sempre una, già attiva a inizio run, così con la prima pietra trovata si può già viaggiare. Toccandola la prima volta si attiva (si illumina, anche di notte) e si aggiunge alla lista, salvata nella RAM della cartuccia (fino a 14 pietre: oltre, si dimentica la più vecchia). Ogni volta che la si tocca si apre la lista delle pietre attive, con il bioma prevalente e il livello della loro stanza. Con A si arriva davanti alla pietra scelta. L'ultima pietra toccata (o raggiunta col teletrasporto) è anche il punto in cui si rinasce: non basta entrare nella sua stanza.
+In circa una stanza su 36 (fuori dai castelli) c'è una pietra del teletrasporto, in un vicolo cieco; la stanza di partenza ne ha sempre una, già attiva a inizio run, così con la prima pietra trovata si può già viaggiare. Toccandola la prima volta si attiva (si illumina, anche di notte) e si aggiunge alla lista, salvata nella RAM della cartuccia (fino a 14 pietre: oltre, si dimentica la più vecchia). Ogni volta che la si tocca si apre la mappa delle pietre attive (`src/ui.asm`, nel banco 2): si parte dalla pietra appena toccata, le frecce passano alla più vicina in quella direzione (conta la distanza lungo la freccia più il doppio di quella di lato), una finestra in basso dice il bioma prevalente e il livello della sua stanza, e SELECT alterna i dintorni e il mondo intero. Le pietre si vedono come sprite, con qualunque percezione. Con A si arriva davanti alla pietra scelta. L'ultima pietra toccata (o raggiunta col teletrasporto) è anche il punto in cui si rinasce: non basta entrare nella sua stanza.
 
 ### Personaggi alti 10 pixel
 
@@ -460,7 +469,7 @@ La prima benedizione costa 10 anime, la seconda 20, la k-esima 10·k, qualunque 
 
 ### Personaggio
 
-`src/stats.asm`. Il personaggio ha un livello (massimo 30) e parte con 2 cuori, attacco 1 e tutto il resto al minimo. Uccidere un nemico dà esperienza secondo tipo e livello della stanza (tabella dei nemici). Per passare dal livello n al successivo servono 8 + 3n² punti, quindi pochi nemici forti valgono quanto molti deboli e si sale in fretta solo nelle stanze del proprio livello. Ogni livello dà un punto, che si accumula e si spende nella pagina delle statistiche (START, poi SELECT).
+`src/stats.asm`. Il personaggio ha un livello (massimo 30) e parte con 2 cuori, attacco 1 e tutto il resto al minimo. Uccidere un nemico dà esperienza secondo tipo e livello della stanza (tabella dei nemici). Per passare dal livello n al successivo servono 8 + 3n² punti, quindi pochi nemici forti valgono quanto molti deboli e si sale in fretta solo nelle stanze del proprio livello. Ogni livello dà un punto, che si accumula e si spende nella pagina delle statistiche (START, poi HERO).
 
 **Razze**: all'inizio si sceglie fra quattro razze, ognuna con tre statistiche a tema che partono da 1 invece che da 0:
 
@@ -510,7 +519,7 @@ Alla fine di `RenderScreen` si dipinge una mappa della luce fissa per la stanza,
 
 ### Run, relic coin e negozio
 
-`src/shop.asm`. Una partita è una *run*: finisce quando si abbandona (alla morte, o con START dalla pagina delle statistiche) o si prende la stella. Allora una schermata riassume la run e dà le *relic coin*:
+`src/shop.asm`. Una partita è una *run*: finisce quando si abbandona (alla morte, o con END RUN dal menu di pausa) o si prende la stella. Allora una schermata riassume la run e dà le *relic coin*:
 
 | Voce | Monete |
 |---|---|
@@ -580,7 +589,8 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 - `src/text.asm`: tutti i testi, nel banco 3 (si leggono con `PrintStr`)
 - `src/enemies.asm`: pipistrello, melma, scheletro, ossi; `tools/gen_enemies.py` genera `src/enemies.inc` (sprite di nemici, icone degli oggetti, i nove boss)
 - `src/boss.asm`: arena, i nove boss a tema, guardiani delle radure
-- `src/tele.asm`: pietre del teletrasporto, il loro menu, il punto in cui si rinasce
+- `src/tele.asm`: pietre del teletrasporto, il punto in cui si rinasce
+- `src/ui.asm`: menu di pausa sopra la stanza, conferme, scelta della pietra sulla mappa (banco 2)
 - `src/nav.asm`: frecce verso l'obiettivo (giro di Eulero sull'albero del mondo, castelli a parte)
 - `src/sound.asm`: motore audio (interruzione del timer); `tools/gen_music.py` genera `src/music.inc` (brani, effetti, tabelle)
 - `src/save.asm`: salvataggio nella RAM della cartuccia

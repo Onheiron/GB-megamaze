@@ -127,7 +127,9 @@ strB7:         db "VOLCANO", 0
 strB8:         db "CRYSTALS", 0
 strB9:         db "RUINS", 0
 strTeleport:   db "TELEPORT", 0
-strTeleHint:   db "A GO     B BACK", 0
+strAGo:        db "A:GO", 0
+strSelAll:     db "SEL:ALL", 0
+strSelZoom:    db "SEL:ZOOM", 0
 strTeleDone:   db "TELEPORTED", 0
 
 ; terrain.asm

@@ -272,3 +272,414 @@ Confirm:
     ld a, SFX_BLIP
     rst PlaySfx
     jr .cur
+
+; =============================================================================
+; Teletrasporto: si sceglie la pietra sulla mappa. Frecce: la pietra piu'
+; vicina in quella direzione. SELECT: dintorni <-> mondo. A: ci si va.
+; =============================================================================
+
+SECTION "Tele UI vars", WRAM0
+wTeleCurY:  ds 1                ; Y del cursore (lampeggia)
+wTX:        ds 1                ; pietra scelta, durante la ricerca
+wTY:        ds 1
+wTBest:     ds 1
+
+SECTION "Tele UI code", ROMX, BANK[2]
+
+; ShowTeleMenu (banco 1) ha copiato la lista in wTeleList (almeno una voce)
+; -> b = indice scelto, $FF = indietro
+TeleSelect::
+    ; si parte dalla pietra della stanza in cui si e'
+    xor a
+    ldh [hTeleSel], a
+    ld a, [wTeleList]
+    ld c, a
+    ld b, 0
+    ld hl, wTeleList + 1
+.find
+    ldh a, [hGX]
+    cp [hl]
+    jr nz, .nf
+    inc hl
+    ldh a, [hGY]
+    cp [hl]
+    dec hl
+    jr nz, .nf
+    ld a, b
+    ldh [hTeleSel], a
+    jr TeleRegion
+.nf
+    ld a, 4
+    rst AddAToHL
+    inc b
+    dec c
+    jr nz, .find
+    ; fall-through
+
+; --- dintorni della pietra scelta --------------------------------------------
+TeleRegion:
+    ld hl, strTeleport
+    ld de, strAGo
+    FAR1 MapScreenCommon
+    TEXT strBack, 13, 1
+    TEXT strSelAll, 12, 2
+    BOX 0, 15, 20, 3
+    call TeleCenter
+    FAR1 BuildMapBuf
+    ld hl, wMapBuf
+    ld de, _SCRN0 + MAP_ROW * 32 + MAP_COL
+    ld c, LMAP_H
+    call CopyMapRows
+    ld de, _SCRN0 + 16 * 32 + 1
+    call TeleInfo
+    call TeleSprR
+    call LCDOn
+.loop
+    call TeleKeys               ; (torna solo per le frecce, in a)
+    jr z, .world
+    call TeleMove
+    jr z, .loop
+    ld a, [wMapX0]
+    ld d, a
+    ld a, [wMapY0]
+    ld e, a
+    push de
+    call TeleCenter
+    pop de
+    ld a, [wMapX0]
+    cp d
+    jr nz, .redraw
+    ld a, [wMapY0]
+    cp e
+    jr z, .same
+.redraw
+    ; a LCD acceso: buffer in WRAM, poi tre VBlank per la copia
+    FAR1 BuildMapBuf
+    call WaitVBlank
+    ld hl, wMapBuf
+    ld de, _SCRN0 + MAP_ROW * 32 + MAP_COL
+    ld c, 4
+    call CopyMapRows
+    push hl
+    push de
+    call WaitVBlank
+    pop de
+    pop hl
+    ld c, 4
+    call CopyMapRows
+    push hl
+    push de
+    call WaitVBlank
+    pop de
+    pop hl
+    ld c, LMAP_H - 8
+    call CopyMapRows
+.same
+    ld de, _SCRN0 + 16 * 32 + 1
+    call TeleInfo
+    call TeleSprR
+    jr .loop
+.world
+    ; fall-through
+
+; --- tutto il mondo ----------------------------------------------------------
+TeleWorld:
+    ld hl, strEmpty
+    ld de, strAGo
+    FAR1 MapScreenCommon
+    TEXT strSelZoom, 11, 2
+    call DrawWorldFrame
+    ; il giocatore (sprite 1), poi le pietre (4..)
+    ldh a, [hGX]
+    ld b, a
+    ldh a, [hGY]
+    ld c, a
+    ld hl, wShadowOAM + 4
+    ld a, T_MARK
+    call WorldSprite
+    ld a, [wTeleList]
+    ld c, a
+    ld de, wTeleList + 1
+    ld hl, wShadowOAM + 16
+.st
+    push bc
+    ld a, [de]
+    ld b, a
+    inc de
+    ld a, [de]
+    ld c, a
+    inc de
+    inc de
+    inc de
+    ld a, T_MSTONE
+    call WorldSprite
+    pop bc
+    dec c
+    jr nz, .st
+    call TeleSprW
+    ld de, _SCRN0 + 1 * 32 + 1
+    call TeleInfo
+    call LCDOn
+.loop
+    call TeleKeys
+    jp z, TeleRegion
+    call TeleMove
+    jr z, .loop
+    call TeleSprW
+    ld de, _SCRN0 + 1 * 32 + 1
+    call TeleInfo
+    jr .loop
+
+; Un fotogramma di attesa dei tasti, comune alle due viste. B, START: si
+; esce (b = $FF), A: si sceglie (b = indice): in tutti e due i casi non si
+; torna qui ma da TeleSelect. SELECT -> z. Frecce -> nz, a = frecce.
+TeleKeys:
+    call WaitVBlank
+    call ReadJoypad
+    ld hl, hFrame               ; il cursore lampeggia
+    inc [hl]
+    ld a, [hl]
+    and %00010000
+    ld a, [wTeleCurY]
+    jr z, .show
+    xor a
+.show
+    ld [wShadowOAM], a
+    ldh a, [hJoyPressed]
+    bit PADB_SELECT, a
+    jr nz, .sel
+    and PADF_A | PADF_B | PADF_START
+    jr nz, .out
+    call DirRepeat
+    and a
+    jr z, TeleKeys
+    ret                         ; (nz)
+.sel
+    ld a, SFX_BLIP
+    rst PlaySfx
+    xor a
+    ret
+.out
+    pop hl                      ; (via il ritorno al ciclo)
+    ld b, $FF
+    and PADF_A
+    ret z
+    ld a, SFX_SELECT
+    rst PlaySfx
+    ldh a, [hTeleSel]
+    ld b, a
+    ret
+
+; de = riga (colonna 1): bioma e livello della pietra scelta
+TeleInfo:
+    push de
+    call TeleEntry
+    inc hl
+    inc hl
+    ld a, [hl+]
+    push af                     ; livello
+    ld a, [hl]
+    cp NUM_BIOMES
+    jr c, .bOk
+    xor a
+.bOk
+    add a
+    FAR1 BiomeName              ; -> hl
+    rst RstPrintStr
+    ld c, 14
+    call PadTo
+    ld hl, strLv
+    rst RstPrintStr
+    pop af
+    call PutNum3
+    pop de
+    ret
+
+; -> hl = voce della pietra scelta
+TeleEntry:
+    ldh a, [hTeleSel]
+    add a
+    add a
+    ld hl, wTeleList + 1
+    rst AddAToHL
+    ret
+
+; La finestra dei dintorni centrata sulla pietra scelta (dentro il mondo)
+TeleCenter:
+    call TeleEntry
+    ld a, [hl+]
+    sub LMAP_W / 2
+    jr nc, .x1
+    xor a
+.x1
+    cp WORLD_W - LMAP_W + 1
+    jr c, .x2
+    ld a, WORLD_W - LMAP_W
+.x2
+    ld [wMapX0], a
+    ld a, [hl]
+    sub LMAP_H / 2
+    jr nc, .y1
+    xor a
+.y1
+    cp WORLD_H - LMAP_H + 1
+    jr c, .y2
+    ld a, WORLD_H - LMAP_H
+.y2
+    ld [wMapY0], a
+    ret
+
+; Sprite dei dintorni: giocatore, stella, chiave (1..3), le pietre (4..:
+; anche con poca percezione) e il cursore sulla pietra scelta
+TeleSprR:
+    FAR1 LocalMarkers
+    ld a, [wTeleList]
+    ld c, a
+    ld de, wTeleList + 1
+    ld hl, wShadowOAM + 16
+.st
+    push bc
+    ld a, [de]
+    ld b, a
+    inc de
+    ld a, [de]
+    ld c, a
+    inc de
+    inc de
+    inc de
+    push de
+    push hl
+    ld a, T_MSTONE
+    call LocalSpr
+    pop hl
+    ld a, 4
+    rst AddAToHL
+    pop de
+    pop bc
+    dec c
+    jr nz, .st
+    call TeleEntry
+    ld a, [hl+]
+    ld b, a
+    ld c, [hl]
+    ld hl, wShadowOAM
+    ld a, T_CURSOR
+    call LocalSpr
+    jr TeleSprEnd
+
+; Cursore sulla pietra scelta, sulla mappa del mondo
+TeleSprW:
+    call TeleEntry
+    ld a, [hl+]
+    ld b, a
+    ld c, [hl]
+    ld hl, wShadowOAM
+    ld a, T_CURSOR
+    call WorldSprite
+TeleSprEnd:
+    ld a, [wShadowOAM]
+    ld [wTeleCurY], a
+    jp ConfuseHide
+
+; a = frecce -> sceglie la pietra piu' vicina in quella direzione (distanza
+; lungo la freccia + il doppio di quella di lato); nz se la scelta cambia
+TeleMove:
+    ld e, a
+    call TeleEntry
+    ld a, [hl+]
+    ld [wTX], a
+    ld a, [hl]
+    ld [wTY], a
+    ld a, $FE                   ; (anche una lontanissima, se e' l'unica)
+    ld [wTBest], a
+    ld d, $FF                   ; d = migliore finora
+    ld hl, wTeleList + 1
+    ld c, 0
+.l
+    ld a, [wTeleList]
+    cp c
+    jr z, .end
+    push hl
+    ld a, [wTX]
+    ld b, a
+    ld a, [hl+]
+    sub b
+    ld b, a                     ; b = dx
+    ld a, [wTY]
+    push de
+    ld d, a
+    ld a, [hl]
+    sub d
+    pop de
+    ld h, a                     ; h = dy
+    ld l, b                     ; l = dx
+    ; p = avanti, s = di lato
+    bit PADB_RIGHT, e
+    jr nz, .r
+    bit PADB_LEFT, e
+    jr nz, .lf
+    bit PADB_DOWN, e
+    jr nz, .dn
+    ; su
+    xor a
+    sub h
+    ld b, a
+    ld a, l
+    jr .ps
+.dn
+    ld b, h
+    ld a, l
+    jr .ps
+.lf
+    xor a
+    sub l
+    ld b, a
+    ld a, h
+    jr .ps
+.r
+    ld b, l
+    ld a, h
+.ps
+    ; b = p, a = s (con segno)
+    bit 7, a
+    jr z, .sPos
+    cpl
+    inc a
+.sPos
+    ld l, a
+    ld a, b
+    dec a
+    bit 7, a                    ; p <= 0: non e' in quella direzione
+    jr nz, .skip
+    ld a, l
+    add a                       ; (|s| <= 99)
+    add b
+    jr nc, .sOk
+    ld a, $FF
+.sOk
+    ld b, a
+    ld a, [wTBest]
+    cp b
+    jr c, .skip
+    jr z, .skip
+    ld a, b
+    ld [wTBest], a
+    ld d, c
+.skip
+    pop hl
+    inc hl
+    inc hl
+    inc hl
+    inc hl
+    inc c
+    jr .l
+.end
+    ld a, d
+    inc a
+    ret z                       ; nessuna da quella parte
+    ld a, d
+    ldh [hTeleSel], a
+    ld a, SFX_BLIP
+    rst PlaySfx
+    or 1
+    ret

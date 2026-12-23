@@ -2118,6 +2118,11 @@ WorldMapAt:
     ld de, strHintW
     call MapScreenCommon
     TEXT strAZoom, 13, 1
+    call DrawWorldFrame
+    jr WorldMapSprites
+
+; La cornice della mappa del mondo
+DrawWorldFrame::
     ld hl, _SCRN0 + WMAP_ROW * 32 + WMAP_COL
     ld c, 0
 .fr
@@ -2155,6 +2160,9 @@ WorldMapAt:
     ld a, c
     cp WMAP_T
     jr nz, .fr
+    ret
+
+WorldMapSprites:
     ; castelli (sprite 4..12): pieni quelli conquistati; quello della chiave
     ; e l'ultimo hanno solo la chiave e la stella
     ld hl, wShadowOAM + 16
@@ -2288,7 +2296,7 @@ WorldPick:
     ld a, SFX_BLIP
     rst PlaySfx
     call NavDrop
-    jp WorldMapAt.loop
+    jp WorldMapSprites.loop
 
 ; Cursore (sprite 0) sulla stanza (wCurX, wCurY)
 PlaceCursor:
