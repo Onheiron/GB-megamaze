@@ -202,6 +202,7 @@ wTmp3:      ds 1
 wCvBelow:   ds 1
 wCvB:       ds 1
 wMenu:      ds 1
+wNewRun:    ds 1
 wNoSave:    ds 1
 
 SECTION "HRAM", HRAM
@@ -563,9 +564,9 @@ NewGame:
     ld [wBosses], a
     ld [wBosses+1], a
     call ClearChests
-    ld a, 8                 ; tile (1,1)
-    ldh [hPX], a
-    ldh [hPY], a
+    call MarkChestOpened    ; la pietra della partenza e' gia' attiva
+    ld a, 1
+    ld [wNewRun], a
     jr EnterGame
 
 ContinueGame:
@@ -598,8 +599,32 @@ EnterGame:
     ld [wSwordCool], a
     ld [wMoveAcc], a
     call UpdateTerrTools
-    call LoadScreen
+    ldh a, [hGX]
+    ld b, a
+    ldh a, [hGY]
+    ld c, a
+    call GoToRoom           ; davanti alla pietra della partenza
+    ld hl, wNewRun
+    ld a, [hl]
+    ld [hl], 0
+    and a
+    jr z, GameLoop
+    ld a, [wChestX]
+    cp NO_POS
+    jr z, GameLoop          ; (nessun vicolo cieco: nessuna pietra)
+    call TeleAdd            ; nella lista, e ci si rinasce
+    call SetSpawn
+    call SaveGame
     jr GameLoop
+
+; b = gx, c = gy -> z se e' la stanza di partenza. Preserva bc, de, hl.
+IsStartRoom::
+    ld a, [wCastleG]
+    cp b
+    ret nz
+    ld a, [wCastleG + 1]
+    cp c
+    ret
 
 ; Mondo dal seme: castelli, labirinto 100x100 (nella SRAM), interni dei castelli.
 ; Ci vuole quasi due secondi: intanto lo schermo dice che cosa succede.
@@ -1847,7 +1872,12 @@ MapMarker:
     jr c, .none
     ld a, b
     or c
-    jr z, .none             ; stanza di partenza
+    jr z, .none             ; stanza (0, 0)
+    call IsStartRoom
+    jr nz, .notStart
+    inc e                   ; partenza: la pietra del teletrasporto
+    jr .some
+.notStart
     call CastleAt
     inc a
     jr nz, .none

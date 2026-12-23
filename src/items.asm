@@ -185,6 +185,13 @@ PlaceChest:
     ld d, a
     ld b, TAG_CHEST
     call SeedRng
+    ldh a, [hGX]
+    ld b, a
+    ldh a, [hGY]
+    ld c, a
+    call IsStartRoom
+    ld b, SP_TELE               ; partenza: sempre la pietra del teletrasporto
+    jr z, .seeded
     rst RstRand
     ld b, SP_SHRINE
     cp SHRINE_P
