@@ -30,7 +30,7 @@ Ogni pixel prende il colore più vicino, quindi una leggera sfumatura dell'edito
 
 | cartella | misura, tipo | file |
 |---|---|---|
-| `sprites/` | 8×8, sprite | `stella`, `marcatore`, `chiave`, `nuvoletta`, `freccia_orizzontale`, `freccia_verticale` (dell'arco), `castello`, `castello_conquistato`, `cursore`; con 2 fotogrammi: `anima` (la fiamma si muove), `diavoletto`, `omino_fronte`, `omino_spalle`, `omino_lato` (fermo, passo; l'omino di lato guarda a destra, a sinistra si specchia; alti 10 pixel, vedi «Personaggi alti 10 pixel») |
+| `sprites/` | 8×8, sprite | `stella`, `marcatore`, `chiave`, `nuvoletta`, `freccia_orizzontale`, `freccia_verticale` (dell'arco), `castello`, `castello_conquistato`, `cursore`; con 2 fotogrammi: `cuore_boss` (pieno, vuoto: la barra del boss, con il cuore nelle righe 2..7), `anima` (la fiamma si muove), `diavoletto`, `omino_fronte`, `omino_spalle`, `omino_lato` (fermo, passo; l'omino di lato guarda a destra, a sinistra si specchia; alti 10 pixel, vedi «Personaggi alti 10 pixel») |
 | `razze/<razza>/` | 8×8 o 8×10, sprite | l'omino di ogni razza (`umano`, `elfo`, `nano`, `orco`): `omino_fronte`, `omino_spalle`, `omino_lato`, come in `sprites/`. Se la cartella di una razza manca si usa l'omino di `sprites/` |
 | `armi/` | 8×8, sprite | per ogni arma `<arma>_orizzontale` (verso destra) e `<arma>_verticale` (verso l'alto): `spada`, `pugnale`, `spada_lunga`, `mazza`, `ascia`, `martello`, `arco`, `arco_lungo`, `balestra`. Si vede quella impugnata |
 | `magia/` | 8×8, sprite | `palla_di_fuoco` (3 misure: cresce volando), `scheggia_orizzontale`, `scheggia_verticale`, `rovi`, `tomo`; con 2 fotogrammi: `sfera_di_luce`, `scintilla` (del fulmine), `lupo` |
@@ -312,7 +312,7 @@ Salute 4 volte quella del nemico della stanza (massimo 200 mezzi cuori), armatur
 
 ### Boss
 
-`src/boss.asm`. Stanno nella stanza centrale dei castelli, al posto dell'oggetto (o della stella), che compare quando il boss è sconfitto. Queste stanze sono sempre un'arena senza muri interni. Un boss è 16×16 (quattro sprite) e durante il combattimento l'HUD mostra una barra di 10 cuori al posto di livello e castelli.
+`src/boss.asm`. Stanno nella stanza centrale dei castelli, al posto dell'oggetto (o della stella), che compare quando il boss è sconfitto. Queste stanze sono sempre un'arena senza muri interni. Un boss è 16×16 (quattro sprite) e durante il combattimento la sua salute è una barra di 10 cuori sopra il muro in alto della stanza: sono sprite (25..34, `gfx/sprites/cuore_boss.png`, pieno e vuoto), nelle righe 0..5 dello schermo, così la testa dell'omino nella riga 1 non fa mai 11 sprite sulla stessa riga. Per fargli posto gli effetti degli incantesimi sono al massimo 3 per volta. L'HUD resta quello normale.
 
 Il boss ha il tema del terreno del suo castello, quindi l'ordine dei boss cambia con il seme; la difficoltà invece segue il castello k: salute 20 + 12k mezzi cuori (32..128), danno 1 + 2k/3, armatura k/3, stazza 2 + k/3. Sconfitto dà 20·X(L) di esperienza. Ognuno è una riga di tabella (`BossThTab`): ogni quanti frame si muove, e due abilità con il loro periodo, scelte fra evocare un diavoletto o una melma, sparare verso il giocatore, scattare, sparire e ricomparire lontano o vicino.
 
@@ -405,6 +405,10 @@ I tomi stanno nelle stanze esterne senza oggetto del terreno: dal seme della sta
 ### Finestre
 
 Tutte le scritte stanno in finestre bianche con la cornice (`DrawBox` in `src/gfx.asm`, macro `BOX` e `TEXT`), e nessuna tocca il bordo: dentro una finestra larga quanto lo schermo stanno 18 caratteri, e le scritte più lunghe sono abbreviate (`SLS`, `SEL`). Le finestre si disegnano anche a LCD acceso: `PutChar` aspetta che la VRAM sia libera (fuori dal modo 3) prima di ogni tile. Il menu di pausa (`src/ui.asm`, nel banco 2) si apre sopra la stanza: mentre è aperto la palette è quella del giorno (le finestre restano bianche anche di notte) e gli sprite sono spenti; chiudendolo, le tile coperte si rifanno una per una da `DesiredTile` (con buio e cime), così la stanza torna com'era senza rifare lo schermo. Nel gioco si vedono solo le colonne 0..18 (lo scroll è di 4 pixel), quindi le finestre sopra la stanza stanno lì e sopra l'HUD. Il codice del banco 2 chiama la ROM0 direttamente e il banco 1 con `FAR1` (`Call1`, che rimette il banco 2).
+
+Mentre si genera il mondo lo schermo dice `BUILDING WORLD` e i puntini dopo la scritta crescono da 0 a 3 ogni 16 frame: li scrive il gestore del VBlank (`DotsTick`), perché la generazione non torna mai al ciclo principale.
+
+**Prova del font proporzionale** (`make prop` → `megamaze_prop.gb`, con `-DPROP`): nelle schermate di statistiche, morte, fine della run e generazione del mondo (`PROP_ON`) ogni stringa si disegna pixel per pixel, con la larghezza vera di ogni lettera (`tools/gen_propfont.py`, da `gfx/font.png`), in tile nuove dalla 128 alla 255; cifre, cursori e cornici restano quelli del font A. Il disegno sta nel banco 2 (`PropRender`), la stringa si copia prima in RAM perché i testi sono nel banco 3. Tornando al gioco le tile alte (font del gioco e biomi) si ricaricano. La ROM normale non ne ha traccia.
 
 ### Pietre del teletrasporto
 
@@ -499,7 +503,7 @@ La prima benedizione costa 10 anime, la seconda 20, la k-esima 10·k, qualunque 
 
 **Rigenerazione**: `RegenTick` (in `src/main.asm`) conta in blocchi di 8 frame (`RegenTab`). Con i cuori pieni il conto riparte da capo, quindi il primo mezzo cuore torna sempre un intervallo intero dopo il colpo subito. Non si salva: alla ripresa riparte.
 
-**Stamina**: correre costa 2 a passo, camminare su un terreno speciale (acqua, lava, ghiaccio, sabbia…) costa 3; un passo normale ricarica 1, e da fermi si ricarica 1 ogni 10 frame. Se finisce, ogni passo che la richiede toglie mezzo cuore. La barra è nell'HUD; durante il combattimento con un boss resta nascosta.
+**Stamina**: correre costa 2 a passo, camminare su un terreno speciale (acqua, lava, ghiaccio, sabbia…) costa 3; un passo normale ricarica 1, e da fermi si ricarica 1 ogni 10 frame. Se finisce, ogni passo che la richiede toglie mezzo cuore. La barra è nell'HUD, anche durante il combattimento con un boss.
 
 **Fortuna**: in una stanza senza speciale dal seme (fuori dai castelli e dalla partenza) c'è un forziere in più se un tiro dal seme della stanza (`TAG_LUCK`, `LuckRoll` in `src/stats.asm`) è sotto fortuna·12. Dipende solo dal seme e dalla fortuna attuale, quindi la mappa con percezione 3 lo mostra prima di entrare, e salendo di fortuna compaiono forzieri anche in stanze già viste. Vale come un forziere del seme: il bit della stanza in `$A100` vuol dire aperto, e la stanza non ha guardiano.
 

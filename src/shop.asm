@@ -472,6 +472,7 @@ DeathChoice::
     ldh [hToast], a
     ldh [hFontOfs], a
     BOX 0, 2, 20, 14
+    PROP_ON
     TEXT strDied, 6, 4
     ; costo: 5 * (morti + 1)
     ld a, [wDeaths]
@@ -579,6 +580,7 @@ EndRun::
     ld [wGain], a
     ldh [hFontOfs], a
     BOX 0, 0, 20, 18
+    PROP_ON
     ld a, [wWonRun]
     and a
     ld hl, strRunOver

@@ -423,9 +423,6 @@ DrawStaHUD::
     ldh a, [hToast]
     and a
     ret nz
-    ldh a, [hBossT]
-    and a
-    ret nz
     call DrawStaBar
     ld a, 1
     ld [wHudDirty], a
@@ -1180,6 +1177,7 @@ ShowStats::
     ldh [rSCY], a
     ldh [hFontOfs], a
     BOX 0, 0, 20, 18
+    PROP_ON
     ld a, [wRace]
     call RaceName
     ld de, _SCRN0 + 1 * 32 + 1

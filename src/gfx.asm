@@ -84,6 +84,14 @@ MACRO FAR1
     call Call1
 ENDM
 
+; Prova del font proporzionale (make prop): da qui fino alla prossima
+; ClearBGMap / LoadGameTiles le stringhe sono proporzionali
+MACRO PROP_ON
+IF DEF(PROP)
+    call PropOnF
+ENDC
+ENDM
+
 ; Finestra (DrawBox): colonna, riga, larghezza, altezza
 MACRO BOX
     ld bc, (\1) << 8 | (\2)
@@ -390,6 +398,9 @@ FogTile:
 
 ; Set "gioco" nelle tile BG 10..127 (acqua, ponti, forzieri...). LCD spento.
 LoadGameTiles:
+IF DEF(PROP)
+    call PropOff
+ENDC
     call Bank3
     ld hl, GameTilesGfx
     ld de, _BGLO + T_GAME * 16

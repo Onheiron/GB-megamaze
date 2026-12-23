@@ -683,3 +683,165 @@ TeleMove:
     rst PlaySfx
     or 1
     ret
+
+IF DEF(PROP)
+; =============================================================================
+; Prova del font proporzionale (make prop): PropPrint (main.asm) copia la
+; stringa in wPropStr e chiama qui
+; =============================================================================
+SECTION "Prop font", ROMX, BANK[2]
+INCLUDE "propfont.inc"
+
+DEF PROP_TILES EQU 16           ; 20 caratteri al massimo: 120 pixel
+DEF wPropBuf EQUS "wMapBuf"       ; (le mappe non usano questo font)
+    ASSERT PROP_TILES * 8 <= LMAP_W * LMAP_H
+
+; wPropStr -> tile da wPropNext in su, e i loro numeri da de. -> de dopo;
+; carry (de com'era) se le tile non bastano
+PropRender::
+    push de
+    ld hl, wPropBuf
+    ld bc, PROP_TILES * 8
+    xor a
+    call Memset
+    xor a
+    ld [wPropX], a
+    ld hl, wPropStr
+.ch
+    ld a, [hl+]
+    and a
+    jr z, .done
+    push hl
+    sub " "
+    cp PROP_N
+    jr c, .ok
+    xor a
+.ok
+    ld c, a
+    ld hl, PropW
+    rst AddAToHL
+    ld a, [hl]
+    ld [wPropW], a
+    ld l, c
+    ld h, 0
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    ld bc, PropGfx
+    add hl, bc                  ; hl = disegno
+    ld a, [wPropX]
+    ld b, a
+    and 7
+    ld [wPropS], a
+    ld a, b
+    and %11111000               ; (colonna di tile) * 8
+    ld de, wPropBuf
+    add e
+    ld e, a
+    adc d
+    sub e
+    ld d, a                     ; de = la tile nel buffer
+    ld c, 8
+.row
+    ld a, [hl+]
+    push hl
+    ld h, a
+    ld l, 0
+    ld a, [wPropS]
+    and a
+    jr z, .ns
+    ld b, a
+.sh
+    srl h
+    rr l
+    dec b
+    jr nz, .sh
+.ns
+    ld a, [de]
+    or h
+    ld [de], a
+    push de
+    ld a, e
+    add 8
+    ld e, a
+    adc d
+    sub e
+    ld d, a
+    ld a, [de]
+    or l
+    ld [de], a
+    pop de
+    inc de
+    pop hl
+    dec c
+    jr nz, .row
+    ld a, [wPropW]
+    inc a
+    ld b, a
+    ld a, [wPropX]
+    add b
+    ld [wPropX], a
+    pop hl
+    jr .ch
+.done
+    pop de
+    ld a, [wPropX]
+    and a
+    ret z                       ; stringa vuota
+    add 6                       ; (l'ultimo distacco non conta)
+    rrca
+    rrca
+    rrca
+    and $1F
+    ld c, a                     ; tile da usare
+    ld a, [wPropNext]
+    and a
+    jr z, .full
+    add c
+    jr c, .full0                ; oltre la 255
+    jr .fits
+.full0
+    jr nz, .full                ; (= 256 va bene: si arriva giusti)
+.fits
+    ; tile in VRAM: $8000 + t * 16 (t >= 128)
+    push de
+    ld a, [wPropNext]
+    ld l, a
+    ld h, 0
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    ld de, _VRAM
+    add hl, de
+    ld d, h
+    ld e, l
+    ld hl, wPropBuf
+    ld a, c
+    add a
+    add a
+    add a
+    ld b, a                     ; righe
+.wr
+    ld a, $FF
+    call PutTile
+    ld a, [hl+]
+    call PutTile
+    dec b
+    jr nz, .wr
+    pop de
+    ; i numeri delle tile sullo schermo
+    ld a, [wPropNext]
+    ld b, c
+.map
+    call PutTile
+    inc a
+    dec b
+    jr nz, .map
+    ld [wPropNext], a           ; (0 se arrivati alla 255)
+    and a                       ; (nc)
+    ret
+.full
+    scf
+    ret
+ENDC

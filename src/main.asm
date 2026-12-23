@@ -181,6 +181,116 @@ hTChg:      ds 1
 hSlideB::   ds 1            ; ultima direzione tentata (per scivolare)
 hSlideC::   ds 1
 
+SECTION "Dots", ROM0
+; "BUILDING WORLD...": nel VBlank, ogni 16 frame 0, 1, 2, 3 puntini
+DotsTick:
+    push bc
+    push hl
+    ld hl, wDotsT
+    inc [hl]
+    ld a, [hl]
+    and 15
+    jr nz, .end
+    ld a, [hl]
+    swap a
+    and 3
+    ld b, a
+    ld a, [wDotsAt]
+    ld l, a
+    ld a, [wDotsAt + 1]
+    ld h, a
+    ld c, 3
+.l
+    ld a, b
+    and a
+    ld a, " "
+    jr z, .put
+    dec b
+    ld a, "."
+.put
+    ld [hl+], a
+    dec c
+    jr nz, .l
+.end
+    pop hl
+    pop bc
+    ret
+
+
+IF DEF(PROP)
+SECTION "Prop print", ROM0
+; --- Prova: font proporzionale ----------------------------------------------
+; Nelle schermate che lo chiedono (PROP_ON, dopo ClearBGMap) ogni stringa si
+; disegna pixel per pixel in tile nuove, dalla 128 in su (PropRender, nel
+; banco 2); cifre, cursori e cornici restano quelli del font A. Finite le
+; tile, si torna al font A. Le tile alte si rimettono tornando al gioco.
+PropPrint:
+    push hl
+    ldh a, [hCurBank]
+    push af
+    call Bank3
+    push de
+    ld de, wPropStr
+    ld b, PROP_MAX
+.c
+    ld a, [hl+]
+    ld [de], a
+    inc de
+    and a
+    jr z, .cd
+    dec b
+    jr nz, .c
+    xor a
+    ld [de], a
+.cd
+    ld a, l
+    ld [wPropEnd], a
+    ld a, h
+    ld [wPropEnd + 1], a
+    pop de
+    ld a, 2
+    ldh [hCurBank], a
+    ld [rROMB0], a
+    call PropRender             ; -> de; carry se le tile sono finite
+    ld b, 0
+    jr nc, .ok
+    inc b
+.ok
+    pop af
+    ldh [hCurBank], a
+    ld [rROMB0], a
+    pop hl
+    ld a, b
+    and a
+    jp nz, PrintStr.mono
+    ld a, [wPropEnd]
+    ld l, a
+    ld a, [wPropEnd + 1]
+    ld h, a
+    xor a
+    ret
+
+PropOnF::
+    ld a, 1
+    ld [wPropOn], a
+    ld [wPropDirty], a
+    ld a, 128
+    ld [wPropNext], a
+    ret
+
+; Tornando al gioco (LoadGameTiles): font A, e le tile alte di nuovo a posto
+PropOff::
+    xor a
+    ld [wPropOn], a
+    ld a, [wPropDirty]
+    and a
+    ret z
+    xor a
+    ld [wPropDirty], a
+    jp LoadHighTiles
+ENDC
+
+
 SECTION "Game vars", WRAM0
 wBGBuf:     ds BUF_W * BUF_ROWS
 wDX:        ds 1
@@ -207,7 +317,19 @@ wCvB:       ds 1
 wMenu:      ds 1
 wNewRun:    ds 1
 wFromMenu:  ds 1
-wDotsT:     ds 1            ; frame dei puntini            ; 1 = la pagina aperta viene dal menu di pausa
+wDotsT:     ds 1            ; frame dei puntini
+wDotsAt:    ds 2            ; dove vanno
+IF DEF(PROP)
+DEF PROP_MAX EQU 20
+wPropOn:    ds 1
+wPropDirty: ds 1
+wPropNext:  ds 1            ; prossima tile libera (0 = finite)
+wPropEnd:   ds 2
+wPropStr:   ds PROP_MAX + 1
+wPropX:     ds 1
+wPropS:     ds 1
+wPropW:     ds 1
+ENDC            ; 1 = la pagina aperta viene dal menu di pausa
 wFarJp:     ds 3            ; "jp nn" di Call1
 wNoSave:    ds 1
 
@@ -257,38 +379,6 @@ VBlankHandler:
     call nz, DotsTick
     pop af
     reti
-
-; "BUILDING WORLD...": nel VBlank, ogni 16 frame 0, 1, 2, 3 puntini
-DEF DOTS_AT EQU _SCRN0 + 8 * 32 + 16
-DotsTick:
-    push bc
-    push hl
-    ld hl, wDotsT
-    inc [hl]
-    ld a, [hl]
-    and 15
-    jr nz, .end
-    ld a, [hl]
-    swap a
-    and 3
-    ld b, a
-    ld hl, DOTS_AT
-    ld c, 3
-.l
-    ld a, b
-    and a
-    ld a, " "
-    jr z, .put
-    dec b
-    ld a, "."
-.put
-    ld [hl+], a
-    dec c
-    jr nz, .l
-.end
-    pop hl
-    pop bc
-    ret
 
 ; -----------------------------------------------------------------------------
 ; Utility
@@ -404,6 +494,12 @@ Copy1bpp:                   ; hl = src, de = dst, bc = byte 1bpp
 
 ; hl = stringa terminata da 0 (nel banco 3, text.asm, o in RAM), de = destinazione
 PrintStr:
+IF DEF(PROP)
+    ld a, [wPropOn]             ; prova del font proporzionale (make prop)
+    and a
+    jp nz, PropPrint
+.mono
+ENDC
     ldh a, [hCurBank]           ; (si torna al banco di chi chiama: anche il 2)
     push af
     call Bank3
@@ -534,6 +630,10 @@ HideSprites:
     jp Memset
 
 ClearBGMap:
+IF DEF(PROP)
+    xor a
+    ld [wPropOn], a
+ENDC
     ld hl, _SCRN0
     ld bc, 32 * 32
     ld a, T_FLOOR
@@ -733,7 +833,12 @@ StartWorld:
     ldh [rSCX], a
     ldh [rSCY], a
     BOX 0, 7, 20, 3
+    PROP_ON
     TEXT strBuilding, 2, 8
+    ld a, e                     ; i puntini subito dopo
+    ld [wDotsAt], a
+    ld a, d
+    ld [wDotsAt + 1], a
     xor a
     ld [wDotsT], a
     inc a
@@ -1165,7 +1270,7 @@ ExitNorth:
 LoadScreen:
     call LCDOff
     xor a
-    ldh [hBossT], a          ; (l'HUD di RenderScreen non mostra la barra)
+    ldh [hBossT], a          ; (nessun boss finche' PrepareBoss non lo dice)
     ldh a, [hPX]
     ld [wEntryPX], a
     ldh a, [hPY]
