@@ -73,10 +73,12 @@ SaveFields:
     db 2
     dw wPStats
     db wPStatsEnd - wPStats
+    dw wRunVars                 ; artefatti della run, morti, anime raccolte
+    db wRunVarsEnd - wRunVars
     dw 0
 
 SaveMagic:
-    db "MZ14"
+    db "MZ15"
 
 RamOn:
     ld a, CART_RAM_ON

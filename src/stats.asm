@@ -1182,6 +1182,9 @@ ShowStats::
     ld de, _SCRN0 + 0 * 32 + 14
     rst RstPrintStr
     call .head
+    ld hl, strStQuit
+    ld de, _SCRN0 + 2 * 32 + 11
+    rst RstPrintStr
     ; nomi
     ld c, 0
 .n
@@ -1226,8 +1229,11 @@ ShowStats::
     jr nz, .spend
     bit PADB_SELECT, a
     jp nz, ShowBackpack
-    and PADF_B | PADF_START
+    bit PADB_START, a
+    jr nz, .quit
+    and PADF_B
     jr z, .loop
+.back
     call DrawHUD
     call ShowGameScreen
     jp GameLoop
@@ -1267,6 +1273,36 @@ ShowStats::
     ld a, SFX_BLIP
     rst PlaySfx
     jr .loop
+; START: finire la run? (shop.asm)
+.quit
+    ld hl, strQuitAsk
+    ld de, wBGBuf + HUD_ROW * BUF_W
+    rst RstPrintStr
+    call WaitVBlank
+    ld a, 1
+    ld [wHudDirty], a
+    call FlushHUD
+.qw
+    call WaitVBlank
+    call ReadJoypad
+    ldh a, [hJoyPressed]
+    bit PADB_A, a
+    jr nz, .qyes
+    and PADF_B | PADF_START
+    jr z, .qw
+    ld hl, strStHint
+    ld de, wBGBuf + HUD_ROW * BUF_W
+    rst RstPrintStr
+    ld a, " "
+    call PutChar
+    call WaitVBlank
+    ld a, 1
+    ld [wHudDirty], a
+    call FlushHUD
+    jp .loop
+.qyes
+    xor a
+    jp EndRun
 ; a = riga -> hl = inizio della riga in VRAM
 .rowAddr
     add STATS_ROW

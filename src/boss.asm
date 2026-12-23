@@ -583,6 +583,7 @@ BossSword:
     call SwordDamage
     ld b, a
 .dmg
+    call LeechHeal              ; (Leech Pendant, shop.asm)
     ldh a, [hBossHP]
     sub b
     jr z, .dead

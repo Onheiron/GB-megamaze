@@ -894,6 +894,7 @@ MonSwordCheck:
     ld b, a
     xor a
     ldh [hCZap], a
+    call LeechHeal              ; (Leech Pendant, shop.asm)
     ld hl, hCHP
     ld a, [hl]
     sub b
@@ -927,6 +928,7 @@ MonSwordCheck:
     ld a, [hl]                  ; MS_ARM
     call SwordDamage
     ld b, a
+    call LeechHeal
     ld hl, hCHP
     ld a, [hl]
     sub b

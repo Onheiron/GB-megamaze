@@ -71,14 +71,17 @@ Il codice segue le regole del DMG originale, non solo quelle degli emulatori:
 | A | colpo dell'arma impugnata (vedi «Armi»): la spada colpisce solo davanti, fino al primo muro, respinge e stordisce; gli archi tirano una freccia; con un incantesimo impugnato lo lancia (vedi «Magia»). Davanti a un masso, col piccone, lo rompe |
 | (urtando) | un forziere lo apre; una pietra sacra fa pregare con le anime: A un cuore in più, B un punto di attacco in più (vedi «Pietre sacre») |
 | START | zaino: anime, oggetti dei terreni (con l'icona), strumenti, pozioni, giorno, arma o incantesimo impugnato. A beve una pozione (cuori pieni), sinistra/destra cambia arma (fra quelle trovate e gli incantesimi imparati), SELECT apre la pagina delle statistiche, B torna al gioco |
-| (statistiche) | razza, livello, esperienza, punti da spendere e le 13 statistiche: su/giù sceglie, A spende un punto, SELECT torna allo zaino, B al gioco |
+| (statistiche) | razza, livello, esperienza, punti da spendere e le 13 statistiche: su/giù sceglie, A spende un punto, SELECT torna allo zaino, B al gioco, START chiede se finire la run (A sì, B no) |
 | SELECT | mappa dei dintorni: le frecce la scorrono, SELECT passa alla mappa del mondo, B torna al gioco |
 | (mappa del mondo) | le frecce muovono un cursore (parte dalla stanza del giocatore), A apre la mappa dei dintorni attorno al cursore, START su una stanza già vista la sceglie come destinazione della freccia e torna al gioco (su una mai vista toglie la destinazione scelta), SELECT apre la mappa attorno al giocatore, B torna al gioco |
+| (titolo) | su/giù sceglie CONTINUE (se c'è una run in corso), NEW RUN o SHOP; A o START conferma |
+| (negozio) | su/giù sceglie un artefatto (sotto se ne legge l'effetto), A lo compra, B torna al titolo |
 | (nuova partita) | su/giù sceglie la razza, A conferma |
+| (morte) | A rinasce pagando le anime (o con la Phoenix Feather), B finisce la run |
 
-Il gioco si salva da solo a ogni cambio di schermata e quando si apre un forziere. Se c'è un salvataggio, il titolo propone CONTINUE o NEW GAME.
+Il gioco si salva da solo a ogni cambio di schermata e quando si apre un forziere. Se c'è una run in corso, il titolo propone CONTINUE, NEW RUN e SHOP (vedi «Run, relic coin e negozio»).
 
-Una nuova partita comincia scegliendo la razza (vedi «Personaggio»). Si parte in una stanza normale, al centro di una zona di livello 1 (nessun castello, nessun anello nel labirinto). Ci sono 9 castelli sparsi nel labirinto, numerati da 1 a 9 e tutti chiusi da un terreno. Gli oggetti che servono per attraversare i terreni non stanno nei castelli ma in stanze esterne (vedi «Oggetti dei terreni»); il centro dell'ultimo castello custodisce la stella finale. Il personaggio parte debolissimo: uccidendo i mostri guadagna esperienza e sale di livello (vedi «Personaggio»). I nemici tolgono cuori al contatto secondo tipo e livello della stanza. Persi tutti i cuori, si rinasce davanti all'ultima pietra del teletrasporto toccata (attivandola, o toccandola di nuovo, o arrivandoci col teletrasporto) o, se non se n'è toccata nessuna, nella stanza di partenza; non si perde niente. Il punto in cui si rinasce è salvato.
+Una nuova partita comincia scegliendo la razza (vedi «Personaggio»). Si parte in una stanza normale, al centro di una zona di livello 1 (nessun castello, nessun anello nel labirinto). Ci sono 9 castelli sparsi nel labirinto, numerati da 1 a 9 e tutti chiusi da un terreno. Gli oggetti che servono per attraversare i terreni non stanno nei castelli ma in stanze esterne (vedi «Oggetti dei terreni»); il centro dell'ultimo castello custodisce la stella finale. Il personaggio parte debolissimo: uccidendo i mostri guadagna esperienza e sale di livello (vedi «Personaggio»). I nemici tolgono cuori al contatto secondo tipo e livello della stanza. Persi tutti i cuori, si sceglie se pagare per rinascere o finire la run (vedi «Run, relic coin e negozio»); rinascendo si riparte davanti all'ultima pietra del teletrasporto toccata (attivandola, o toccandola di nuovo, o arrivandoci col teletrasporto) o, se non se n'è toccata nessuna, nella stanza di partenza; non si perde nient'altro. Il punto in cui si rinasce è salvato.
 
 HUD: `L` e il livello della stanza, `P` e il livello del personaggio (`+` al posto di `P` se ci sono punti da spendere), la barra della stamina, pozioni (se ce ne sono), cuori (anche mezzi, fino a 7 contenitori). La mappa dei dintorni mostra 18×11 stanze; quelle mai visitate sono nella nebbia, quelle di castello sono in bianco (dentro un castello, la scritta OPEN o LOCKED). Le stanze visitate sono un bit per stanza nella RAM della cartuccia (`$B600`). Scorrendo, la finestra si ricalcola in un buffer in RAM a LCD acceso e si copia in VRAM in tre VBlank, quattro righe alla volta. La mappa del mondo mostra tutti i castelli, pieni quelli conquistati, e la stella sull'ultimo. Il resto dipende dalla **percezione** (vedi «Percezione e frecce»).
 
@@ -374,7 +377,7 @@ In circa una stanza su quattro c'è un forziere in un vicolo cieco, a volte chiu
 
 Il danno resta almeno 1, quindi con l'attacco al minimo il pugnale fa quanto la spada. Il colpo è un riquadro (`wSwX0..wSwY1`, attivo con `wBoxOn`) che mostri, boss, guardiani e proiettili controllano come prima: per le armi da mischia è quello del fendente, per gli archi quello della freccia in volo (3 pixel a frame, una alla volta, si ferma al primo muro o al primo bersaglio). Con il martello e l'ascia la spinta va lontano dall'omino invece che nel verso in cui guarda.
 
-Ogni mostro ucciso lascia la sua anima, che vale il livello della stanza. Resta 6 secondi (negli ultimi lampeggia) e si prende passandoci sopra; al massimo tre per volta, e cambiando stanza si perdono. Le anime (fino a 9999) si vedono nello zaino, si salvano e si spendono alle pietre sacre.
+Ogni mostro ucciso lascia la sua anima, che vale il livello della stanza. Resta 6 secondi (negli ultimi lampeggia; 12 con il Soul Magnet) e si prende passandoci sopra (entro 6 pixel, 16 con il Soul Magnet); al massimo tre per volta, e cambiando stanza si perdono. Le anime (fino a 9999) si vedono nello zaino, si salvano e si spendono alle pietre sacre.
 
 ### Magia
 
@@ -502,7 +505,46 @@ Alla fine di `RenderScreen` si dipinge una mappa della luce fissa per la stanza,
 
 ### Salvataggio
 
-`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori, strumenti, pozioni, orologio, boss sconfitti, e il blocco del personaggio: razza, livello, esperienza, punti, statistiche, altari, stamina, arma impugnata, armi trovate, monete, incantesimi imparati, la destinazione della freccia, il punto in cui si rinasce), un checksum, un bit per stanza (`$A100`), la lista delle pietre del teletrasporto attive (`$A600`) e i bit delle stanze visitate (`$B600`). Il bit di `$A100` vale per due cose che non stanno mai nella stessa stanza: nelle stanze con uno speciale dal seme o con il forziere della fortuna vuol dire forziere aperto o pietra usata; senza, con un guardiano, guardiano sconfitto. I due piani delle direzioni delle frecce (`$A700`, `$BB00`) stanno nella stessa RAM ma non si salvano: si ricalcolano. La firma è `MZ13`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme, compreso il labirinto del mondo (`$AC00`-`$B5E1`), che sta nella stessa RAM ma non fa parte del salvataggio.
+`src/save.asm`. Nella RAM della cartuccia ci sono la firma, una tabella di campi (seme del mondo, posizione, chiavi, cuori, strumenti, pozioni, orologio, boss sconfitti, e il blocco del personaggio: razza, livello, esperienza, punti, statistiche, altari, stamina, arma impugnata, armi trovate, monete, incantesimi imparati, la destinazione della freccia, il punto in cui si rinasce, gli artefatti della run, le rinascite pagate, le anime raccolte), un checksum, un bit per stanza (`$A100`), la lista delle pietre del teletrasporto attive (`$A600`), il profilo con le relic coin e gli artefatti (`$A680`, a parte: vedi «Run, relic coin e negozio») e i bit delle stanze visitate (`$B600`). Il bit di `$A100` vale per due cose che non stanno mai nella stessa stanza: nelle stanze con uno speciale dal seme o con il forziere della fortuna vuol dire forziere aperto o pietra usata; senza, con un guardiano, guardiano sconfitto. I due piani delle direzioni delle frecce (`$A700`, `$BB00`) stanno nella stessa RAM ma non si salvano: si ricalcolano. La firma è `MZ15`: un salvataggio di una versione precedente viene ignorato. Tutto il resto si rigenera dal seme, compreso il labirinto del mondo (`$AC00`-`$B5E1`), che sta nella stessa RAM ma non fa parte del salvataggio.
+
+### Run, relic coin e negozio
+
+`src/shop.asm`. Una partita è una *run*: finisce quando si abbandona (alla morte, o con START dalla pagina delle statistiche) o si prende la stella. Allora una schermata riassume la run e dà le *relic coin*:
+
+| Voce | Monete |
+|---|---|
+| ogni castello raggiunto (oggetto per entrarci preso) | 3 |
+| ogni castello conquistato (boss battuto) | 2 in più |
+| mappa vista | 1 ogni 5% del mondo (500 stanze) |
+| livello | 1 ogni 2 livelli |
+| anime raccolte in tutta la run (anche quelle spese) | 1 ogni 50 |
+| vittoria (la stella) | 10 |
+
+Le monete vanno nel *profilo*, salvato nella RAM della cartuccia a parte (`$A680`: firma `MP01`, monete fino a 9999, un bit per artefatto, checksum) e la run si cancella: CONTINUE sparisce. Il profilo resta a ogni nuova run.
+
+Alla morte si può rinascere pagando 5 anime, poi 10, 15, 20... (5 per il numero di rinascite pagate più uno; il conto si azzera solo a una nuova run), se le anime bastano; altrimenti, o premendo B, la run finisce. Spegnere e riaccendere riporta all'ingresso dell'ultima stanza (il gioco si salva entrando in ogni stanza).
+
+Dal titolo, SHOP apre il negozio: le monete del profilo, la lista dei 15 artefatti con il prezzo (`OK` se già posseduto) e, nell'ultima riga, l'effetto di quello scelto. Ogni artefatto si compra una volta sola e vale dalla prossima NEW RUN in poi: all'inizio della run gli artefatti posseduti si copiano nella run (`wRunArt`, salvato con lei), quindi una run continuata con CONTINUE ha quelli che aveva all'inizio, e le compere non la toccano.
+
+| Artefatto | Prezzo | Effetto |
+|---|---|---|
+| Tears of Alya | 15 | +1 cuori, +1 rigenerazione |
+| Eye of Bemhog | 15 | +1 percezione |
+| Fang of Karkz | 15 | +1 velocità d'attacco, +1 perforazione |
+| Bracers of Jugo | 15 | +1 attacco, +1 portata |
+| Scale of Rogka | 15 | +1 difesa |
+| Boots of Haste | 15 | +1 velocità, +1 stamina |
+| Light of Baeth | 15 | +1 visione |
+| Belt of Hugur | 15 | +1 stazza |
+| Charm of Youn | 15 | +1 fortuna |
+| Archmage Tome | 40 | si parte conoscendo un incantesimo a caso |
+| Third Eye | 40 | entrando in una stanza si tolgono dalla nebbia anche le 4 accanto |
+| Leech Pendant | 40 | mezzo cuore ogni 2 danni inflitti (mostri, guardiani, boss, anche con la magia) |
+| Phoenix Feather | 40 | la prima morte di ogni run è gratis e non alza il prezzo |
+| Soul Magnet | 40 | anime prese da 16 pixel invece che da 6, e restano 12 secondi invece di 6 |
+| Veteran Blade | 40 | si parte con un'arma da mischia a caso oltre la spada (pugnale, spada lunga, mazza, ascia o martello) |
+
+I punti degli artefatti base si sommano a quelli della razza, fino al tetto della statistica.
 
 ### Algoritmo di Eller (schermate e interni dei castelli)
 
@@ -541,6 +583,7 @@ Ogni cella è un byte con un bit per lato aperto (`N=1, E=2, S=4, W=8`).
 - `src/nav.asm`: frecce verso l'obiettivo (giro di Eulero sull'albero del mondo, castelli a parte)
 - `src/sound.asm`: motore audio (interruzione del timer); `tools/gen_music.py` genera `src/music.inc` (brani, effetti, tabelle)
 - `src/save.asm`: salvataggio nella RAM della cartuccia
+- `src/shop.asm`: run, morte, relic coin, profilo, negozio e artefatti, menu del titolo
 - `tools/gen_gametiles.py`: genera `src/gametiles.inc` (forzieri, massi, ponti, acqua e lava con le rive, alberi giganti, icone)
 - `tools/gen_sprites.py`: genera `src/sprites.inc` (tile base, sprite dell'omino e della mappa, font); `tools/gen_biomes.py` genera `src/biomes.inc`
 - `tools/tiles.py`: lettura e scrittura dei PNG di `gfx/` (immagini singole, fotogrammi affiancati, il foglio del font)

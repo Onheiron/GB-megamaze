@@ -668,9 +668,18 @@ DropLoot::
     ret                         ; tutti occupati
 .free
     dec hl
+    ld a, ART_MAGNET
+    call HasArt                 ; (Soul Magnet: dura il doppio)
+    jr nz, .mag
     ld a, LOW(LOOT_TIME)
     ld [hl+], a
     ld a, HIGH(LOOT_TIME)
+    jr .th
+.mag
+    ld a, LOW(LOOT_TIME * 2)
+    ld [hl+], a
+    ld a, HIGH(LOOT_TIME * 2)
+.th
     ld [hl+], a
     ld a, b
     ld [hl+], a
@@ -719,18 +728,27 @@ UpdateLoot::
     jr z, .hide                 ; scaduto
     inc hl
     inc hl                      ; hl = x
-    ; raccolta: vicino all'omino
+    ; raccolta: vicino all'omino (Soul Magnet: piu' lontano)
+    push bc
+    ld a, ART_MAGNET
+    call HasArt
+    ld b, 6
+    jr z, .r
+    ld b, 16
+.r
     ldh a, [hPX]
     sub [hl]
     call Abs
-    cp 6
-    jr nc, .show
+    cp b
+    jr nc, .far
     inc hl
     ldh a, [hPY]
     sub [hl]
     dec hl
     call Abs
-    cp 6
+    cp b
+.far
+    pop bc
     jr nc, .show
     dec hl
     xor a
@@ -782,6 +800,16 @@ TakeLoot:
     ld a, [wLootI]
     rst AddAToHL
     ld a, [hl]
+    push af
+    ld hl, wSoulsTot            ; (per le relic coin, shop.asm)
+    add [hl]
+    ld [hl+], a
+    jr nc, .tot
+    inc [hl]
+    jr nz, .tot
+    dec [hl]                    ; (tetto: $FFxx)
+.tot
+    pop af
     ld hl, wSouls
     add [hl]
     ld [hl+], a

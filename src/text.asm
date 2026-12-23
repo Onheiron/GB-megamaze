@@ -10,7 +10,7 @@ SECTION "Text", ROMX, BANK[3]
 ; main.asm
 strStart:      db "PRESS START", 0
 strContinue:   db "CONTINUE", 0
-strNewGame:    db "NEW GAME", 0
+strNewGame:    db "NEW RUN", 0
 strLv:         db "LV", 0
 strCastle:     db "CASTLE ", 0
 strOpen:       db " OPEN", 0
@@ -81,6 +81,8 @@ strStLv:       db "LV ", 0
 strStXP:       db " XP ", 0
 strStPts:      db "POINTS ", 0
 strStHint:     db "A:+1 SEL:BAG B:BACK", 0
+strQuitAsk:    db "QUIT RUN: A:YES B:NO", 0
+strStQuit:     db "START:END", 0
 strStHP:       db "HEARTS", 0
 strStAtk:      db "ATTACK", 0
 strStDef:      db "DEFENSE", 0

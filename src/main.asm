@@ -61,6 +61,7 @@ INCLUDE "weapons.asm"
 INCLUDE "lights.asm"
 INCLUDE "enemies.asm"
 INCLUDE "creatures.asm"
+INCLUDE "shop.asm"
 INCLUDE "boss.asm"
 INCLUDE "tele.asm"
 INCLUDE "nav.asm"
@@ -515,68 +516,19 @@ Title:
     ldh [rSCX], a
     ldh [rSCY], a
     call LoadTitleLogo          ; righe 0..11 (gfx.asm)
-    xor a
-    ld [wMenu], a
-    call CheckSave
-    ld a, 0
-    rla
-    ld [wNoSave], a         ; 1 = nessun salvataggio
-    and a
-    jr z, .menu
-    ld hl, strStart
-    ld de, _SCRN0 + 15 * 32 + 4
-    rst RstPrintStr
-    jr .shown
-.menu
-    ld hl, strContinue
-    ld de, _SCRN0 + 14 * 32 + 6
-    rst RstPrintStr
-    ld hl, strNewGame
-    ld de, _SCRN0 + 16 * 32 + 6
-    rst RstPrintStr
-    call DrawCursor
-.shown
-    call NeutralMood
-    ld a, SONG_TITLE
-    call PlayMusic
-    call LCDOn
-.wait
-    call WaitVBlank
-    ld hl, wCounter
-    inc [hl]
-    jr nz, .noCarry
-    inc hl
-    inc [hl]
-.noCarry
-    call ReadJoypad
-    ldh a, [hJoyPressed]
-    and PADF_UP | PADF_DOWN | PADF_SELECT
-    jr z, .noMove
-    ld a, [wNoSave]
-    and a
-    jr nz, .noMove
-    ld a, [wMenu]
-    xor 1
-    ld [wMenu], a
-    call DrawCursor         ; siamo nel VBlank
-    ld a, SFX_BLIP
-    rst PlaySfx
-.noMove
-    ldh a, [hJoyPressed]
-    and PADF_START | PADF_A
-    jr z, .wait
+    call TitleMenu              ; a = 0 continua, 1 nuova run, 2 negozio (shop.asm)
+    push af
     ld a, SFX_SELECT
     rst PlaySfx
     call LCDOff                 ; il logo copriva le tile alte
     call LoadHighTiles
     call LoadTextTiles          ; (e i segnalini delle mappe)
-    ld a, [wNoSave]
-    and a
-    jr nz, NewGame
-    ld a, [wMenu]
+    pop af
     and a
     jr z, ContinueGame
-    ; fall-through: nuova partita
+    dec a
+    jp nz, Shop
+    ; fall-through: nuova run
 
 NewGame:
     call ChooseRace
@@ -603,6 +555,7 @@ NewGame:
     ld a, START_HOUR
     ld [wClock], a
     call InitStats
+    call RunStart               ; artefatti del profilo (shop.asm)
     ld a, NO_POS
     ld [wSpawnX], a         ; si rinasce alla partenza
     xor a
@@ -666,21 +619,6 @@ StartWorld:
     call CarveCastles
     call MakeTerrOrder
     jp PlaceItemRooms
-
-; ">" davanti alla voce scelta del menu del titolo
-DrawCursor:
-    ld a, [wMenu]
-    and a
-    ld a, ">"
-    ld b, " "
-    jr z, .s
-    ld b, a
-    ld a, " "
-.s
-    ld [_SCRN0 + 14 * 32 + 4], a
-    ld a, b
-    ld [_SCRN0 + 16 * 32 + 4], a
-    ret
 
 ; -----------------------------------------------------------------------------
 ; Loop di gioco
@@ -781,7 +719,8 @@ GameLoop:
     jp GameLoop
 
 .respawn
-    ; cuori finiti: si ricomincia dall'ingresso della schermata
+    ; cuori finiti: rinascere pagando (o con la piuma) o finire la run
+    call DeathChoice            ; (shop.asm: torna solo se si rinasce)
     xor a
     ld [wDead], a
     call FxClear
@@ -1107,6 +1046,7 @@ LoadScreen:
     call GenScreen
     call RenderScreen
     call MarkSeen           ; la stanza esce dalla nebbia della mappa
+    call MarkNear           ; (Third Eye: anche le stanze accanto)
     ; oggetto e mostri
     xor a
     ldh [hItem], a
@@ -2247,22 +2187,7 @@ WorldSprite:
 ; Vittoria
 ; -----------------------------------------------------------------------------
 Win:
-    call LCDOff
-    call SetDayPalette
-    call LoadTextTiles
-    call ClearBGMap
-    call HideSprites
-    xor a
-    ldh [rSCX], a
-    ldh [rSCY], a
-    ld hl, strWin
-    ld de, _SCRN0 + 7 * 32 + 6
-    rst RstPrintStr
-    ld hl, strStart
-    ld de, _SCRN0 + 11 * 32 + 4
-    rst RstPrintStr
-    call LCDOn
-    call WaitStart
-    jp Title
+    ld a, 1
+    jp EndRun                   ; relic coin e fine della run (shop.asm)
 
 ; -----------------------------------------------------------------------------
