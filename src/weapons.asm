@@ -652,6 +652,7 @@ KnockFace::
 ; -----------------------------------------------------------------------------
 ; b, c = dove e' morto il mostro (pixel): la sua anima
 DropLoot::
+    call LootSpot               ; dove l'omino la puo' prendere
     ld hl, wLoot
     ld de, 0
 .find
@@ -828,4 +829,91 @@ TakeLoot:
 .ok
     ld a, SFX_COIN
     rst PlaySfx
+    ret
+
+SECTION "Loot spot", ROMX, BANK[1]
+; b, c = pixel dove e' morto il mostro (anche sopra un muro o l'acqua, se
+; volava, o a meta' passo) -> b, c = la casella piu' vicina in cui l'omino
+; puo' stare, in pixel; se intorno non ce n'e', resta dov'era
+LootSpot:
+    push bc
+    ld a, b
+    add 4
+    rrca
+    rrca
+    rrca
+    and $1F
+    ld d, a
+    ld a, c
+    add 4
+    rrca
+    rrca
+    rrca
+    and $1F
+    ld e, a                     ; d, e = la casella piu' vicina
+    ld hl, LootOfs
+.l
+    ld a, [hl+]
+    cp $80
+    jr z, .none
+    add d
+    ld b, a
+    ld a, [hl+]
+    add e
+    ld c, a
+    ld a, b
+    cp MAZE_TW                  ; (anche i negativi)
+    jr nc, .l
+    ld a, c
+    cp MAZE_TH
+    jr nc, .l
+    push hl
+    push de
+    call LootFree
+    pop de
+    pop hl
+    jr c, .l
+    pop af                      ; (b, c di prima)
+    ld a, b
+    add a
+    add a
+    add a
+    ld b, a
+    ld a, c
+    add a
+    add a
+    add a
+    ld c, a
+    ret
+.none
+    pop bc
+    ret
+
+; prima la casella stessa, poi le vicine, poi a due passi
+LootOfs:
+    db 0, 0,  0, -1,  0, 1,  -1, 0,  1, 0
+    db -1, -1,  1, -1,  -1, 1,  1, 1
+    db 0, -2,  0, 2,  -2, 0,  2, 0
+    db $80
+
+; b, c = casella -> nc se l'omino ci puo' stare (come in HandleInput, ma
+; senza ferite ne' messaggi). Preserva bc.
+LootFree:
+    rst RstBufAddr
+    ld a, [hl]
+    rst TileClass
+    cp TC_WALL
+    jr c, .yes
+    sub TC_WATER
+    ret c                       ; muri, forzieri, massi...
+    cp TERR_ICE
+    jr z, .yes
+    cp TERR_SHADOW
+    jr z, .yes
+    call HasTerr
+    jr nz, .yes
+    scf
+    ret
+.yes
+    and a
     ret

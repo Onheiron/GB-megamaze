@@ -382,7 +382,7 @@ In circa una stanza su quattro c'è un forziere in un vicolo cieco, a volte chiu
 
 Il danno resta almeno 1, quindi con l'attacco al minimo il pugnale fa quanto la spada. Il colpo è un riquadro (`wSwX0..wSwY1`, attivo con `wBoxOn`) che mostri, boss, guardiani e proiettili controllano come prima: per le armi da mischia è quello del fendente, per gli archi quello della freccia in volo (3 pixel a frame, una alla volta, si ferma al primo muro o al primo bersaglio). Con il martello e l'ascia la spinta va lontano dall'omino invece che nel verso in cui guarda.
 
-Ogni mostro ucciso lascia la sua anima, che vale il livello della stanza. Resta 6 secondi (negli ultimi lampeggia; 12 con il Soul Magnet) e si prende passandoci sopra (entro 6 pixel, 16 con il Soul Magnet); al massimo tre per volta, e cambiando stanza si perdono. Le anime (fino a 9999) si vedono nello zaino, si salvano e si spendono alle pietre sacre.
+Ogni mostro ucciso lascia la sua anima, che vale il livello della stanza. Nasce nella casella più vicina in cui l'omino può stare (la stessa, una vicina o una a due passi: `LootSpot` in `src/weapons.asm`), così anche un pipistrello ucciso sopra un muro o l'acqua, o la palla chiodata dentro il muro, la lasciano dove la si può prendere. Resta 6 secondi (negli ultimi lampeggia; 12 con il Soul Magnet) e si prende passandoci sopra (entro 6 pixel, 16 con il Soul Magnet); al massimo tre per volta, e cambiando stanza si perdono. Le anime (fino a 9999) si vedono nello zaino, si salvano e si spendono alle pietre sacre.
 
 ### Magia
 
