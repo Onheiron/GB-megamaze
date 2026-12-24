@@ -703,9 +703,9 @@ TeleMove:
 ; --- mappa del mondo: il prossimo castello e il livello sotto il cursore -----
 SECTION "World map extras", ROMX, BANK[2]
 
-; Il primo castello non conquistato (o l'ultimo, la stella) con l'altra
-; palette degli sprite: un tono diverso. Gli sprite sono gia' al loro posto:
-; castelli 1.. da OAM 4, stella in OAM 2.
+; Il primo castello non conquistato (o l'ultimo, la stella) lampeggia:
+; qui si annota il suo sprite e la sua Y. Gli sprite sono gia' al loro
+; posto: castelli 1.. da OAM 4, stella in OAM 2.
 WorldNext::
     ld c, 1
 .k
@@ -722,14 +722,31 @@ WorldNext::
     ld a, c
     add a
     add a
-    add LOW(wShadowOAM + 3 * 4 + 3)  ; OAM 4 + (castello - 1)
+    add LOW(wShadowOAM + 3 * 4)     ; OAM 4 + (castello - 1)
+    jr .set
+.star
+    ld a, LOW(wShadowOAM + 2 * 4)
+.set
+    ld [wNextOAM], a
     ld l, a
     ld h, HIGH(wShadowOAM)
-    jr .pal
-.star
-    ld hl, wShadowOAM + 2 * 4 + 3
-.pal
-    ld [hl], OAMF_PAL1
+    ld a, [hl]
+    ld [wNextY], a
+    ret
+
+; A ogni frame, dopo BlinkMark: il prossimo castello lampeggia con il
+; marcatore del giocatore
+WorldBlink::
+    ld a, [wNextOAM]
+    ld l, a
+    ld h, HIGH(wShadowOAM)
+    ldh a, [hFrame]
+    and %00010000
+    ld a, [wNextY]
+    jr z, .show
+    xor a
+.show
+    ld [hl], a
     ret
 
 ; Sopra un castello, al posto di A:ZOOM il suo livello (castello k:
@@ -783,6 +800,8 @@ WorldInfo::
 
 SECTION "World map vars", WRAM0
 wWorldInfo:: ds 1               ; castello di cui si vede il livello ($FF: A:ZOOM)
+wNextOAM:   ds 1                ; LOW dello sprite del prossimo castello
+wNextY:     ds 1                ; e la sua Y
 
 ; =============================================================================
 ; Font proporzionale: PropPrint (main.asm) copia la stringa in wPropStr e
